@@ -119,6 +119,129 @@ int df_undo_record_write(const char *mod_dir, const char *rel_path,
                          const char *actor_label, df_diag_list_t *diags);
 int df_undo_revert_last(const char *mod_dir, char *out_reverted_path, size_t cap, df_diag_list_t *diags);
 
+/* -------------------------------------------------------------------------
+ * Phase 1 Core Extensions: Steam VDF discovery, stock enumeration/identify,
+ * offline unit slicing, standalone .mega2 HDP decoding, CST key-path API,
+ * .studio/ledger/cook-state.json persistence, and undo journal inspection.
+ * ------------------------------------------------------------------------- */
+
+/* Resolve a DOOM 2016 install root from a Steam libraryfolders.vdf text buffer. */
+int df_core_resolve_doom_from_vdf(const char *vdf_text, char *out_buf, size_t cap);
+
+/* Stock archive prefix/glob enumeration and container/SHA-256 identification. */
+typedef struct df_stock_list_s {
+    char **paths;
+    size_t count;
+    size_t cap;
+} df_stock_list_t;
+
+typedef struct df_stock_info_s {
+    char sha256[65];
+    char container[32]; /* "snap_gameresources", "gameresources", "loose", or "snapmapplus" */
+    uint64_t size;
+} df_stock_info_t;
+
+int df_core_stock_list(const df_core_ctx_t *ctx, const char *prefix_or_glob, df_stock_list_t *out_list);
+void df_stock_list_free(df_stock_list_t *list);
+int df_core_stock_identify(const df_core_ctx_t *ctx, const char *resource_path, df_stock_info_t *out_info);
+
+/* Offline mod unit slicing via libsnapmap_core modunit. */
+typedef struct df_unit_slice_s {
+    int kind;            /* SH_UNIT_* root kind */
+    int empty;
+    int absent_root;
+    char root[256];
+    char hash[65];
+    size_t file_count;
+    size_t pointer_count;
+    uint64_t byte_size;
+    char *manifest_json; /* malloc'd canonical unit manifest JSON */
+} df_unit_slice_t;
+
+typedef struct df_unit_slice_list_s {
+    df_unit_slice_t *items;
+    size_t count;
+} df_unit_slice_list_t;
+
+int df_core_slice_units(df_core_ctx_t *ctx, const char *mod_dir,
+                        const char *const *roots, size_t root_count,
+                        const char *out_units_dir,
+                        df_unit_slice_list_t *out_slices, df_diag_list_t *diags);
+void df_unit_slice_list_free(df_unit_slice_list_t *list);
+
+/* Standalone HDP plane encoder & .mega2 virtual texture page table tile decoder. */
+int df_core_hdp_encode_plane(const unsigned char *rgba, int width, int height,
+                             int quality, int rgb_order,
+                             unsigned char *out_stream, int out_cap);
+
+typedef enum df_mega2_channel_e {
+    DF_MEGA2_CH_ALBEDO = 0,
+    DF_MEGA2_CH_NORMAL = 1,
+    DF_MEGA2_CH_SPECULAR = 2,
+    DF_MEGA2_CH_SMOOTHNESS = 3,
+    DF_MEGA2_CH_RAW_P0 = 4,
+    DF_MEGA2_CH_RAW_P1 = 5,
+    DF_MEGA2_CH_RAW_P2 = 6
+} df_mega2_channel_t;
+
+typedef struct df_mega2_info_s {
+    uint32_t version;
+    uint32_t num_levels;
+    uint32_t page_count;
+    uint32_t cell_count;
+    uint64_t index_offset;
+    uint64_t table_offset;
+} df_mega2_info_t;
+
+int df_core_mega2_inspect(const char *mega2_path, df_mega2_info_t *out_info, df_diag_list_t *diags);
+int df_core_mega2_decode_tile(const char *mega2_path, uint32_t level,
+                              uint32_t tile_x, uint32_t tile_y,
+                              df_mega2_channel_t channel, int crop_border_120,
+                              unsigned char **out_rgba, int *out_width, int *out_height,
+                              df_diag_list_t *diags);
+
+/* Comment-preserving Concrete Syntax Tree (CST) parser & dotted key-path patcher. */
+typedef enum df_cst_format_e {
+    DF_CST_FMT_AUTO = 0,
+    DF_CST_FMT_DECL = 1,
+    DF_CST_FMT_JSON = 2
+} df_cst_format_t;
+
+typedef struct df_cst_doc_s df_cst_doc_t;
+
+int df_cst_parse(const char *text, df_cst_doc_t **out_doc, df_diag_list_t *diags);
+int df_cst_parse_as(const char *text, df_cst_format_t fmt, df_cst_doc_t **out_doc, df_diag_list_t *diags);
+void df_cst_free(df_cst_doc_t *doc);
+df_cst_format_t df_cst_get_format(const df_cst_doc_t *doc);
+char *df_cst_serialize(const df_cst_doc_t *doc, size_t *out_len);
+char *df_cst_get_value(const df_cst_doc_t *doc, const char *key_path);
+char *df_cst_get_raw_value(const df_cst_doc_t *doc, const char *key_path);
+int df_cst_set_value(df_cst_doc_t *doc, const char *key_path, const char *value, df_diag_list_t *diags);
+int df_cst_delete_key(df_cst_doc_t *doc, const char *key_path);
+
+/* .studio/ledger/cook-state.json persistence & automatic 3-way CST re-cook merger. */
+int df_ledger_record_cooked_text(const char *mod_dir, const char *rel_path,
+                                 const char *cooked_text, df_diag_list_t *diags);
+int df_ledger_get_base_text(const char *mod_dir, const char *rel_path,
+                            char **out_base_text, char out_sha256[65],
+                            df_diag_list_t *diags);
+int df_ledger_merge_or_write_cooked(const char *mod_dir, const char *rel_path,
+                                    const char *new_cooked_text,
+                                    int *out_conflict_count, df_diag_list_t *diags);
+
+/* Transactional undo journal inspection helpers. */
+typedef struct df_undo_entry_info_s {
+    uint64_t timestamp_utc_ms;
+    char actor[64];
+    char rel_path[512];
+    int existed_before;
+    size_t prior_size;
+    char post_sha256[65];
+} df_undo_entry_info_t;
+
+int df_undo_count(const char *mod_dir, size_t *out_count);
+int df_undo_peek_last(const char *mod_dir, df_undo_entry_info_t *out_info);
+
 #ifdef __cplusplus
 }
 #endif
