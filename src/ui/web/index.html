@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<!-- Doomforge Desktop IDE Shell. Keep pure 7-bit ASCII. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Doomforge Studio</title>
+<link rel="stylesheet" href="/shared/studio.css">
+<link rel="stylesheet" href="/ide.css">
+</head>
+<body>
+<!--
+Lucide Icons license notice.
+ISC License - Copyright (c) 2026 Lucide Icons and Contributors.
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee
+is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+Some Lucide icons are derived from the Feather project (MIT License, Copyright (c) 2013-present Cole Bemis).
+-->
+<svg class="icon-sprite" aria-hidden="true" focusable="false">
+  <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></symbol>
+  <symbol id="icon-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></symbol>
+  <symbol id="icon-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6"></path><path d="M9 13h6"></path><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></symbol>
+  <symbol id="icon-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+  <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+  <symbol id="icon-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="icon-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></symbol>
+  <symbol id="icon-circle-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></symbol>
+  <symbol id="icon-x" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+  <symbol id="icon-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-8H7v8"></path><path d="M7 3v5h8"></path></symbol>
+  <symbol id="icon-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></symbol>
+  <symbol id="icon-redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"></path></symbol>
+  <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 3.5 6v6c0 4 3 7 8.5 10 5.5-3 8.5-6 8.5-10V6Z"/></symbol>
+  <symbol id="icon-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" /></symbol>
+  <symbol id="icon-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path><path d="M8 16H3v5"></path></symbol>
+  <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m17 8-5-5-5 5"></path><path d="M12 3v12"></path></symbol>
+  <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5"/></symbol>
+  <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="icon-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="icon-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  <symbol id="icon-braces" viewBox="0 0 24 24"><path d="M8 3H6v6q0 3-3 3 3 0 3 3v6h2 M16 3h2v6q0 3 3 3-3 0-3 3v6h-2"/></symbol>
+  <symbol id="icon-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></symbol>
+  <symbol id="icon-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="icon-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></symbol>
+  <symbol id="icon-aperture" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m14.31 8 5.74 9.94" /><path d="M9.69 8h11.48" /><path d="m7.38 12 5.74-9.94" /><path d="M9.69 16 3.95 6.06" /><path d="M14.31 16H2.83" /><path d="m16.62 12-5.74 9.94" /></symbol>
+  <symbol id="icon-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="19" cy="5" r="2"></circle><circle cx="5" cy="19" r="2"></circle><path d="M10.4 21.9a10 10 0 0 0 9.941-15.416"></path><path d="M13.5 2.1a10 10 0 0 0-9.841 15.416"></path></symbol>
+  <symbol id="icon-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></symbol>
+  <symbol id="icon-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+  <symbol id="icon-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"></path><path d="m21 2-9.6 9.6"></path><circle cx="7.5" cy="15.5" r="5.5"></circle></symbol>
+  <symbol id="icon-sparkles" viewBox="0 0 24 24"><path d="m13 3 2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5z M4 2v4 M2 4h4"/></symbol>
+  <symbol id="icon-volume-2" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z M15 9a4 4 0 0 1 0 6 M18 6a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="icon-hammer" viewBox="0 0 24 24"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" /><path d="m18 15 4-4" /><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" /></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></symbol>
+  <symbol id="icon-hard-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></symbol>
+  <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M3 6h6m4 0h8 M3 12h10m4 0h4 M3 18h3m4 0h11 M9 3v6 M16 9v6 M7 15v6"/></symbol>
+</svg>
+
+<div class="app df-ide-root" id="ideRoot">
+  <!-- 1. Top Command Bar (.menubar from studio.css) -->
+  <header class="menubar df-commandbar" id="topCommandBar">
+    <div class="df-brand-mark" aria-hidden="true">
+      <svg class="ui-icon"><use href="#icon-hammer"></use></svg>
+    </div>
+    <div class="brand">Doomforge</div>
+
+    <div class="df-project-switcher">
+      <select id="projectSelect" title="Switch active Snapmap+ mod workspace" aria-label="Active mod project">
+        <option value="">(No project open)</option>
+      </select>
+      <span class="st-pill accent" id="modSaltPill" title="Rule-46 8-character mod salt">--------</span>
+      <button type="button" class="btn st-btn" id="btnOpenFolder" title="Open an existing mod folder on disk">
+        <svg class="ui-icon"><use href="#icon-folder-open"></use></svg><span>Open...</span>
+      </button>
+      <button type="button" class="btn st-btn" id="btnNewMod" title="Scaffold a new Rule-46 mod across 7 templates">
+        <svg class="ui-icon"><use href="#icon-plus"></use></svg><span>New Mod</span>
+      </button>
+    </div>
+
+    <div class="st-toolbar-sep"></div>
+
+    <div class="df-history-group">
+      <button type="button" class="btn icon" id="btnUndo" title="Undo last transaction (Ctrl+Z)" aria-label="Undo">
+        <svg class="ui-icon"><use href="#icon-undo-2"></use></svg>
+      </button>
+      <button type="button" class="btn icon" id="btnRedo" title="Redo transaction (Ctrl+Y)" aria-label="Redo">
+        <svg class="ui-icon"><use href="#icon-redo-2"></use></svg>
+      </button>
+      <span class="st-pill" id="undoCountPill" title="Recorded transactions in .studio/local/undo.journal">0 tx</span>
+    </div>
+
+    <div class="st-toolbar-sep"></div>
+
+    <button type="button" class="btn st-btn primary" id="btnVerify" title="Run 7-Layer Offline Build-Check & Co-op Lua Sim (Ctrl+B)">
+      <svg class="ui-icon"><use href="#icon-shield"></use></svg><span>Build &amp; 7-Layer Verify</span>
+    </button>
+    <span class="st-pill" id="verifyTimingPill" title="Cold vs Warm 7-layer build-check latency">Ready</span>
+
+    <button type="button" class="btn st-btn" id="btnRenderSheet" title="Render offscreen 3D multi-angle contact sheet">
+      <svg class="ui-icon"><use href="#icon-layout-grid"></use></svg><span>Render Sheet</span>
+    </button>
+    <button type="button" class="btn st-btn" id="btnBakeIcon" title="Bake 256x256 exact-alpha dual-backdrop Toybox icon">
+      <svg class="ui-icon"><use href="#icon-aperture"></use></svg><span>Bake Icon</span>
+    </button>
+
+    <div class="spacer"></div>
+
+    <button type="button" class="btn st-btn" id="btnReloadLive" title="Hot-reload running DOOM 2016 over snapmap-plus-livelink pipe (F5)">
+      <svg class="ui-icon"><use href="#icon-refresh-cw"></use></svg><span>Reload Live</span>
+    </button>
+    <span class="st-pill" id="livelinkPill" title="Passive live-link pipe status (never launches DOOM)">DOOM: Offline</span>
+
+    <button type="button" class="btn st-btn primary" id="btnPublish" title="Offline Workshop preflight & publishing key setup">
+      <svg class="ui-icon"><use href="#icon-upload"></use></svg><span>Publish</span>
+    </button>
+
+    <button type="button" class="btn icon" id="btnThemeToggle" title="Switch Dark / Light Studio theme" aria-label="Switch theme">
+      <svg class="ui-icon" id="themeIconSvg"><use href="#icon-sun"></use></svg>
+    </button>
+  </header>
+
+  <!-- 1b. Workbench Domain Switcher (.tabstrip) + 5-Meter SnapMap HUD Budget Bar -->
+  <div class="df-subbar">
+    <nav class="tabstrip df-domain-tabs" id="domainTabstrip" role="tablist" aria-label="Authoring Workbenches">
+      <button type="button" class="tab active" role="tab" data-domain="scene" aria-selected="true" tabindex="0">Scene &amp; Decl</button>
+      <button type="button" class="tab" role="tab" data-domain="material" aria-selected="false" tabindex="-1">Material &amp; VT</button>
+      <button type="button" class="tab" role="tab" data-domain="md6" aria-selected="false" tabindex="-1">MD6Doc Actors</button>
+      <button type="button" class="tab" role="tab" data-domain="weapons" aria-selected="false" tabindex="-1">Weapons &amp; Skins</button>
+      <button type="button" class="tab" role="tab" data-domain="audio" aria-selected="false" tabindex="-1">Audio &amp; Wwise</button>
+      <button type="button" class="tab" role="tab" data-domain="fx" aria-selected="false" tabindex="-1">FX &amp; Timeline</button>
+      <button type="button" class="tab" role="tab" data-domain="gameplay" aria-selected="false" tabindex="-1">Gameplay &amp; Ragdolls</button>
+      <button type="button" class="tab" role="tab" data-domain="world" aria-selected="false" tabindex="-1">WorldDoc</button>
+      <button type="button" class="tab" role="tab" data-domain="hud" aria-selected="false" tabindex="-1">HUD &amp; BSW v23</button>
+    </nav>
+
+    <div class="df-budget-strip" id="budgetStrip" aria-label="SnapMap 5-Meter Budget Projection">
+      <div class="df-meter" data-meter="network">
+        <div class="df-meter-head"><span>Network</span><strong id="valBudgetNetwork">0.0%</strong></div>
+        <div class="pcl-bar" id="barBudgetNetwork"><i id="fillBudgetNetwork" style="width:0%"></i></div>
+      </div>
+      <div class="df-meter" data-meter="objects">
+        <div class="df-meter-head"><span>Objects</span><strong id="valBudgetObjects">0.0%</strong></div>
+        <div class="pcl-bar" id="barBudgetObjects"><i id="fillBudgetObjects" style="width:0%"></i></div>
+      </div>
+      <div class="df-meter" data-meter="memory">
+        <div class="df-meter-head"><span>Memory</span><strong id="valBudgetMemory">0.0%</strong></div>
+        <div class="pcl-bar" id="barBudgetMemory"><i id="fillBudgetMemory" style="width:0%"></i></div>
+      </div>
+      <div class="df-meter" data-meter="demons">
+        <div class="df-meter-head"><span>Demons</span><strong id="valBudgetDemons">0.0%</strong></div>
+        <div class="pcl-bar" id="barBudgetDemons"><i id="fillBudgetDemons" style="width:0%"></i></div>
+      </div>
+      <div class="df-meter" data-meter="decals">
+        <div class="df-meter-head"><span>Decals</span><strong id="valBudgetDecals">0.0%</strong></div>
+        <div class="pcl-bar" id="barBudgetDecals"><i id="fillBudgetDecals" style="width:0%"></i></div>
+      </div>
+      <span class="st-pill" id="budgetGpuPill" title="Projected render models, dynamic lights, and VK/GL shadow atlas slices">Models 0 | Shadows 0/819</span>
+    </div>
+  </div>
+
+  <!-- 2. Main IDE Workspace (Left Explorer + Center 3D Stage & Decl/CST Inspector) -->
+  <main class="content df-main-workspace">
+    <!-- Left Sidebar: Project Tree + Universal Stock/Mod Asset Browser -->
+    <aside class="panel df-left-sidebar" id="leftSidebar">
+      <div class="panel-head">
+        <div class="st-tabs df-left-tabs" role="tablist">
+          <button type="button" class="tab active" id="tabLeftProject" data-left-tab="project" role="tab" aria-selected="true">
+            <span>Project</span><span class="badge" id="projectFileCount">0</span>
+          </button>
+          <button type="button" class="tab" id="tabLeftStock" data-left-tab="stock" role="tab" aria-selected="false">
+            <span>Stock 2016</span>
+          </button>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn st-btn small" id="btnNewFile" title="Create a new .decl, .lua, or .json file in this mod">
+            <svg class="ui-icon"><use href="#icon-plus"></use></svg><span>File</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-toolbar">
+        <div class="search-field">
+          <svg class="ui-icon"><use href="#icon-search"></use></svg>
+          <input type="text" id="leftSearchInput" placeholder="Filter project or stock assets...">
+        </div>
+      </div>
+
+      <div class="panel-body list" id="projectTreePane">
+        <div id="projectTree" class="df-tree-host"></div>
+      </div>
+
+      <div class="panel-body list" id="stockBrowserPane" hidden>
+        <div class="df-stock-status" id="stockInstallNotice"></div>
+        <div id="stockTree" class="df-tree-host"></div>
+      </div>
+    </aside>
+
+    <!-- Center Stage: 3D D3D11 Viewport + Workbench/Decl/Lua Editor & CST Property Inspector -->
+    <section class="df-center-stage" id="centerStage">
+      <!-- Left/Upper Center: Interactive 3D Viewport -->
+      <div class="panel df-viewport-panel" id="viewportPanel">
+        <div class="panel-head df-viewport-head">
+          <span class="panel-title">3D Viewport</span>
+          <div class="df-debug-pills" id="debugModeBar" role="group" aria-label="Viewport Debug Render Passes">
+            <button type="button" class="btn st-btn small active" data-debug-mode="0">Lit PBR</button>
+            <button type="button" class="btn st-btn small" data-debug-mode="1">Alpha/Backface Hazard</button>
+            <button type="button" class="btn st-btn small" data-debug-mode="2">Emissive HDR</button>
+            <button type="button" class="btn st-btn small" data-debug-mode="3">BCM8 Collision</button>
+            <button type="button" class="btn st-btn small" data-debug-mode="4">AAS2 Nav</button>
+            <button type="button" class="btn st-btn small" data-debug-mode="5">Wireframe/UV</button>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn st-btn small" id="btnTurntable" aria-pressed="false" title="Toggle smooth turntable orbit">
+              <svg class="ui-icon"><use href="#icon-orbit"></use></svg><span>Orbit</span>
+            </button>
+            <button type="button" class="btn st-btn small" id="btnResetCamera" title="Frame default 3D camera">
+              <svg class="ui-icon"><use href="#icon-focus"></use></svg><span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="df-viewport-stage" id="viewportStageWrap">
+          <canvas id="viewportCanvas" width="720" height="440" tabindex="0" aria-label="Interactive 3D Asset Viewport"></canvas>
+          <div class="df-viewport-hud">
+            <span class="st-pill accent" id="viewportBackendPill">D3D11 / 3D</span>
+            <span class="st-pill" id="viewportCamReadout">Eye (110, -95, 70)</span>
+            <span class="st-pill" id="viewportPassLabel">Pass: Lit PBR</span>
+          </div>
+          <!-- Split Proposal Preview Overlay when reviewing AI Proposals -->
+          <div class="df-viewport-split-badge" id="viewportSplitBadge" hidden>
+            <span class="st-pill warn">Split Proposal Preview: Before (Left) | Proposed (Right)</span>
+          </div>
+        </div>
+
+        <!-- Domain Workbench Context Strip / Timeline Node Canvas Preview -->
+        <div class="df-workbench-strip" id="workbenchContextBar">
+          <div class="df-wb-info">
+            <strong id="wbDomainTitle">Scene &amp; Decl Authoring Workbench</strong>
+            <span id="wbDomainDesc">Orbit with Left-Drag, Pan with Right-Drag or Shift+Drag, Zoom with Mouse Wheel. Edits preserve comments via CST.</span>
+          </div>
+          <span class="st-pill ok" id="wbDomainStatus">Rule-46 Ready</span>
+        </div>
+        <div class="df-timeline-host tl-canvas" id="fxTimelineMount" hidden tabindex="0"></div>
+      </div>
+
+      <!-- Right Center: Comment-Preserving Decl/Lua/JSON Code Editor + CST Typed Inspector -->
+      <div class="panel df-editor-panel" id="editorPanel">
+        <div class="panel-head">
+          <span class="panel-title" id="editorFilePath">No File Selected</span>
+          <span class="st-pill" id="editorCategoryPill">text</span>
+          <div class="panel-actions">
+            <span class="hint" id="editorDirtyHint"></span>
+            <button type="button" class="btn st-btn primary" id="btnSaveFile" disabled title="Save file transactionally via CST / Undo Journal (Ctrl+S)">
+              <svg class="ui-icon"><use href="#icon-save"></use></svg><span>Save</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="df-editor-split">
+          <!-- Token-colored <pre> + <textarea> from studio.css .code-editor + decl_language.js -->
+          <div class="code-editor df-code-editor" id="codeEditorWrap">
+            <div class="ce-gutter"><div id="codeGutter">1</div></div>
+            <pre id="codeHighlight" aria-hidden="true"></pre>
+            <textarea id="codeTextarea" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Declaration and script editor"></textarea>
+          </div>
+
+          <!-- Comment-Preserving CST Property Inspector (typed_inspector.js + arbitrary dotted-key patcher) -->
+          <div class="df-inspector-drawer" id="cstInspectorDrawer">
+            <div class="df-inspector-head">
+              <span class="panel-title">CST Property Inspector</span>
+              <span class="st-pill accent" id="cstFieldCountPill">0 keys</span>
+            </div>
+            <div class="df-cst-quickbar">
+              <input type="text" id="cstKeyInput" placeholder="Dotted key (e.g. name, standin)" aria-label="CST key path">
+              <input type="text" id="cstValInput" placeholder="New value" aria-label="CST value">
+              <button type="button" class="btn st-btn primary" id="btnApplyCstKey" title="Patch key via df_cst_set_value preserving all comments">Set Key</button>
+            </div>
+            <div class="df-inspector-scroll" id="cstInspectorHost"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 3. Bottom Dock: AI Proposal Review Banner + Problems & 1-Click Quick-Fix Drawer -->
+  <section class="df-bottom-dock" id="bottomDock">
+    <!-- AI Proposal Review Banner & Split Before/After Diff -->
+    <div class="df-proposal-bar" id="proposalBanner" hidden>
+      <div class="df-proposal-summary">
+        <svg class="ui-icon"><use href="#icon-sparkles"></use></svg>
+        <strong id="proposalTitle">AI Co-Edit Proposal Pending</strong>
+        <span class="st-pill warn" id="proposalCountPill">1 pending</span>
+        <span class="df-proposal-meta" id="proposalMetaText"></span>
+        <div class="spacer"></div>
+        <button type="button" class="btn st-btn small" id="btnToggleProposalDiff">Split Before/After Diff</button>
+        <button type="button" class="btn st-btn small primary" id="btnAcceptProposal">
+          <svg class="ui-icon"><use href="#icon-check"></use></svg><span>Accept</span>
+        </button>
+        <button type="button" class="btn st-btn small danger" id="btnRejectProposal">
+          <svg class="ui-icon"><use href="#icon-x"></use></svg><span>Reject</span>
+        </button>
+      </div>
+      <div class="df-proposal-diff" id="proposalDiffPane" hidden>
+        <div class="df-diff-col">
+          <div class="df-diff-head">Before (Current Workspace)</div>
+          <pre id="proposalBeforePre"></pre>
+        </div>
+        <div class="df-diff-col">
+          <div class="df-diff-head">After (Proposed Patch)</div>
+          <pre id="proposalAfterPre"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Problems & 1-Click Quick-Fix Drawer -->
+    <div class="df-problems-drawer" id="problemsDrawer">
+      <div class="df-problems-head">
+        <span class="panel-title">Problems &amp; 7-Layer Verification</span>
+        <div class="df-sev-filters" id="problemFilterGroup" role="tablist">
+          <button type="button" class="btn st-btn small active" data-sev-filter="all">All <span id="cntProbAll">(0)</span></button>
+          <button type="button" class="btn st-btn small" data-sev-filter="error">Errors <span id="cntProbErr">(0)</span></button>
+          <button type="button" class="btn st-btn small" data-sev-filter="warning">Warnings <span id="cntProbWarn">(0)</span></button>
+          <button type="button" class="btn st-btn small" data-sev-filter="fixable">Quick-Fixable <span id="cntProbFix">(0)</span></button>
+        </div>
+        <div class="df-layer-badges" id="layerBadgesRow" aria-label="7-Layer Gate Summary">
+          <span class="st-pill" data-layer-pill="1">L1</span>
+          <span class="st-pill" data-layer-pill="2">L2</span>
+          <span class="st-pill" data-layer-pill="3">L3</span>
+          <span class="st-pill" data-layer-pill="4">L4</span>
+          <span class="st-pill" data-layer-pill="5">L5</span>
+          <span class="st-pill" data-layer-pill="6">L6</span>
+          <span class="st-pill" data-layer-pill="7">L7</span>
+        </div>
+        <span class="st-pill" id="simSummaryPill">Lua Sim: Idle</span>
+        <div class="spacer"></div>
+        <button type="button" class="btn st-btn small primary" id="btnFixAll" disabled title="Apply all deterministic safe 1-Click Quick-Fixes and re-verify in <150 ms">
+          <svg class="ui-icon"><use href="#icon-zap"></use></svg><span>1-Click Fix All</span>
+        </button>
+      </div>
+
+      <div class="df-problems-list" id="problemsList" role="region" aria-label="Verification Diagnostics">
+        <div class="list-empty">Click "Build &amp; 7-Layer Verify" (Ctrl+B) to audit all 7 offline idTech 6 layers and 2-peer Lua co-op parity.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Studio Statusbar (.statusbar from studio.css) -->
+  <footer class="statusbar" id="ideStatusbar">
+    <div class="status-group status-main">
+      <span><span class="dot ok" id="coreStatusDot"></span><b id="verText">Doomforge 0.1.0-dev</b></span>
+      <span id="doomInstallStatus" class="muted">DOOM 2016: Probing...</span>
+      <span id="activeModPathStatus" class="mono muted"></span>
+    </div>
+    <div class="status-group status-right">
+      <span id="proposalIdleNote" class="muted">AI Proposals: 0</span>
+      <span id="cursorLineCol" class="mono muted">Ln 1, Col 1</span>
+      <span class="muted">Ctrl+S Save | Ctrl+Z Undo | Ctrl+B Verify | F5 Live</span>
+    </div>
+  </footer>
+</div>
+
+<!-- Toast notification stack (#toastHost from studio.css) -->
+<div id="toastHost" aria-live="polite"></div>
+
+<!-- Modal 1: New Mod Wizard (All 7 Rule-46 Templates) -->
+<div class="modal-overlay" id="newModModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="newModModalTitle">
+  <div class="modal st-modal df-modal-medium">
+    <div class="st-modal-head">
+      <div class="st-modal-heading">
+        <div class="st-modal-titlerow"><h2 class="st-modal-title" id="newModModalTitle">New Doomforge Mod Workspace</h2></div>
+        <div class="st-modal-sub">Scaffolds a Rule-46 mod folder + .studio/ sidecar with collision-free 8-character salt.</div>
+      </div>
+      <button type="button" class="btn icon" id="btnCloseNewMod" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+    </div>
+    <div class="st-modal-body">
+      <label for="nmTemplate">Starter Template (7 Rule-46 Archetypes)</label>
+      <select id="nmTemplate"></select>
+      <div class="st-note" id="nmTemplateDesc"></div>
+
+      <label for="nmTitle">Mod Title</label>
+      <input type="text" id="nmTitle" value="Sentinel Plasma Arsenal" placeholder="Human-readable mod title">
+
+      <label for="nmAuthor">Author</label>
+      <input type="text" id="nmAuthor" value="Author" placeholder="Creator handle">
+
+      <label for="nmSalt">Explicit 8-Char Salt (optional; leave blank to auto-mint)</label>
+      <input type="text" id="nmSalt" maxlength="8" placeholder="Auto-generated [a-z][a-z0-9]{7}">
+
+      <label for="nmDir">Target Mod Directory (optional; defaults to %LOCALAPPDATA%\snapmap-plus\mods\&lt;slug&gt;)</label>
+      <input type="text" id="nmDir" class="mono" placeholder="C:\path\to\mod-folder">
+    </div>
+    <div class="st-modal-foot">
+      <div class="st-modal-status" id="nmStatus"></div>
+      <div class="st-modal-foot-actions">
+        <button type="button" class="btn st-btn" id="btnCancelNewMod">Cancel</button>
+        <button type="button" class="btn st-btn primary" id="btnConfirmNewMod">Create Workspace</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 2: Open Folder / New File Prompt Modal -->
+<div class="modal-overlay" id="pathPromptModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="pathPromptTitle">
+  <div class="modal">
+    <div class="modal-title" id="pathPromptTitle">Open Mod Folder</div>
+    <label for="pathPromptInput" id="pathPromptLabel">Directory path on disk</label>
+    <input type="text" id="pathPromptInput" class="mono" placeholder="C:\...">
+    <div class="modal-actions">
+      <button type="button" class="btn st-btn" id="btnCancelPathPrompt">Cancel</button>
+      <button type="button" class="btn st-btn primary" id="btnConfirmPathPrompt">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 3: Publish to Workshop (Offline Preflight + Publishing Key Setup) -->
+<div class="modal-overlay" id="publishModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="publishModalTitle">
+  <div class="modal st-modal df-modal-medium">
+    <div class="st-modal-head">
+      <div class="st-modal-heading">
+        <div class="st-modal-titlerow"><h2 class="st-modal-title" id="publishModalTitle">Publish to Snapmap+ Workshop</h2></div>
+        <div class="st-modal-sub">Offline Rule-46 manifest build, content-addressed unit slicing, and Ed25519 publishing key verification.</div>
+      </div>
+      <button type="button" class="btn icon" id="btnClosePublish" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+    </div>
+    <div class="st-modal-body">
+      <div class="st-banner info" id="pubPreflightBanner">
+        <svg class="ui-icon"><use href="#icon-circle-info"></use></svg>
+        <div class="st-banner-text">
+          <strong id="pubPreflightHeadline">Running offline Rule-46 bundle preflight...</strong>
+          <span id="pubPreflightDetail">Verifying mod.json salt, manifest tree hash, and unit slices.</span>
+        </div>
+      </div>
+
+      <div class="st-card">
+        <div class="st-card-head">
+          <svg class="ui-icon"><use href="#icon-key"></use></svg>
+          <h3 class="st-card-title">Publishing Identity Key</h3>
+          <span class="st-pill" id="menuKeyNote">No publishing key yet</span>
+        </div>
+        <div class="st-card-body">
+          <p class="st-note">Only your publishing key can push updates to your claimed mod ID on the Workshop.</p>
+          <div class="st-toolbar">
+            <button type="button" class="btn st-btn" id="btnPubKeyBackup">Backup Key...</button>
+            <button type="button" class="btn st-btn" id="btnPubKeyRestore">Restore Backup...</button>
+          </div>
+        </div>
+      </div>
+
+      <label for="pubNotesInput">Release Notes</label>
+      <textarea id="pubNotesInput" placeholder="Summarize new assets, fixes, or balance updates..."></textarea>
+    </div>
+    <div class="st-modal-foot">
+      <div class="st-modal-status" id="pubModalStatus"></div>
+      <div class="st-modal-foot-actions">
+        <button type="button" class="btn st-btn" id="btnCancelPublish">Close</button>
+        <button type="button" class="btn st-btn primary" id="btnRunPublishPreflight">Stage Offline Release</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 4: Shared publishing_key.js Backup / Restore Dialog (exact IDs for /shared/publishing_key.js) -->
+<div class="modal-overlay" id="pubKeyModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="pubKeyTitle">
+  <div class="modal">
+    <div class="modal-title" id="pubKeyTitle">Your publishing key</div>
+    <p class="st-note" id="pubKeyNote"></p>
+    <div id="pubKeyPassRow">
+      <label for="pubKeyPass">Passphrase (8+ characters)</label>
+      <input type="password" id="pubKeyPass" autocomplete="off">
+    </div>
+    <div id="pubKeyPass2Row">
+      <label for="pubKeyPass2">Confirm passphrase</label>
+      <input type="password" id="pubKeyPass2" autocomplete="off">
+    </div>
+    <div class="st-banner danger" id="pubKeyError" style="display:none;"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn st-btn" id="pubKeyCancel">Cancel</button>
+      <button type="button" class="btn st-btn primary" id="pubKeyOk">Save backup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Shared Snapmap+ Studio JS modules served directly from third_party/snapmap-plus/src/ui/webview/ -->
+<script src="/shared/schema_slice.js"></script>
+<script src="/shared/decl_language.js"></script>
+<script src="/shared/typed_inspector.js"></script>
+<script src="/shared/timeline_canvas.js"></script>
+<script src="/shared/page_keys.js"></script>
+<script src="/shared/publishing_key.js"></script>
+
+<!-- Doomforge IDE Shell modules -->
+<script src="/ide_viewport.js"></script>
+<script src="/ide_modals.js"></script>
+<script src="/ide_app.js"></script>
+</body>
+</html>
