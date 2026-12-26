@@ -252,7 +252,7 @@ extern "C" int df_livelink_push(df_core_ctx_t *core_opt, const df_livelink_req_t
         return 0;
     }
 
-    wait_ms = req->timeout_ms > 0 ? req->timeout_ms : 250;
+    wait_ms = req->timeout_ms > 0 ? req->timeout_ms : 4000;
     has_mod = (req->mod_dir && req->mod_dir[0]) ? 1 : 0;
 
     /* 1. Mandatory Offline Pre-Gate (df_core_build_mod + df_audit_mod) */
@@ -271,9 +271,13 @@ extern "C" int df_livelink_push(df_core_ctx_t *core_opt, const df_livelink_req_t
         rep.pregate_executed = 1;
 
         if (!eff_core || !eff_core->initialized) {
+            char native_dir[1200];
+            int needs_stock = 0;
+            df_cli_join_path(native_dir, sizeof(native_dir), req->mod_dir, "native");
+            if (df_cli_dir_exists(native_dir)) needs_stock = 1;
             memset(&local_core, 0, sizeof(local_core));
-            /* Fast offline core init without drive scan when caller did not mount archives */
-            df_core_init(&local_core, "__offline_pregate__", NULL, NULL);
+            /* Auto-mount stock DOOM archives when mod has native/ stock-diff decls */
+            df_core_init(&local_core, needs_stock ? NULL : "__offline_pregate__", NULL, NULL);
             eff_core = &local_core;
             owns_core = 1;
         }

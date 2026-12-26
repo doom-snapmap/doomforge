@@ -1856,7 +1856,7 @@ int df_cli_run(int argc, char **argv)
 
         memset(&lreq, 0, sizeof(lreq));
         lreq.mod_dir = "";
-        lreq.timeout_ms = 250;
+        lreq.timeout_ms = 4000;
         lreq.preserve_state = 1;
 
         for (i = 2; i < argc; i++) {
@@ -1882,7 +1882,14 @@ int df_cli_run(int argc, char **argv)
         }
 
         df_jbuf_init(&jb);
-        ok = df_cli_do_reload_live_ex(NULL, &lreq, &lrep, json_out ? &jb : NULL, &diags);
+        if (lreq.mod_dir[0] && !lreq.skip_pregate && doom_root) {
+            df_core_ctx_t core;
+            df_core_init(&core, doom_root, mods_root, &diags);
+            ok = df_cli_do_reload_live_ex(&core, &lreq, &lrep, json_out ? &jb : NULL, &diags);
+            df_core_shutdown(&core);
+        } else {
+            ok = df_cli_do_reload_live_ex(NULL, &lreq, &lrep, json_out ? &jb : NULL, &diags);
+        }
         if (json_out) {
             printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
         } else if (!ok) {
@@ -2008,7 +2015,14 @@ int df_cli_run(int argc, char **argv)
         }
 
         df_jbuf_init(&jb);
-        ok = df_cli_do_sandbox(NULL, &sreq, &srep, json_out ? &jb : NULL, &diags);
+        if (sreq.mod_dir && sreq.mod_dir[0] && doom_root) {
+            df_core_ctx_t core;
+            df_core_init(&core, doom_root, mods_root, &diags);
+            ok = df_cli_do_sandbox(&core, &sreq, &srep, json_out ? &jb : NULL, &diags);
+            df_core_shutdown(&core);
+        } else {
+            ok = df_cli_do_sandbox(NULL, &sreq, &srep, json_out ? &jb : NULL, &diags);
+        }
         if (json_out) {
             printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
         } else if (ok) {
@@ -2039,14 +2053,15 @@ int df_cli_run(int argc, char **argv)
         }
 
         memset(&dreq, 0, sizeof(dreq));
-        dreq.op = argv[2];
+        dreq.op = (argv[2][0] != '-') ? argv[2] : "netWireStats";
         dreq.timeout_ms = 1000;
         dreq.seq = 1;
         dreq.thread_id = 1;
         dreq.variables_reference = 1;
 
-        for (i = 3; i < argc; i++) {
+        for (i = (argv[2][0] != '-' ? 3 : 2); i < argc; i++) {
             if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--op") == 0 && i + 1 < argc) dreq.op = argv[++i];
             else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) dreq.target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
             else if (strcmp(argv[i], "--pipe") == 0 && i + 1 < argc) dreq.pipe_override = argv[++i];
             else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) dreq.timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);

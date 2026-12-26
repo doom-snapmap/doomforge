@@ -2165,7 +2165,7 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         std::memset(&lreq, 0, sizeof(lreq));
         lreq.mod_dir = app->active_mod_dir.empty() ? nullptr : app->active_mod_dir.c_str();
         lreq.preserve_state = msg.boolean("preserveState", true) ? 1 : 0;
-        lreq.timeout_ms = 250;
+        lreq.timeout_ms = 4000;
 
         df_livelink_report_t lrep;
         std::memset(&lrep, 0, sizeof(lrep));
