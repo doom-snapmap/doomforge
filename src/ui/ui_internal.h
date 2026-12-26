@@ -24,6 +24,7 @@
 #include "../audit/df_audit.h"
 #include "../sim/df_sim.h"
 #include "../render/df_render.h"
+#include "../composer/df_composer.h"
 
 struct ICoreWebView2;
 struct ICoreWebView2Controller;
@@ -141,6 +142,198 @@ struct DfVpPose {
     float emissive_gain = 1.0f; /* emissive pulse multiplier */
 };
 
+/* Phase 7: 3D World & Terrain Builder, Scale Mannequins, AAS2 Navmesh & Composer FX Overlays */
+enum DfVpFace : int {
+    DF_VP_FACE_NONE = -1,
+    DF_VP_FACE_POS_X = 0, /* "+x" */
+    DF_VP_FACE_NEG_X = 1, /* "-x" */
+    DF_VP_FACE_POS_Y = 2, /* "+y" */
+    DF_VP_FACE_NEG_Y = 3, /* "-y" */
+    DF_VP_FACE_POS_Z = 4, /* "+z" */
+    DF_VP_FACE_NEG_Z = 5  /* "-z" */
+};
+
+struct DfVpRawTri {
+    float p0[3] = {0.0f, 0.0f, 0.0f};
+    float p1[3] = {0.0f, 0.0f, 0.0f};
+    float p2[3] = {0.0f, 0.0f, 0.0f};
+};
+
+struct DfVpWorldBrush {
+    std::string id;
+    std::string shape = "box"; /* box, hollow_room, stairs, ramp, arch, cylinder, subtract, doorway_512x256 */
+    std::string material;
+    std::string dir = "+x";    /* stair/ramp climb direction: +x, -x, +y, -y */
+    float mins[3] = {-128.0f, -128.0f, 0.0f};
+    float maxs[3] = {128.0f, 128.0f, 128.0f};
+    int step_count = 8;
+    float wall_thickness = 32.0f;
+    bool hidden = false;
+    bool locked = false;
+    std::vector<DfVpRawTri> custom_tris;
+};
+
+struct DfVpTerrainPatch {
+    std::string id = "t1";
+    float origin[3] = {-1024.0f, -1024.0f, 0.0f};
+    float size[2] = {2048.0f, 2048.0f};
+    int cells_x = 24;
+    int cells_y = 24;
+    std::vector<float> heights;       /* (cells_x + 1) * (cells_y + 1) Z offsets */
+    std::vector<float> splats;        /* (cells_x + 1) * (cells_y + 1) * 4 weights [rock, ash, metal, lava] */
+    std::vector<uint8_t> steep_cells; /* cells_x * cells_y flags: 1 when cell slope > 46 deg */
+};
+
+struct DfVpTerrainHit {
+    bool hit = false;
+    int terrain_index = -1;
+    std::string terrain_id;
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float normal[3] = {0.0f, 0.0f, 1.0f};
+    float ray_t = 1.0e9f;
+    int cell_x = 0;
+    int cell_y = 0;
+    float slope_deg = 0.0f;
+};
+
+struct DfVpVolume {
+    std::string id;
+    std::string kind; /* collision_shoot_through, collision_player_clip, collision_solid, collision_bullet_only, traversal_climb, traversal_jump, traversal_flight, nav_exclude, fog_bounds, acoustic_zone, light_point, light_spot */
+    std::string mask; /* "0x18", "0x19", "0x01", ... */
+    float mins[3] = {0.0f, 0.0f, 0.0f};
+    float maxs[3] = {0.0f, 0.0f, 0.0f};
+    float target[3] = {0.0f, 0.0f, 0.0f};
+    bool has_target = false;
+    float radius = 0.0f;
+    bool hidden = false;
+};
+
+struct DfVpScaleRef {
+    std::string id;
+    std::string kind; /* player_slayer_83u, monster48, monster96, monster128, doorway_512x256 */
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float yaw_deg = 0.0f;
+};
+
+struct DfVpNavPoly {
+    std::vector<float> xyz; /* 3 floats per vertex */
+};
+
+struct DfVpTraversalArc {
+    std::string kind = "jump"; /* climb, jump, drop */
+    float start[3] = {0.0f, 0.0f, 0.0f};
+    float end[3] = {0.0f, 0.0f, 0.0f};
+    float apex_z = 0.0f;
+    bool bidirectional = false;
+    std::vector<float> points_xyz;
+};
+
+struct DfVpBrushPick {
+    int index = -1;
+    bool is_volume = false;
+    std::string item_id;
+    int face = DF_VP_FACE_NONE;
+    float screen_dist = 1.0e9f;
+    float ray_t = 1.0e9f;
+};
+
+struct DfVpBrushDrag {
+    bool active = false;
+    int index = -1;
+    bool is_volume = false;
+    std::string item_id;
+    int face = DF_VP_FACE_NONE;
+    float grid_snap = 16.0f;
+    float start_mins[3] = {0.0f, 0.0f, 0.0f};
+    float start_maxs[3] = {0.0f, 0.0f, 0.0f};
+    float axis_t0 = 0.0f;
+    float snapped_delta = 0.0f;
+    bool moved = false;
+};
+
+struct DfVpScaleFlags {
+    bool slayer = true;
+    bool jump_rings = true;
+    bool monster48 = false;
+    bool monster96 = false;
+    bool monster128 = false;
+    bool doorways = true;
+    bool navmesh = true;
+    bool steep_slopes = true;
+};
+
+struct DfVpSculptCursor {
+    bool valid = false;
+    std::string op = "raise";
+    std::string terrain_id;
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float normal[3] = {0.0f, 0.0f, 1.0f};
+    float start_xy[2] = {0.0f, 0.0f};
+    bool has_start = false;
+    float radius = 256.0f;
+    float strength = 18.0f;
+    float target_z = 0.0f;
+    int paint_layer = 0;
+    uint32_t seed = 1337u;
+};
+
+struct DfVpTrajectoryArc {
+    std::vector<float> points_xyz;
+    float color[3] = {0.25f, 0.86f, 1.0f};
+    float splash_radius = 0.0f;
+    float impact_pos[3] = {0.0f, 0.0f, 0.0f};
+    bool has_impact = false;
+};
+
+struct DfVpParticleSample {
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float vel[3] = {0.0f, 0.0f, 0.0f};
+    float size = 3.5f;
+    float color[3] = {1.0f, 0.48f, 0.12f};
+    float alpha = 0.85f;
+};
+
+struct DfVpRibbonTrail {
+    std::vector<float> points_xyz;
+    float color[3] = {0.35f, 0.85f, 1.0f};
+    float width = 2.0f;
+};
+
+struct DfVpVectorArrow {
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float vel[3] = {0.0f, 0.0f, 0.0f};
+};
+
+struct DfVpComposerOverlay {
+    std::string domain; /* "", "enemy", "weapon", "fx", "hud" */
+    std::vector<DfVpTrajectoryArc> trajectories;
+    std::vector<DfVpParticleSample> particles;
+    std::vector<DfVpRibbonTrail> ribbons;
+    std::vector<DfVpVectorArrow> vectors;
+};
+
+struct DfVpWorldScene {
+    bool active = false;
+    std::string room_name = "arena_main";
+    std::string template_id = "arena_starter";
+    std::string nav_hull = "monster48";
+    std::string tool_mode = "select"; /* select, extrude, terrainSculpt, walk */
+    float grid_snap = 16.0f;
+    std::string selected_id;
+    int hover_index = -1;
+    bool hover_is_volume = false;
+    int hover_face = DF_VP_FACE_NONE;
+    DfVpBrushDrag brush_drag;
+    DfVpScaleFlags scale_flags;
+    DfVpSculptCursor sculpt_cursor;
+    std::vector<DfVpWorldBrush> brushes;
+    std::vector<DfVpTerrainPatch> terrains;
+    std::vector<DfVpVolume> volumes;
+    std::vector<DfVpScaleRef> scale_refs;
+    std::vector<DfVpNavPoly> nav_polys;
+    std::vector<DfVpTraversalArc> traversal_arcs;
+};
+
 struct DfUiApp {
     df_ui_opts_t opts = {};
     HWND hwnd = nullptr;
@@ -214,6 +407,10 @@ struct DfUiApp {
     DfVpDrag vp_drag;
     int vp_frame = 0;
     int vp_total_frames = 0; /* 0 = idle time-driven preview */
+
+    /* Phase 7 3D World & Terrain Builder scene + Composer 3D overlays */
+    DfVpWorldScene vp_world;
+    DfVpComposerOverlay vp_composer;
 };
 
 /* ui_shell.cpp exports to bridge */
@@ -284,5 +481,52 @@ void df_ui_viewport_cancel_drag(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos);
 float df_ui_viewport_frame_phase(int frame, int total_frames);
 DfVpPose df_ui_viewport_pose_at(float phase, bool weapon, bool timeline_driven);
 void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames);
+
+/* Phase 7: 3D World & Terrain Builder, 6-Face Push-Pull Extrusion, Heightfield Sculpting,
+ * DOOM 2016 83u Walk Camera, Scale Mannequins, AAS2 Navmesh & Composer Trajectory/FX Overlays */
+const char *df_ui_viewport_face_name(int face);
+int df_ui_viewport_face_from_name(const char *name);
+void df_ui_viewport_brush_face_center(const float mins[3], const float maxs[3], int face,
+                                      float out_center[3], float out_normal[3]);
+
+void df_ui_viewport_build_fallback_world(DfUiApp *app, const std::string &template_or_room);
+void df_ui_viewport_sync_world_scene(DfUiApp *app,
+                                     const std::string &room_name,
+                                     const std::string &doc_json,
+                                     const std::string &preview_json);
+void df_ui_viewport_rebuild_world_nav(DfUiApp *app);
+void df_ui_viewport_sync_composer_overlay(DfUiApp *app,
+                                          const std::string &domain,
+                                          const std::string &doc_json,
+                                          const std::string &preview_json);
+
+/* 6-face brush/volume ray picking & grid-snapped normal extrusion */
+DfVpBrushPick df_ui_viewport_pick_world_brush(const DfUiApp *app,
+                                              const df_viewport_camera_t &cam,
+                                              int width, int height,
+                                              float sx, float sy);
+bool df_ui_viewport_begin_brush_drag(DfUiApp *app, const DfVpBrushPick &pick, float grid_snap,
+                                     const df_viewport_camera_t &cam, int width, int height,
+                                     float sx, float sy);
+bool df_ui_viewport_update_brush_drag(DfUiApp *app, const df_viewport_camera_t &cam,
+                                      int width, int height, float sx, float sy);
+void df_ui_viewport_cancel_brush_drag(DfUiApp *app);
+std::string df_ui_viewport_world_selection_label(const DfUiApp *app);
+
+/* 3D ray-heightfield intersection, terrain elevation sampling & 7-op sculpt/paint stroke */
+void df_ui_viewport_recompute_terrain_slopes(DfVpTerrainPatch &patch);
+float df_ui_viewport_terrain_height_at(const DfVpTerrainPatch &patch, float wx, float wy,
+                                       bool *out_inside = nullptr);
+bool df_ui_viewport_raycast_terrain(const DfUiApp *app, const DfVpRay &ray, DfVpTerrainHit &out_hit);
+bool df_ui_viewport_apply_terrain_stroke(DfUiApp *app, const df_worldedit_brush_req_t &stroke);
+
+/* DOOM 2016 83u eye-height Walk camera floor-following & WASD stepping */
+float df_ui_viewport_floor_height_at(const DfUiApp *app, float wx, float wy,
+                                     float current_feet_z = -1.0e6f);
+void df_ui_viewport_step_walk_camera(const DfUiApp *app,
+                                     float &io_eye_x, float &io_eye_y, float &io_eye_z,
+                                     float yaw_deg, float pitch_deg,
+                                     float move_forward, float move_right,
+                                     float out_target[3]);
 
 #endif /* DF_UI_INTERNAL_H */

@@ -13,6 +13,7 @@
 #include "../workbenches/df_workbenches.h"
 #include "../importers/df_importers.h"
 #include "../vscript/df_vscript.h"
+#include "../composer/df_composer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -530,10 +531,16 @@ static bool ends_with_ci(const std::string &s, const char *suf)
 static std::string classify_file_category(const std::string &rel)
 {
     if (_strnicmp(rel.c_str(), ".studio/sources/", 16) == 0) return "source";
-    if (_strnicmp(rel.c_str(), ".studio/recipes/", 16) == 0) return "recipe";
+    if (_strnicmp(rel.c_str(), ".studio/recipes/", 16) == 0 ||
+        _strnicmp(rel.c_str(), ".studio/worlds/", 15) == 0 ||
+        _strnicmp(rel.c_str(), ".studio/huds/", 13) == 0 ||
+        _strnicmp(rel.c_str(), ".studio/actors/", 15) == 0 ||
+        _strnicmp(rel.c_str(), ".studio/weapons/", 16) == 0 ||
+        _strnicmp(rel.c_str(), ".studio/fx/", 11) == 0) return "recipe";
     if (ends_with_ci(rel, ".decl")) return "decl";
     if (ends_with_ci(rel, ".lua")) return "lua";
     if (ends_with_ci(rel, ".json")) return "json";
+    if (ends_with_ci(rel, ".fga") || ends_with_ci(rel, ".map")) return "source";
     if (ends_with_ci(rel, ".bmodel") || ends_with_ci(rel, ".bmd6model") ||
         ends_with_ci(rel, ".bmd6skl") || ends_with_ci(rel, ".bmd6anim") ||
         ends_with_ci(rel, ".dmodel") || ends_with_ci(rel, ".pmodel")) return "model";
@@ -552,7 +559,8 @@ static bool is_text_editable_file(const std::string &rel, const std::vector<uint
         ends_with_ci(rel, ".json") || ends_with_ci(rel, ".md") ||
         ends_with_ci(rel, ".txt") || ends_with_ci(rel, ".cfg") ||
         ends_with_ci(rel, ".gitignore") || ends_with_ci(rel, ".fgd") ||
-        ends_with_ci(rel, ".obj") || ends_with_ci(rel, ".map")) {
+        ends_with_ci(rel, ".obj") || ends_with_ci(rel, ".map") ||
+        ends_with_ci(rel, ".fga")) {
         return true;
     }
     if (bytes.size() > 262144) return false;
@@ -1242,6 +1250,8 @@ static void open_project_internal(DfUiApp *app, const std::string &mod_dir_in)
     app->vp_hover_gizmo = -1;
     app->vp_hover_handle = DF_VP_HANDLE_NONE;
     app->vp_drag = DfVpDrag();
+    app->vp_world = DfVpWorldScene();
+    app->vp_composer = DfVpComposerOverlay();
     df_ui_viewport_set_frame(app, 0, 0);
     app->cold_audit_ms = 0.0;
     app->warm_audit_ms = 0.0;
@@ -1909,6 +1919,537 @@ static void apply_gizmo_and_post(DfUiApp *app, const DfJVal &msg, bool force_fro
     post_result(false, false, reverted, false, err, &rep);
 }
 
+/* -------------------------------------------------------------------------
+ * Phase 7: World & Terrain Builder (df_worldedit_*) and Visual Composers
+ * (df_composer_*) Bridge Helpers + Bootstrap Fallbacks
+ * ------------------------------------------------------------------------- */
+
+static std::string sanitize_slug_id(const std::string &raw, const char *def_name)
+{
+    std::string out;
+    for (char c : raw) {
+        if (std::isalnum((unsigned char)c) || c == '_' || c == '-') out.push_back(c);
+        else if (c == ' ' && !out.empty() && out.back() != '_') out.push_back('_');
+    }
+    while (!out.empty() && (out.back() == '_' || out.back() == '-')) out.pop_back();
+    return out.empty() ? std::string(def_name ? def_name : "main") : out;
+}
+
+static const char *composer_subdir_for_domain(const std::string &domain)
+{
+    if (_stricmp(domain.c_str(), "hud") == 0) return ".studio/huds";
+    if (_stricmp(domain.c_str(), "enemy") == 0) return ".studio/actors";
+    if (_stricmp(domain.c_str(), "weapon") == 0) return ".studio/weapons";
+    if (_stricmp(domain.c_str(), "fx") == 0) return ".studio/fx";
+    return "";
+}
+
+static std::string composer_suffix_for_domain(const std::string &domain)
+{
+    if (_stricmp(domain.c_str(), "hud") == 0) return ".hud.json";
+    if (_stricmp(domain.c_str(), "enemy") == 0) return ".enemy.json";
+    if (_stricmp(domain.c_str(), "weapon") == 0) return ".weapon.json";
+    if (_stricmp(domain.c_str(), "fx") == 0) return ".fx.json";
+    return ".json";
+}
+
+static std::string infer_composer_domain_from_rel(const std::string &rel)
+{
+    if (ends_with_ci(rel, ".hud.json") || starts_with_ci(rel, ".studio/huds/")) return "hud";
+    if (ends_with_ci(rel, ".enemy.json") || starts_with_ci(rel, ".studio/actors/")) return "enemy";
+    if (ends_with_ci(rel, ".weapon.json") || starts_with_ci(rel, ".studio/weapons/")) return "weapon";
+    if (ends_with_ci(rel, ".fx.json") || starts_with_ci(rel, ".studio/fx/")) return "fx";
+    return "";
+}
+
+static void collect_world_rooms(const std::string &mod_dir, std::vector<std::string> &out_rooms)
+{
+    out_rooms.clear();
+    std::vector<std::string> files;
+    collect_vscript_docs(mod_dir, ".studio/worlds", ".world.json", files);
+    for (const std::string &rel : files) {
+        size_t slash = rel.find_last_of('/');
+        std::string fname = (slash == std::string::npos) ? rel : rel.substr(slash + 1);
+        if (ends_with_ci(fname, ".world.json") && fname.size() > 11) {
+            out_rooms.push_back(fname.substr(0, fname.size() - 11));
+        }
+    }
+}
+
+/* Serialize current DfVpWorldScene into clean human-readable .world.json (used ONLY when
+ * worldedit_bootstrap.cpp stub returns 0 with 0 diagnostics during standalone worktree tests). */
+static std::string serialize_world_scene_doc_json(const DfVpWorldScene &ws)
+{
+    DfJWriter jw;
+    jw.raw("{\n  \"schema\": \"doomforge.world/1\",\n  \"room_name\": ");
+    jw.str(ws.room_name);
+    jw.raw(",\n  \"template\": ");
+    jw.str(ws.template_id);
+    jw.raw(",\n  \"nav_hull\": ");
+    jw.str(ws.nav_hull);
+    jw.raw(",\n  \"explicit_empty\": ");
+    jw.boolean(ws.template_id == "empty_grid");
+    jw.raw(",\n  \"brushes\": [");
+    for (size_t i = 0; i < ws.brushes.size(); i++) {
+        const DfVpWorldBrush &b = ws.brushes[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("\n    {");
+        jw.key("id"); jw.str(b.id); jw.ch(',');
+        jw.key("shape"); jw.str(b.shape); jw.ch(',');
+        jw.key("material"); jw.str(b.material); jw.ch(',');
+        jw.key("dir"); jw.str(b.dir); jw.ch(',');
+        jw.key("mins"); write_vec3(jw, b.mins); jw.ch(',');
+        jw.key("maxs"); write_vec3(jw, b.maxs); jw.ch(',');
+        jw.key("step_count"); jw.i64(b.step_count); jw.ch(',');
+        jw.key("wall_thickness"); jw.f64(b.wall_thickness); jw.ch(',');
+        jw.key("hidden"); jw.boolean(b.hidden); jw.ch(',');
+        jw.key("locked"); jw.boolean(b.locked);
+        jw.ch('}');
+    }
+    jw.raw("],\n  \"terrains\": [");
+    for (size_t i = 0; i < ws.terrains.size(); i++) {
+        const DfVpTerrainPatch &tp = ws.terrains[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("\n    {");
+        jw.key("id"); jw.str(tp.id); jw.ch(',');
+        jw.key("origin"); write_vec3(jw, tp.origin); jw.ch(',');
+        jw.key("size"); jw.ch('['); jw.f64(tp.size[0]); jw.ch(','); jw.f64(tp.size[1]); jw.raw("],");
+        jw.key("cells_x"); jw.i64(tp.cells_x); jw.ch(',');
+        jw.key("cells_y"); jw.i64(tp.cells_y); jw.ch(',');
+        jw.key("heights"); jw.ch('[');
+        for (size_t k = 0; k < tp.heights.size(); k++) {
+            if (k > 0) jw.ch(',');
+            jw.f64(tp.heights[k]);
+        }
+        jw.raw("],");
+        jw.key("splats"); jw.ch('[');
+        for (size_t k = 0; k < tp.splats.size(); k++) {
+            if (k > 0) jw.ch(',');
+            jw.f64(tp.splats[k]);
+        }
+        jw.raw("]}");
+    }
+    jw.raw("],\n  \"volumes\": [");
+    for (size_t i = 0; i < ws.volumes.size(); i++) {
+        const DfVpVolume &v = ws.volumes[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("\n    {");
+        jw.key("id"); jw.str(v.id); jw.ch(',');
+        jw.key("kind"); jw.str(v.kind); jw.ch(',');
+        jw.key("mask"); jw.str(v.mask); jw.ch(',');
+        jw.key("mins"); write_vec3(jw, v.mins); jw.ch(',');
+        jw.key("maxs"); write_vec3(jw, v.maxs);
+        if (v.has_target) { jw.ch(','); jw.key("target"); write_vec3(jw, v.target); }
+        if (v.radius > 0.0f) { jw.ch(','); jw.key("radius"); jw.f64(v.radius); }
+        jw.ch('}');
+    }
+    jw.raw("],\n  \"scale_refs\": [");
+    for (size_t i = 0; i < ws.scale_refs.size(); i++) {
+        const DfVpScaleRef &sr = ws.scale_refs[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("\n    {");
+        jw.key("id"); jw.str(sr.id); jw.ch(',');
+        jw.key("kind"); jw.str(sr.kind); jw.ch(',');
+        jw.key("pos"); write_vec3(jw, sr.pos); jw.ch(',');
+        jw.key("yaw"); jw.f64(sr.yaw_deg);
+        jw.ch('}');
+    }
+    jw.raw("]\n}\n");
+    return jw.buf;
+}
+
+static std::string serialize_world_preview_from_vp(const DfVpWorldScene &ws)
+{
+    DfJWriter jw;
+    jw.raw("{\"ok\":true,\"room_name\":"); jw.str(ws.room_name);
+    jw.raw(",\"nav_hull\":"); jw.str(ws.nav_hull);
+    jw.raw(",\"brushes\":[");
+    for (size_t i = 0; i < ws.brushes.size(); i++) {
+        const DfVpWorldBrush &b = ws.brushes[i];
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("id"); jw.str(b.id); jw.ch(',');
+        jw.key("shape"); jw.str(b.shape); jw.ch(',');
+        jw.key("material"); jw.str(b.material); jw.ch(',');
+        jw.key("dir"); jw.str(b.dir); jw.ch(',');
+        jw.key("mins"); write_vec3(jw, b.mins); jw.ch(',');
+        jw.key("maxs"); write_vec3(jw, b.maxs); jw.ch(',');
+        jw.key("step_count"); jw.i64(b.step_count); jw.ch(',');
+        jw.key("wall_thickness"); jw.f64(b.wall_thickness);
+        jw.ch('}');
+    }
+    jw.raw("],\"terrains\":[");
+    int steep_total = 0;
+    for (size_t i = 0; i < ws.terrains.size(); i++) {
+        const DfVpTerrainPatch &tp = ws.terrains[i];
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("id"); jw.str(tp.id); jw.ch(',');
+        jw.key("origin"); write_vec3(jw, tp.origin); jw.ch(',');
+        jw.key("size"); jw.ch('['); jw.f64(tp.size[0]); jw.ch(','); jw.f64(tp.size[1]); jw.raw("],");
+        jw.key("cells_x"); jw.i64(tp.cells_x); jw.ch(',');
+        jw.key("cells_y"); jw.i64(tp.cells_y); jw.ch(',');
+        jw.key("heights"); jw.ch('[');
+        for (size_t k = 0; k < tp.heights.size(); k++) {
+            if (k > 0) jw.ch(',');
+            jw.f64(tp.heights[k]);
+        }
+        jw.raw("],\"steep_cells\":[");
+        for (size_t k = 0; k < tp.steep_cells.size(); k++) {
+            if (k > 0) jw.ch(',');
+            jw.i64(tp.steep_cells[k] ? 1 : 0);
+            if (tp.steep_cells[k]) steep_total++;
+        }
+        jw.raw("]}");
+    }
+    jw.raw("],\"volumes\":[");
+    int shadow_slices = 0;
+    for (size_t i = 0; i < ws.volumes.size(); i++) {
+        const DfVpVolume &v = ws.volumes[i];
+        if (v.kind == "light_point") shadow_slices += 6;
+        else if (v.kind == "light_spot") shadow_slices += 1;
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("id"); jw.str(v.id); jw.ch(',');
+        jw.key("kind"); jw.str(v.kind); jw.ch(',');
+        jw.key("mask"); jw.str(v.mask); jw.ch(',');
+        jw.key("mins"); write_vec3(jw, v.mins); jw.ch(',');
+        jw.key("maxs"); write_vec3(jw, v.maxs);
+        if (v.has_target) { jw.ch(','); jw.key("target"); write_vec3(jw, v.target); }
+        jw.ch('}');
+    }
+    jw.raw("],\"scale_refs\":[");
+    for (size_t i = 0; i < ws.scale_refs.size(); i++) {
+        const DfVpScaleRef &sr = ws.scale_refs[i];
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("id"); jw.str(sr.id); jw.ch(',');
+        jw.key("kind"); jw.str(sr.kind); jw.ch(',');
+        jw.key("pos"); write_vec3(jw, sr.pos); jw.ch(',');
+        jw.key("yaw"); jw.f64(sr.yaw_deg);
+        jw.ch('}');
+    }
+    jw.raw("],\"nav_polys\":[");
+    for (size_t i = 0; i < ws.nav_polys.size(); i++) {
+        const DfVpNavPoly &np = ws.nav_polys[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("{\"verts\":[");
+        for (size_t k = 0; k + 2 < np.xyz.size(); k += 3) {
+            if (k > 0) jw.ch(',');
+            jw.ch('[');
+            jw.f64(np.xyz[k]); jw.ch(','); jw.f64(np.xyz[k + 1]); jw.ch(','); jw.f64(np.xyz[k + 2]);
+            jw.ch(']');
+        }
+        jw.raw("]}");
+    }
+    jw.raw("],\"traversal_arcs\":[");
+    for (size_t i = 0; i < ws.traversal_arcs.size(); i++) {
+        const DfVpTraversalArc &a = ws.traversal_arcs[i];
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("kind"); jw.str(a.kind); jw.ch(',');
+        jw.key("start"); write_vec3(jw, a.start); jw.ch(',');
+        jw.key("end"); write_vec3(jw, a.end); jw.ch(',');
+        jw.key("apex_z"); jw.f64(a.apex_z); jw.ch(',');
+        jw.key("bidirectional"); jw.boolean(a.bidirectional);
+        jw.ch('}');
+    }
+    jw.raw("],\"shadow_slices_used\":"); jw.i64(shadow_slices);
+    jw.raw(",\"walkable_nav_polys\":"); jw.i64((long long)ws.nav_polys.size());
+    jw.raw(",\"steep_unwalkable_cells\":"); jw.i64(steep_total);
+    jw.ch('}');
+    return jw.buf;
+}
+
+static bool is_empty_world_preview_bootstrap(const std::string &preview_txt)
+{
+    DfJVal p;
+    if (!df_ui_json_parse(preview_txt, p) || p.type != DfJType::Object) return true;
+    const DfJVal *b = p.get("brushes");
+    const DfJVal *t = p.get("terrains");
+    const DfJVal *v = p.get("volumes");
+    bool b_empty = (!b || b->type != DfJType::Array || b->arr.empty());
+    bool t_empty = (!t || t->type != DfJType::Array || t->arr.empty());
+    bool v_empty = (!v || v->type != DfJType::Array || v->arr.empty());
+    return b_empty && t_empty && v_empty;
+}
+
+static bool is_empty_composer_preview_bootstrap(const std::string &preview_txt)
+{
+    DfJVal p;
+    if (!df_ui_json_parse(preview_txt, p) || p.type != DfJType::Object) return true;
+    static const char *const kKeys[] = {"trajectories", "particles", "vectors", "spread", "recoil", "widgets"};
+    for (const char *k : kKeys) {
+        const DfJVal *a = p.get(k);
+        if (a && a->type == DfJType::Array && !a->arr.empty()) return false;
+    }
+    return true;
+}
+
+static std::string serialize_composer_preview_from_vp(const DfVpComposerOverlay &co)
+{
+    DfJWriter jw;
+    jw.raw("{\"ok\":true,\"domain\":"); jw.str(co.domain);
+    jw.raw(",\"trajectories\":[");
+    for (size_t i = 0; i < co.trajectories.size(); i++) {
+        const DfVpTrajectoryArc &tr = co.trajectories[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("{\"splash_radius\":"); jw.f64(tr.splash_radius);
+        jw.raw(",\"color\":"); write_vec3(jw, tr.color);
+        if (tr.has_impact) { jw.raw(",\"impact\":"); write_vec3(jw, tr.impact_pos); }
+        jw.raw(",\"points\":[");
+        for (size_t k = 0; k + 2 < tr.points_xyz.size(); k += 3) {
+            if (k > 0) jw.ch(',');
+            jw.ch('[');
+            jw.f64(tr.points_xyz[k]); jw.ch(','); jw.f64(tr.points_xyz[k + 1]); jw.ch(','); jw.f64(tr.points_xyz[k + 2]);
+            jw.ch(']');
+        }
+        jw.raw("]}");
+    }
+    jw.raw("],\"particles\":[");
+    for (size_t i = 0; i < co.particles.size(); i++) {
+        const DfVpParticleSample &ps = co.particles[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("{\"pos\":"); write_vec3(jw, ps.pos);
+        jw.raw(",\"size\":"); jw.f64(ps.size);
+        jw.raw(",\"alpha\":"); jw.f64(ps.alpha);
+        jw.raw(",\"color\":"); write_vec3(jw, ps.color);
+        jw.ch('}');
+    }
+    jw.raw("],\"vectors\":[");
+    for (size_t i = 0; i < co.vectors.size(); i++) {
+        const DfVpVectorArrow &va = co.vectors[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("{\"pos\":"); write_vec3(jw, va.pos);
+        jw.raw(",\"vel\":"); write_vec3(jw, va.vel);
+        jw.ch('}');
+    }
+    jw.raw("],\"ribbons\":[");
+    for (size_t i = 0; i < co.ribbons.size(); i++) {
+        const DfVpRibbonTrail &rb = co.ribbons[i];
+        if (i > 0) jw.ch(',');
+        jw.raw("{\"points\":[");
+        for (size_t k = 0; k + 2 < rb.points_xyz.size(); k += 3) {
+            if (k > 0) jw.ch(',');
+            jw.ch('[');
+            jw.f64(rb.points_xyz[k]); jw.ch(','); jw.f64(rb.points_xyz[k + 1]); jw.ch(','); jw.f64(rb.points_xyz[k + 2]);
+            jw.ch(']');
+        }
+        jw.raw("]}");
+    }
+    jw.raw("],\"spread\":[],\"recoil\":[],\"widgets\":[]}");
+    return jw.buf;
+}
+
+static bool apply_bootstrap_world_mutation(DfUiApp *app, const DfJVal &op_obj)
+{
+    DfVpWorldScene &ws = app->vp_world;
+    std::string op = op_obj.str("op", "");
+    if (op == "extrude_face") {
+        std::string id = op_obj.str("id", ws.selected_id.c_str());
+        int face = df_ui_viewport_face_from_name(op_obj.str("face", "+x").c_str());
+        float delta = (float)op_obj.number("delta", 16.0);
+        float grid = std::max(1.0f, (float)op_obj.number("grid", ws.grid_snap));
+        if (face < 0 || face >= 6) return false;
+        float snapped = std::round(delta / grid) * grid;
+        int axis = face / 2;
+        for (DfVpWorldBrush &b : ws.brushes) {
+            if (b.id != id) continue;
+            float thick = b.maxs[axis] - b.mins[axis];
+            if (thick + snapped < 8.0f) snapped = 8.0f - thick;
+            if ((face & 1) == 0) b.maxs[axis] += snapped;
+            else b.mins[axis] -= snapped;
+            b.custom_tris.clear();
+            df_ui_viewport_rebuild_world_nav(app);
+            return true;
+        }
+        for (DfVpVolume &v : ws.volumes) {
+            if (v.id != id) continue;
+            float thick = v.maxs[axis] - v.mins[axis];
+            if (thick + snapped < 8.0f) snapped = 8.0f - thick;
+            if ((face & 1) == 0) v.maxs[axis] += snapped;
+            else v.mins[axis] -= snapped;
+            df_ui_viewport_rebuild_world_nav(app);
+            return true;
+        }
+        return false;
+    }
+    if (op == "add_brush") {
+        DfVpWorldBrush b;
+        char id_buf[32];
+        snprintf(id_buf, sizeof(id_buf), "b_%zu", ws.brushes.size() + 1);
+        b.id = op_obj.str("id", id_buf);
+        b.shape = op_obj.str("shape", "box");
+        b.material = op_obj.str("material", "textures/uac/wall_panel");
+        b.dir = op_obj.str("dir", "+x");
+        b.mins[0] = -128.0f; b.mins[1] = -128.0f; b.mins[2] = 0.0f;
+        b.maxs[0] =  128.0f; b.maxs[1] =  128.0f; b.maxs[2] = 128.0f;
+        jval_vec3(op_obj.get("mins"), b.mins);
+        jval_vec3(op_obj.get("maxs"), b.maxs);
+        for (int k = 0; k < 3; k++) if (b.mins[k] > b.maxs[k]) std::swap(b.mins[k], b.maxs[k]);
+        b.step_count = op_obj.integer("step_count", 8);
+        b.wall_thickness = (float)op_obj.number("wall_thickness", 32.0);
+        ws.selected_id = b.id;
+        ws.brushes.push_back(std::move(b));
+        df_ui_viewport_rebuild_world_nav(app);
+        return true;
+    }
+    if (op == "update_item") {
+        std::string id = op_obj.str("id", ws.selected_id.c_str());
+        for (DfVpWorldBrush &b : ws.brushes) {
+            if (b.id != id) continue;
+            jval_vec3(op_obj.get("mins"), b.mins);
+            jval_vec3(op_obj.get("maxs"), b.maxs);
+            if (op_obj.get("material")) b.material = op_obj.str("material", b.material.c_str());
+            if (op_obj.get("hidden")) b.hidden = op_obj.boolean("hidden", b.hidden);
+            if (op_obj.get("locked")) b.locked = op_obj.boolean("locked", b.locked);
+            b.custom_tris.clear();
+            df_ui_viewport_rebuild_world_nav(app);
+            return true;
+        }
+        for (DfVpVolume &v : ws.volumes) {
+            if (v.id != id) continue;
+            jval_vec3(op_obj.get("mins"), v.mins);
+            jval_vec3(op_obj.get("maxs"), v.maxs);
+            if (op_obj.get("mask")) v.mask = op_obj.str("mask", v.mask.c_str());
+            if (op_obj.get("hidden")) v.hidden = op_obj.boolean("hidden", v.hidden);
+            df_ui_viewport_rebuild_world_nav(app);
+            return true;
+        }
+        return false;
+    }
+    if (op == "delete_item") {
+        std::string id = op_obj.str("id", "");
+        for (size_t i = 0; i < ws.brushes.size(); i++) {
+            if (ws.brushes[i].id == id) {
+                ws.brushes.erase(ws.brushes.begin() + (ptrdiff_t)i);
+                if (ws.selected_id == id) ws.selected_id = ws.brushes.empty() ? "" : ws.brushes[0].id;
+                df_ui_viewport_rebuild_world_nav(app);
+                return true;
+            }
+        }
+        for (size_t i = 0; i < ws.volumes.size(); i++) {
+            if (ws.volumes[i].id == id) {
+                ws.volumes.erase(ws.volumes.begin() + (ptrdiff_t)i);
+                df_ui_viewport_rebuild_world_nav(app);
+                return true;
+            }
+        }
+        return false;
+    }
+    if (op == "add_terrain") {
+        DfVpTerrainPatch tp;
+        char id_buf[32];
+        snprintf(id_buf, sizeof(id_buf), "t%zu", ws.terrains.size() + 1);
+        tp.id = op_obj.str("id", id_buf);
+        jval_vec3(op_obj.get("origin"), tp.origin);
+        const DfJVal *sz = op_obj.get("size");
+        if (sz && sz->type == DfJType::Array && sz->arr.size() >= 2) {
+            tp.size[0] = (float)sz->arr[0].nval;
+            tp.size[1] = (float)sz->arr[1].nval;
+        }
+        tp.cells_x = std::clamp(op_obj.integer("cells_x", 32), 4, 128);
+        tp.cells_y = std::clamp(op_obj.integer("cells_y", 32), 4, 128);
+        df_ui_viewport_recompute_terrain_slopes(tp);
+        ws.terrains.push_back(std::move(tp));
+        df_ui_viewport_rebuild_world_nav(app);
+        return true;
+    }
+    if (op == "add_volume") {
+        std::string kind = op_obj.str("kind", "collision_shoot_through");
+        if (kind == "scale_ref" || kind.find("slayer") != std::string::npos || kind.find("monster") != std::string::npos) {
+            DfVpScaleRef sr;
+            char id_buf[32];
+            snprintf(id_buf, sizeof(id_buf), "sr_%zu", ws.scale_refs.size() + 1);
+            sr.id = op_obj.str("id", id_buf);
+            sr.kind = op_obj.str("subtype", kind == "scale_ref" ? "player_slayer_83u" : kind.c_str());
+            jval_vec3(op_obj.get("pos") ? op_obj.get("pos") : op_obj.get("origin"), sr.pos);
+            sr.yaw_deg = (float)op_obj.number("yaw", 0.0);
+            ws.scale_refs.push_back(std::move(sr));
+            return true;
+        }
+        DfVpVolume v;
+        char id_buf[32];
+        snprintf(id_buf, sizeof(id_buf), "v_%zu", ws.volumes.size() + 1);
+        v.id = op_obj.str("id", id_buf);
+        v.kind = kind;
+        v.mask = op_obj.str("mask", kind == "collision_shoot_through" ? "0x18" : "0x19");
+        v.mins[0] = -96.0f; v.mins[1] = -96.0f; v.mins[2] = 0.0f;
+        v.maxs[0] =  96.0f; v.maxs[1] =  96.0f; v.maxs[2] = 128.0f;
+        jval_vec3(op_obj.get("mins"), v.mins);
+        jval_vec3(op_obj.get("maxs"), v.maxs);
+        v.has_target = jval_vec3(op_obj.get("target"), v.target);
+        v.radius = (float)op_obj.number("radius", 256.0);
+        ws.volumes.push_back(std::move(v));
+        df_ui_viewport_rebuild_world_nav(app);
+        return true;
+    }
+    return false;
+}
+
+static void post_worldedit_scene_state(DfUiApp *app, const std::string &room_name,
+                                       bool ok, const std::string &doc_txt,
+                                       const std::string &preview_txt,
+                                       const df_diag_list_t *diags_opt,
+                                       const std::string &err_msg)
+{
+    std::vector<std::string> rooms;
+    if (!app->active_mod_dir.empty()) collect_world_rooms(app->active_mod_dir, rooms);
+    size_t undo_cnt = 0;
+    if (!app->active_mod_dir.empty()) df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+
+    std::string rel_path = ".studio/worlds/" + room_name + ".world.json";
+    std::string eff_preview = is_empty_world_preview_bootstrap(preview_txt)
+        ? serialize_world_preview_from_vp(app->vp_world)
+        : preview_txt;
+
+    DfJWriter jw;
+    jw.raw("{\"kind\":\"worldeditScene\",\"ok\":"); jw.boolean(ok);
+    jw.raw(",\"roomName\":"); jw.str(room_name);
+    jw.raw(",\"relPath\":"); jw.str(rel_path);
+    jw.raw(",\"navHull\":"); jw.str(app->vp_world.nav_hull);
+    jw.raw(",\"selectedId\":"); jw.str(app->vp_world.selected_id);
+    jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+    jw.raw(",\"rooms\":"); append_str_array(jw, rooms);
+    jw.raw(",\"doc\":"); put_json_or_null(jw, doc_txt);
+    jw.raw(",\"preview\":"); put_json_or_null(jw, eff_preview);
+    if (diags_opt) { jw.raw(",\"diagnostics\":"); append_diags_array(jw, *diags_opt); }
+    else { jw.raw(",\"diagnostics\":[]"); }
+    if (!err_msg.empty()) { jw.raw(",\"error\":"); jw.str(err_msg); }
+    jw.ch('}');
+    df_ui_post_json(app, jw.buf);
+}
+
+static std::string build_bootstrap_composer_doc(const std::string &domain,
+                                                const std::string &name,
+                                                const std::string &tpl_id)
+{
+    DfJWriter jw;
+    jw.raw("{\n  \"schema\": \"doomforge.composer/1\",\n  \"domain\": ");
+    jw.str(domain);
+    jw.raw(",\n  \"name\": ");
+    jw.str(name);
+    jw.raw(",\n  \"template\": ");
+    jw.str(tpl_id.empty() ? "default" : tpl_id);
+    if (domain == "enemy") {
+        jw.raw(",\n  \"base_standin\": \"imp\",\n  \"scale\": 1.0,\n"
+               "  \"projectile\": { \"speed\": 920.0, \"gravity\": 180.0, \"splash_radius\": 96.0, \"burst_count\": 3, \"fan_angle\": 22.0 }");
+    } else if (domain == "weapon") {
+        jw.raw(",\n  \"fire_rate_rpm\": 480,\n  \"pellet_count\": 5,\n  \"spread_deg\": 4.5,\n"
+               "  \"projectile\": { \"speed\": 1800.0, \"gravity\": 40.0, \"splash_radius\": 32.0, \"burst_count\": 5, \"fan_angle\": 9.0 }");
+    } else if (domain == "fx") {
+        jw.raw(",\n  \"field_preset\": ");
+        jw.str(tpl_id.empty() ? "vortex_portal_fga" : tpl_id);
+        jw.raw(",\n  \"stages\": [ { \"type\": \"FX_PARTICLE\", \"count\": 48 }, { \"type\": \"FX_RIBBON\", \"width\": 3.0 } ]");
+    } else if (domain == "hud") {
+        jw.raw(",\n  \"aspect\": \"16:9\",\n  \"widgets\": ["
+               "{ \"id\": \"w_hp\", \"kind\": \"progress_bar\", \"anchor\": \"bottom_left\", \"x\": 48, \"y\": -64, \"w\": 240, \"h\": 24, \"bind\": \"player.health\" }"
+               "]");
+    }
+    jw.raw("\n}\n");
+    return jw.buf;
+}
+
 } /* namespace */
 
 /* -------------------------------------------------------------------------
@@ -2409,6 +2950,54 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
             app->vp_gizmos_ready = false;
             int auth = sync_gizmos_from_doc(app, g_asset);
             post_gizmo_list(app, g_asset, auth);
+
+            /* Refresh Phase 7 3D World / Terrain scene or Composer overlay if Ctrl+Z touched a sidecar */
+            if (ends_with_ci(norm_rel, ".world.json") || (app->vp_world.active && !app->vp_world.room_name.empty())) {
+                std::string rname = app->vp_world.room_name;
+                if (ends_with_ci(norm_rel, ".world.json")) {
+                    size_t sl = norm_rel.find_last_of('/');
+                    std::string fn = (sl == std::string::npos) ? norm_rel : norm_rel.substr(sl + 1);
+                    if (fn.size() > 11) rname = fn.substr(0, fn.size() - 11);
+                }
+                if (!rname.empty()) {
+                    std::string wrel = ".studio/worlds/" + rname + ".world.json";
+                    std::string wdoc = read_mod_text(app, wrel);
+                    df_diag_list_t pdiags;
+                    df_diag_list_init(&pdiags);
+                    char *pjson = df_worldedit_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                            rname.c_str(), app->vp_world.nav_hull.c_str(), &pdiags);
+                    std::string ptxt = (pjson && pjson[0]) ? std::string(pjson) : std::string();
+                    if (pjson) free(pjson);
+                    if (!wdoc.empty()) {
+                        df_ui_viewport_sync_world_scene(app, rname, wdoc, ptxt);
+                        post_worldedit_scene_state(app, rname, true, wdoc, ptxt, &pdiags, "");
+                    }
+                    df_diag_list_free(&pdiags);
+                }
+            } else {
+                std::string cdom = infer_composer_domain_from_rel(norm_rel);
+                if (!cdom.empty()) {
+                    std::string cdoc = read_mod_text(app, norm_rel);
+                    df_diag_list_t cdiags;
+                    df_diag_list_init(&cdiags);
+                    char *cp = df_composer_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                        cdom.c_str(), cdoc.c_str(), &cdiags);
+                    std::string cptxt = (cp && cp[0]) ? std::string(cp) : std::string();
+                    if (cp) free(cp);
+                    df_ui_viewport_sync_composer_overlay(app, cdom, cdoc, cptxt);
+                    if (is_empty_composer_preview_bootstrap(cptxt)) {
+                        cptxt = serialize_composer_preview_from_vp(app->vp_composer);
+                    }
+                    DfJWriter cjw;
+                    cjw.raw("{\"kind\":\"composerDocLoaded\",\"ok\":true,\"domain\":"); cjw.str(cdom);
+                    cjw.raw(",\"relPath\":"); cjw.str(norm_rel);
+                    cjw.raw(",\"doc\":"); put_json_or_null(cjw, cdoc);
+                    cjw.raw(",\"preview\":"); put_json_or_null(cjw, cptxt);
+                    cjw.ch('}');
+                    df_ui_post_json(app, cjw.buf);
+                    df_diag_list_free(&cdiags);
+                }
+            }
         }
         return;
     }
@@ -3393,6 +3982,1130 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         } else {
             jw.raw("null");
         }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    /* 14b. Phase 7 WebView2 <-> df_worldedit / df_composer 10-Command Bridge + View Code + 3D Viewport Tools */
+    if (cmd == "openFile" || cmd == "viewGeneratedCode") {
+        if (app->active_mod_dir.empty()) {
+            df_ui_post_json(app, "{\"kind\":\"viewCodeOpened\",\"ok\":false,\"relPath\":\"\",\"error\":\"Open or create a mod workspace first.\"}");
+            return;
+        }
+        std::string req_rel = msg.str("relPath", "");
+        std::string chosen_rel;
+        if (!req_rel.empty()) {
+            std::string norm_rel, abs_path;
+            if (jail_mod_path(app, req_rel, norm_rel, abs_path) && df_ui_file_exists(abs_path)) {
+                chosen_rel = norm_rel;
+            }
+        }
+        if (chosen_rel.empty()) {
+            std::string dom = msg.str("domain", "");
+            std::string rname = sanitize_slug_id(msg.str("roomName", app->vp_world.room_name.c_str()), "arena_main");
+            std::string cname = sanitize_slug_id(msg.str("name", "main"), "main");
+            std::string kind_pref = msg.str("kind", "");
+
+            std::vector<std::string> cands;
+            if (_stricmp(dom.c_str(), "world") == 0 || (!msg.str("roomName", "").empty() && dom.empty())) {
+                cands.push_back(".studio/sources/rooms/" + rname + ".map");
+                cands.push_back("map-modules/" + rname + ".decl");
+                cands.push_back("environments/" + rname + "_env.decl");
+                cands.push_back(".studio/worlds/" + rname + ".world.json");
+            } else if (_stricmp(dom.c_str(), "hud") == 0) {
+                if (_stricmp(kind_pref.c_str(), "lua") == 0) cands.push_back("scripts/" + cname + "_hud.lua");
+                if (_stricmp(kind_pref.c_str(), "decl") == 0) {
+                    cands.push_back("player/huds/" + cname + ".decl");
+                    cands.push_back("entities/" + cname + "_terminal.decl");
+                }
+                cands.push_back("player/huds/" + cname + ".decl");
+                cands.push_back("player/huds/" + cname + ".json");
+                cands.push_back(".studio/huds/" + cname + ".responsive.json");
+                cands.push_back("entities/" + cname + "_terminal.decl");
+                cands.push_back("scripts/" + cname + "_hud.lua");
+                cands.push_back(".studio/huds/" + cname + ".ui.json");
+                cands.push_back(".studio/huds/" + cname + ".hud.json");
+            } else if (_stricmp(dom.c_str(), "enemy") == 0) {
+                if (_stricmp(kind_pref.c_str(), "lua") == 0) cands.push_back("scripts/" + cname + "_fsm.lua");
+                cands.push_back("entities/" + cname + ".decl");
+                cands.push_back("decls/projectile/" + cname + "_proj.decl");
+                cands.push_back("scripts/" + cname + "_fsm.lua");
+                cands.push_back(".studio/actors/" + cname + ".enemy.json");
+            } else if (_stricmp(dom.c_str(), "weapon") == 0) {
+                if (_stricmp(kind_pref.c_str(), "lua") == 0) cands.push_back("scripts/" + cname + "_weapon.lua");
+                cands.push_back("weapons/" + cname + ".decl");
+                cands.push_back("entities/" + cname + ".decl");
+                cands.push_back("scripts/" + cname + "_weapon.lua");
+                cands.push_back(".studio/weapons/" + cname + ".spread_recoil.json");
+                cands.push_back(".studio/weapons/" + cname + ".weapon.json");
+            } else if (_stricmp(dom.c_str(), "fx") == 0) {
+                if (_stricmp(kind_pref.c_str(), "fga") == 0) {
+                    cands.push_back(".studio/fx/" + cname + ".fga");
+                    cands.push_back(".studio/sources/vectorfields/" + cname + ".fga");
+                    cands.push_back("fga/" + cname + ".fga");
+                }
+                if (_stricmp(kind_pref.c_str(), "lua") == 0) cands.push_back("scripts/" + cname + "_fx.lua");
+                cands.push_back("effects/" + cname + ".decl");
+                cands.push_back("particles/" + cname + ".decl");
+                cands.push_back("scripts/" + cname + "_fx.lua");
+                cands.push_back(".studio/fx/" + cname + ".fga");
+                cands.push_back(".studio/sources/vectorfields/" + cname + ".fga");
+                cands.push_back("fga/" + cname + ".fga");
+                cands.push_back(".studio/fx/" + cname + ".fx.json");
+            }
+            for (const std::string &c : cands) {
+                std::string nr, ap;
+                if (jail_mod_path(app, c, nr, ap) && df_ui_file_exists(ap)) {
+                    chosen_rel = nr;
+                    break;
+                }
+            }
+        }
+
+        if (!chosen_rel.empty()) {
+            send_file_loaded(app, chosen_rel);
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"viewCodeOpened\",\"ok\":true,\"relPath\":");
+            jw.str(chosen_rel);
+            jw.ch('}');
+            df_ui_post_json(app, jw.buf);
+        } else {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"viewCodeOpened\",\"ok\":false,\"relPath\":");
+            jw.str(req_rel);
+            jw.raw(",\"error\":\"Generated code file does not exist yet; export or compile first.\"}");
+            df_ui_post_json(app, jw.buf);
+        }
+        return;
+    }
+
+    if (cmd == "worldeditInit") {
+        std::string room_name = sanitize_slug_id(msg.str("roomName", msg.str("room_name", "arena_main").c_str()), "arena_main");
+        std::string tpl_id = msg.str("templateId", msg.str("template_id", msg.str("template", "arena_starter").c_str()).c_str());
+        if (tpl_id.empty()) tpl_id = "arena_starter";
+        std::string nav_hull = msg.str("navHull", app->vp_world.nav_hull.c_str());
+        if (!nav_hull.empty()) app->vp_world.nav_hull = nav_hull;
+        app->vp_world.template_id = tpl_id;
+
+        if (app->active_mod_dir.empty()) {
+            df_ui_viewport_build_fallback_world(app, tpl_id);
+            app->vp_world.active = true;
+            app->vp_world.room_name = room_name;
+            post_worldedit_scene_state(app, room_name, false, "", "", nullptr, "Open or create a mod workspace first.");
+            return;
+        }
+
+        char out_path[1024] = {0};
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_worldedit_init(&app->core, app->active_mod_dir.c_str(),
+                                   room_name.c_str(), tpl_id.c_str(),
+                                   out_path, sizeof(out_path), &diags);
+
+        std::string rel_world = ".studio/worlds/" + room_name + ".world.json";
+        std::string abs_world = df_ui_join_path(app->active_mod_dir, rel_world);
+
+        /* Pre-merge bootstrap fallback ONLY when worldedit_bootstrap.cpp returns 0 with 0 diags */
+        if (!ok && diags.count == 0) {
+            app->vp_world.room_name = room_name;
+            app->vp_world.template_id = tpl_id;
+            app->vp_world.active = true;
+            df_ui_viewport_build_fallback_world(app, tpl_id);
+            std::string boot_doc = serialize_world_scene_doc_json(app->vp_world);
+            std::string rel_win = rel_world;
+            for (char &c : rel_win) if (c == '/') c = '\\';
+            ok = df_coedit_write_transactional(app->bus, app->active_mod_dir.c_str(), rel_win.c_str(),
+                                               reinterpret_cast<const unsigned char *>(boot_doc.data()),
+                                               boot_doc.size(), "worldedit-init", &diags);
+            if (!ok) ok = df_ui_write_file_atomic(abs_world, boot_doc.data(), boot_doc.size()) ? 1 : 0;
+        }
+
+        std::string doc_txt;
+        bool read_ok = (ok != 0) && df_ui_read_text_file(abs_world, doc_txt);
+        char *prev_c = read_ok ? df_worldedit_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                           room_name.c_str(), app->vp_world.nav_hull.c_str(), &diags)
+                               : nullptr;
+        std::string prev_txt = (prev_c && prev_c[0]) ? std::string(prev_c) : std::string();
+        if (prev_c) free(prev_c);
+
+        if (read_ok) {
+            df_ui_viewport_sync_world_scene(app, room_name, doc_txt, prev_txt);
+            post_project_tree(app);
+        }
+        std::string err = read_ok ? std::string() : first_diag_message(diags, "Failed to initialize 3D world scene.");
+        post_worldedit_scene_state(app, room_name, read_ok, doc_txt, prev_txt, &diags, err);
+        df_diag_list_free(&diags);
+        return;
+    }
+
+    if (cmd == "worldeditLoad") {
+        std::vector<std::string> rooms;
+        if (!app->active_mod_dir.empty()) collect_world_rooms(app->active_mod_dir, rooms);
+        std::string req_room = msg.str("roomName", msg.str("room_name", "").c_str());
+        if (req_room.empty() && !rooms.empty()) req_room = rooms[0];
+        std::string room_name = sanitize_slug_id(req_room, app->vp_world.room_name.c_str());
+        std::string nav_hull = msg.str("navHull", app->vp_world.nav_hull.c_str());
+        if (!nav_hull.empty()) app->vp_world.nav_hull = nav_hull;
+
+        if (app->active_mod_dir.empty()) {
+            app->vp_world.active = true;
+            app->vp_world.room_name = room_name;
+            df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+            post_worldedit_scene_state(app, room_name, false, "", "", nullptr, "Open or create a mod workspace first.");
+            return;
+        }
+
+        std::string rel_norm, abs_world;
+        bool jailed = jail_mod_path(app, ".studio/worlds/" + room_name + ".world.json", rel_norm, abs_world);
+        std::string doc_txt;
+        bool ok = jailed && df_ui_read_text_file(abs_world, doc_txt);
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        std::string prev_txt;
+        if (ok) {
+            char *prev_c = df_worldedit_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                     room_name.c_str(), app->vp_world.nav_hull.c_str(), &diags);
+            if (prev_c) { prev_txt = prev_c; free(prev_c); }
+            df_ui_viewport_sync_world_scene(app, room_name, doc_txt, prev_txt);
+        } else {
+            /* Keep 3D viewport stage populated with starter scene even before first room creation */
+            app->vp_world.active = true;
+            app->vp_world.room_name = room_name;
+            if (app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+                df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+            }
+        }
+        std::string err = ok ? std::string() : "Room .world.json not found; initialize a room template first.";
+        post_worldedit_scene_state(app, room_name, ok, doc_txt, prev_txt, &diags, err);
+        df_diag_list_free(&diags);
+        return;
+    }
+
+    if (cmd == "worldeditMutate") {
+        std::string room_name = sanitize_slug_id(msg.str("roomName", app->vp_world.room_name.c_str()), "arena_main");
+        std::string nav_hull = msg.str("navHull", app->vp_world.nav_hull.c_str());
+        if (!nav_hull.empty()) app->vp_world.nav_hull = nav_hull;
+
+        std::string op_json = msg.str("opJson", "");
+        DfJVal op_obj;
+        const DfJVal *op_v = msg.get("op");
+        if (op_v && op_v->type == DfJType::Object) {
+            op_obj = *op_v;
+            DfJWriter ojw;
+            serialize_jval(ojw, *op_v);
+            op_json = ojw.buf;
+        } else if (op_v && op_v->type == DfJType::String) {
+            op_json = op_v->sval;
+            df_ui_json_parse(op_json, op_obj);
+        } else if (!op_json.empty()) {
+            df_ui_json_parse(op_json, op_obj);
+        }
+
+        if (app->active_mod_dir.empty() || op_json.empty()) {
+            if (op_obj.type == DfJType::Object) apply_bootstrap_world_mutation(app, op_obj);
+            post_worldedit_scene_state(app, room_name, !op_json.empty(),
+                                       serialize_world_scene_doc_json(app->vp_world), "", nullptr,
+                                       app->active_mod_dir.empty() ? "Preview updated (open a mod workspace to save)." : "Missing op payload.");
+            return;
+        }
+
+        std::string rel_world = ".studio/worlds/" + room_name + ".world.json";
+        std::string abs_world = df_ui_join_path(app->active_mod_dir, rel_world);
+        std::string before_doc;
+        df_ui_read_text_file(abs_world, before_doc);
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *mut_res = df_worldedit_mutate_json(&app->core, app->active_mod_dir.c_str(),
+                                                 room_name.c_str(), op_json.c_str(), &diags);
+        std::string mut_str = (mut_res && mut_res[0]) ? std::string(mut_res) : std::string();
+        if (mut_res) free(mut_res);
+
+        std::string after_doc;
+        bool has_disk = df_ui_read_text_file(abs_world, after_doc);
+        bool ok = !mut_str.empty() && diags.error_count == 0;
+
+        /* Pre-merge bootstrap detection: worldedit_bootstrap returns empty brushes/terrains without touching disk */
+        if (diags.count == 0 && after_doc == before_doc && is_empty_world_preview_bootstrap(mut_str)) {
+            if (app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+                if (!before_doc.empty()) df_ui_viewport_sync_world_scene(app, room_name, before_doc, "");
+                else df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+            }
+            if (op_obj.type == DfJType::Object) {
+                apply_bootstrap_world_mutation(app, op_obj);
+            } else {
+                df_ui_viewport_rebuild_world_nav(app);
+            }
+            after_doc = serialize_world_scene_doc_json(app->vp_world);
+            std::string rel_win = rel_world;
+            for (char &c : rel_win) if (c == '/') c = '\\';
+            int wok = df_coedit_write_transactional(app->bus, app->active_mod_dir.c_str(), rel_win.c_str(),
+                                                    reinterpret_cast<const unsigned char *>(after_doc.data()),
+                                                    after_doc.size(), "worldedit-mutate", &diags);
+            if (!wok) df_ui_write_file_atomic(abs_world, after_doc.data(), after_doc.size());
+            has_disk = true;
+            ok = true;
+        }
+
+        char *prev_c = has_disk ? df_worldedit_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                            room_name.c_str(), app->vp_world.nav_hull.c_str(), &diags)
+                                : nullptr;
+        std::string prev_txt = (prev_c && prev_c[0]) ? std::string(prev_c) : std::string();
+        if (prev_c) free(prev_c);
+
+        if (has_disk) {
+            df_ui_viewport_sync_world_scene(app, room_name, after_doc, prev_txt);
+            if (same_rel_ci(app->open_rel_path, rel_world)) send_file_loaded(app, rel_world);
+        }
+        std::string err = ok ? std::string() : first_diag_message(diags, "World mutation failed.");
+        post_worldedit_scene_state(app, room_name, ok, after_doc, prev_txt, &diags, err);
+        df_diag_list_free(&diags);
+        return;
+    }
+
+    if (cmd == "worldeditSculpt") {
+        std::string room_name = sanitize_slug_id(msg.str("roomName", app->vp_world.room_name.c_str()), "arena_main");
+        bool commit = msg.boolean("commit", true);
+        const DfJVal *sv = msg.get("stroke");
+        const DfJVal &st = (sv && sv->type == DfJType::Object) ? *sv : msg;
+
+        std::string op_s = st.str("op", "raise");
+        std::string tid_s = st.str("terrain_id", st.str("terrainId", "").c_str());
+        df_worldedit_brush_req_t req = {};
+        req.op = op_s.c_str();
+        req.terrain_id = tid_s.empty() ? nullptr : tid_s.c_str();
+        const DfJVal *cxy = st.get("center_xy") ? st.get("center_xy") : (st.get("centerXY") ? st.get("centerXY") : st.get("center"));
+        if (cxy && cxy->type == DfJType::Array && cxy->arr.size() >= 2) {
+            req.center_xy[0] = (float)cxy->arr[0].nval;
+            req.center_xy[1] = (float)cxy->arr[1].nval;
+        } else {
+            req.center_xy[0] = (float)st.number("x", 0.0);
+            req.center_xy[1] = (float)st.number("y", 0.0);
+        }
+        const DfJVal *exy = st.get("end_xy") ? st.get("end_xy") : (st.get("endXY") ? st.get("endXY") : st.get("end"));
+        if (exy && exy->type == DfJType::Array && exy->arr.size() >= 2) {
+            req.end_xy[0] = (float)exy->arr[0].nval;
+            req.end_xy[1] = (float)exy->arr[1].nval;
+        } else {
+            req.end_xy[0] = req.center_xy[0];
+            req.end_xy[1] = req.center_xy[1];
+        }
+        req.radius = std::max(8.0f, (float)st.number("radius", 256.0));
+        req.strength = (float)st.number("strength", 18.0);
+        req.target_z = (float)st.number("target_z", st.number("targetZ", 0.0));
+        req.paint_layer = std::clamp(st.integer("paint_layer", st.integer("paintLayer", 0)), 0, 3);
+        req.seed = (uint32_t)st.integer("seed", 1337);
+
+        app->vp_world.sculpt_cursor.valid = true;
+        app->vp_world.sculpt_cursor.op = op_s;
+        app->vp_world.sculpt_cursor.radius = req.radius;
+        app->vp_world.sculpt_cursor.strength = req.strength;
+        app->vp_world.sculpt_cursor.paint_layer = req.paint_layer;
+        app->vp_world.sculpt_cursor.pos[0] = req.center_xy[0];
+        app->vp_world.sculpt_cursor.pos[1] = req.center_xy[1];
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = 0;
+        std::string prev_txt;
+
+        if (!app->active_mod_dir.empty()) {
+            ok = df_worldedit_sculpt_terrain(&app->core, app->active_mod_dir.c_str(),
+                                             room_name.c_str(), &req, commit ? 1 : 0, &diags);
+        }
+
+        if (ok) {
+            std::string rel_world = ".studio/worlds/" + room_name + ".world.json";
+            std::string doc_txt = read_mod_text(app, rel_world);
+            char *prev_c = df_worldedit_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                     room_name.c_str(), app->vp_world.nav_hull.c_str(), &diags);
+            if (prev_c) { prev_txt = prev_c; free(prev_c); }
+            df_ui_viewport_sync_world_scene(app, room_name, doc_txt, prev_txt);
+            if (commit && same_rel_ci(app->open_rel_path, rel_world)) send_file_loaded(app, rel_world);
+        } else if (diags.count == 0) {
+            /* Pre-merge bootstrap or preview-only sculpt directly on DfVpWorldScene */
+            app->vp_world.active = true;
+            if (app->vp_world.terrains.empty()) {
+                df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+            }
+            df_ui_viewport_apply_terrain_stroke(app, req);
+            ok = 1;
+            if (!app->active_mod_dir.empty()) {
+                std::string rel_world = ".studio/worlds/" + room_name + ".world.json";
+                std::string doc_txt = serialize_world_scene_doc_json(app->vp_world);
+                if (commit) {
+                    std::string rel_win = rel_world;
+                    for (char &c : rel_win) if (c == '/') c = '\\';
+                    int wok = df_coedit_write_transactional(app->bus, app->active_mod_dir.c_str(), rel_win.c_str(),
+                                                            reinterpret_cast<const unsigned char *>(doc_txt.data()),
+                                                            doc_txt.size(), "worldedit-sculpt", &diags);
+                    if (!wok) df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, rel_world), doc_txt.data(), doc_txt.size());
+                    if (same_rel_ci(app->open_rel_path, rel_world)) send_file_loaded(app, rel_world);
+                } else {
+                    df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, rel_world), doc_txt.data(), doc_txt.size());
+                }
+            }
+            prev_txt = serialize_world_preview_from_vp(app->vp_world);
+        }
+
+        if (!app->vp_world.terrains.empty()) {
+            app->vp_world.sculpt_cursor.pos[2] = df_ui_viewport_terrain_height_at(
+                app->vp_world.terrains[0], req.center_xy[0], req.center_xy[1]);
+        }
+
+        size_t undo_cnt = 0;
+        if (!app->active_mod_dir.empty()) df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+        if (is_empty_world_preview_bootstrap(prev_txt)) {
+            prev_txt = serialize_world_preview_from_vp(app->vp_world);
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"worldeditSculpted\",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"roomName\":"); jw.str(room_name);
+        jw.raw(",\"commit\":"); jw.boolean(commit);
+        jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+        jw.raw(",\"preview\":"); put_json_or_null(jw, prev_txt);
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "worldeditExport") {
+        std::string room_name = sanitize_slug_id(msg.str("roomName", app->vp_world.room_name.c_str()), "arena_main");
+        if (app->active_mod_dir.empty()) {
+            df_ui_post_json(app, "{\"kind\":\"worldeditExportResult\",\"ok\":false,\"report\":{\"ok\":false},\"diagnostics\":[],\"error\":\"Open or create a mod workspace first.\"}");
+            return;
+        }
+
+        df_worldedit_export_report_t rep;
+        std::memset(&rep, 0, sizeof(rep));
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_worldedit_export_module(&app->core, app->active_mod_dir.c_str(), room_name.c_str(), &rep, &diags);
+
+        /* Pre-merge bootstrap Valve-220 .map fallback ONLY when worldedit_bootstrap returns 0 with 0 diags */
+        if (!ok && diags.count == 0) {
+            if (app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+                df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+            }
+            std::string map_rel = ".studio/sources/rooms/" + room_name + ".map";
+            std::string decl_rel = "map-modules/" + room_name + ".decl";
+            std::string map_txt = "// Valve 220 room source generated from .studio/worlds/" + room_name + ".world.json\n"
+                                  "{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n";
+            for (const DfVpWorldBrush &b : app->vp_world.brushes) {
+                if (b.shape == "subtract") continue;
+                char blk[512];
+                snprintf(blk, sizeof(blk),
+                    "// brush %s (%s)\n{\n"
+                    "( %.0f %.0f %.0f ) ( %.0f %.0f %.0f ) ( %.0f %.0f %.0f ) %s [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n"
+                    "}\n",
+                    b.id.c_str(), b.shape.c_str(),
+                    b.mins[0], b.mins[1], b.maxs[2], b.maxs[0], b.mins[1], b.maxs[2], b.maxs[0], b.maxs[1], b.maxs[2],
+                    b.material.empty() ? "CAULK" : b.material.c_str());
+                map_txt += blk;
+            }
+            map_txt += "}\n";
+            df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, map_rel), map_txt.data(), map_txt.size());
+            std::string mod_decl = "{\n    type snapModule\n    name \"" + room_name + "\"\n}\n";
+            df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, decl_rel), mod_decl.data(), mod_decl.size());
+            rep.ok = 1;
+            snprintf(rep.room_name, sizeof(rep.room_name), "%s", room_name.c_str());
+            snprintf(rep.world_json_path, sizeof(rep.world_json_path), ".studio/worlds/%s.world.json", room_name.c_str());
+            snprintf(rep.map_source_path, sizeof(rep.map_source_path), "%s", map_rel.c_str());
+            snprintf(rep.module_decl_path, sizeof(rep.module_decl_path), "%s", decl_rel.c_str());
+            rep.brush_count = (int)app->vp_world.brushes.size();
+            rep.terrain_patch_count = (int)app->vp_world.terrains.size();
+            rep.volume_count = (int)app->vp_world.volumes.size();
+            rep.walkable_nav_polys = (int)app->vp_world.nav_polys.size();
+            ok = 1;
+        }
+
+        std::string world_rel = to_mod_rel(app, rep.world_json_path);
+        std::string map_rel = to_mod_rel(app, rep.map_source_path);
+        std::string mod_rel = to_mod_rel(app, rep.module_decl_path);
+        std::string env_rel = to_mod_rel(app, rep.env_decl_path);
+        std::string bmodel_rel = to_mod_rel(app, rep.bmodel_path);
+        std::string bcm_rel = to_mod_rel(app, rep.bcm_path);
+        bool export_ok = (ok != 0) && (rep.ok != 0);
+        std::string err = export_ok ? std::string() : first_diag_message(diags, "Failed to export SnapMap room module.");
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"worldeditExportResult\",\"ok\":"); jw.boolean(export_ok);
+        jw.raw(",\"roomName\":"); jw.str(room_name);
+        jw.raw(",\"report\":{");
+        jw.key("ok"); jw.boolean(export_ok); jw.ch(',');
+        jw.key("roomName"); jw.str_c(rep.room_name[0] ? rep.room_name : room_name.c_str()); jw.ch(',');
+        jw.key("room_name"); jw.str_c(rep.room_name[0] ? rep.room_name : room_name.c_str()); jw.ch(',');
+        jw.key("worldJsonRel"); jw.str(world_rel); jw.ch(',');
+        jw.key("world_json_path"); jw.str(world_rel); jw.ch(',');
+        jw.key("mapSourceRel"); jw.str(map_rel); jw.ch(',');
+        jw.key("map_source_path"); jw.str(map_rel); jw.ch(',');
+        jw.key("moduleDeclRel"); jw.str(mod_rel); jw.ch(',');
+        jw.key("module_decl_path"); jw.str(mod_rel); jw.ch(',');
+        jw.key("bmodelRel"); jw.str(bmodel_rel); jw.ch(',');
+        jw.key("bmodel_path"); jw.str(bmodel_rel); jw.ch(',');
+        jw.key("bcmRel"); jw.str(bcm_rel); jw.ch(',');
+        jw.key("bcm_path"); jw.str(bcm_rel); jw.ch(',');
+        jw.key("envDeclRel"); jw.str(env_rel); jw.ch(',');
+        jw.key("env_decl_path"); jw.str(env_rel); jw.ch(',');
+        jw.key("brushCount"); jw.i64(rep.brush_count); jw.ch(',');
+        jw.key("brush_count"); jw.i64(rep.brush_count); jw.ch(',');
+        jw.key("terrainPatchCount"); jw.i64(rep.terrain_patch_count); jw.ch(',');
+        jw.key("terrain_patch_count"); jw.i64(rep.terrain_patch_count); jw.ch(',');
+        jw.key("volumeCount"); jw.i64(rep.volume_count); jw.ch(',');
+        jw.key("volume_count"); jw.i64(rep.volume_count); jw.ch(',');
+        jw.key("traversalLinkCount"); jw.i64(rep.traversal_link_count); jw.ch(',');
+        jw.key("traversal_link_count"); jw.i64(rep.traversal_link_count); jw.ch(',');
+        jw.key("lightCount"); jw.i64(rep.light_count); jw.ch(',');
+        jw.key("light_count"); jw.i64(rep.light_count); jw.ch(',');
+        jw.key("shadowSlicesUsed"); jw.i64(rep.shadow_slices_used); jw.ch(',');
+        jw.key("shadow_slices_used"); jw.i64(rep.shadow_slices_used); jw.ch(',');
+        jw.key("walkableNavPolys"); jw.i64(rep.walkable_nav_polys); jw.ch(',');
+        jw.key("walkable_nav_polys"); jw.i64(rep.walkable_nav_polys); jw.ch(',');
+        jw.key("steepUnwalkableCells"); jw.i64(rep.steep_unwalkable_cells); jw.ch(',');
+        jw.key("steep_unwalkable_cells"); jw.i64(rep.steep_unwalkable_cells); jw.ch(',');
+        jw.key("objectsBudgetPct"); jw.f64(rep.objects_budget_pct); jw.ch(',');
+        jw.key("objects_budget_pct"); jw.f64(rep.objects_budget_pct); jw.ch(',');
+        jw.key("elapsedMs"); jw.f64(rep.elapsed_ms); jw.ch(',');
+        jw.key("elapsed_ms"); jw.f64(rep.elapsed_ms);
+        jw.raw("},\"diagnostics\":"); append_diags_array(jw, diags);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+
+        if (export_ok) {
+            post_project_tree(app);
+            if (!app->open_rel_path.empty() &&
+                (same_rel_ci(app->open_rel_path, map_rel) ||
+                 same_rel_ci(app->open_rel_path, mod_rel) ||
+                 same_rel_ci(app->open_rel_path, env_rel))) {
+                send_file_loaded(app, app->open_rel_path);
+            } else if (msg.boolean("openCode", false) && !map_rel.empty()) {
+                send_file_loaded(app, map_rel);
+            }
+        }
+        return;
+    }
+
+    if (cmd == "composerList") {
+        std::string domain = msg.str("domain", "enemy");
+        std::vector<std::string> docs;
+        const char *sub = composer_subdir_for_domain(domain);
+        std::string suf = composer_suffix_for_domain(domain);
+        if (!app->active_mod_dir.empty() && sub[0]) {
+            collect_vscript_docs(app->active_mod_dir, sub, suf.c_str(), docs);
+        }
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"composerListResult\",\"ok\":true,\"domain\":");
+        jw.str(domain);
+        jw.raw(",\"docs\":");
+        append_str_array(jw, docs);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "composerInit") {
+        std::string domain = msg.str("domain", "enemy");
+        std::string name = sanitize_slug_id(msg.str("name", "custom_asset"), "custom_asset");
+        std::string tpl_id = msg.str("templateId", msg.str("template_id", msg.str("template", "").c_str()).c_str());
+
+        if (app->active_mod_dir.empty()) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"composerDocLoaded\",\"ok\":false,\"domain\":"); jw.str(domain);
+            jw.raw(",\"relPath\":\"\",\"doc\":null,\"preview\":null,\"error\":\"Open or create a mod workspace first.\"}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        const char *sub = composer_subdir_for_domain(domain);
+        if (!sub[0]) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"composerDocLoaded\",\"ok\":false,\"domain\":"); jw.str(domain);
+            jw.raw(",\"relPath\":\"\",\"doc\":null,\"preview\":null,\"error\":\"Unsupported composer domain.\"}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        char out_sidecar[1024] = {0};
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_composer_init_doc(&app->core, app->active_mod_dir.c_str(),
+                                      domain.c_str(), name.c_str(),
+                                      tpl_id.empty() ? nullptr : tpl_id.c_str(),
+                                      out_sidecar, sizeof(out_sidecar), &diags);
+
+        std::string rel_cand = to_mod_rel(app, out_sidecar);
+        if (rel_cand.empty()) {
+            rel_cand = std::string(sub) + "/" + name + composer_suffix_for_domain(domain);
+        }
+        std::string rel_norm, abs_path;
+        bool jailed = jail_mod_path(app, rel_cand, rel_norm, abs_path);
+
+        /* Pre-merge bootstrap sidecar fallback ONLY when composer_bootstrap returns 0 with 0 diags */
+        if (!ok && diags.count == 0 && jailed) {
+            std::string boot_doc = build_bootstrap_composer_doc(domain, name, tpl_id);
+            ok = df_ui_write_file_atomic(abs_path, boot_doc.data(), boot_doc.size()) ? 1 : 0;
+        }
+
+        std::string doc_txt;
+        bool read_ok = (ok != 0) && jailed && df_ui_read_text_file(abs_path, doc_txt);
+        char *prev_c = read_ok ? df_composer_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                          domain.c_str(), doc_txt.c_str(), &diags)
+                               : nullptr;
+        std::string prev_txt = (prev_c && prev_c[0]) ? std::string(prev_c) : std::string();
+        if (prev_c) free(prev_c);
+
+        if (read_ok) {
+            app->vp_world.active = false;
+            df_ui_viewport_sync_composer_overlay(app, domain, doc_txt, prev_txt);
+            if (is_empty_composer_preview_bootstrap(prev_txt)) {
+                prev_txt = serialize_composer_preview_from_vp(app->vp_composer);
+            }
+            post_project_tree(app);
+        }
+        std::string err = read_ok ? std::string() : first_diag_message(diags, "Failed to initialize composer document.");
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"composerDocLoaded\",\"ok\":"); jw.boolean(read_ok);
+        jw.raw(",\"domain\":"); jw.str(domain);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"doc\":"); put_json_or_null(jw, doc_txt);
+        jw.raw(",\"preview\":"); put_json_or_null(jw, prev_txt);
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "composerLoad") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string domain = msg.str("domain", infer_composer_domain_from_rel(req_rel).c_str());
+        std::string rel_norm, abs_path;
+        bool allowed = jail_mod_path(app, req_rel, rel_norm, abs_path) &&
+                       starts_with_ci(rel_norm, ".studio/") && ends_with_ci(rel_norm, ".json");
+        std::string doc_txt;
+        DfJVal parsed_doc;
+        bool ok = allowed && df_ui_read_text_file(abs_path, doc_txt) && df_ui_json_parse(doc_txt, parsed_doc);
+        if (ok && domain.empty()) domain = parsed_doc.str("domain", "enemy");
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        std::string prev_txt;
+        if (ok) {
+            char *prev_c = df_composer_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                    domain.c_str(), doc_txt.c_str(), &diags);
+            if (prev_c) { prev_txt = prev_c; free(prev_c); }
+            app->vp_world.active = false;
+            df_ui_viewport_sync_composer_overlay(app, domain, doc_txt, prev_txt);
+            if (is_empty_composer_preview_bootstrap(prev_txt)) {
+                prev_txt = serialize_composer_preview_from_vp(app->vp_composer);
+            }
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"composerDocLoaded\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"domain\":"); jw.str(domain);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"doc\":");
+        if (ok) put_json_or_null(jw, doc_txt);
+        else jw.raw("null");
+        jw.raw(",\"preview\":"); put_json_or_null(jw, prev_txt);
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        if (!ok) {
+            jw.raw(",\"error\":");
+            jw.str(!allowed ? "Composer sidecar must reside under .studio/*.json inside the active mod."
+                            : "Could not read or parse composer sidecar JSON.");
+        }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "composerPreview") {
+        std::string domain = msg.str("domain", "enemy");
+        std::string doc_txt = msg.str("docJson", "");
+        if (doc_txt.empty()) {
+            const DfJVal *dv = msg.get("doc") ? msg.get("doc") : msg.get("docJson");
+            if (dv && dv->type == DfJType::Object) {
+                DfJWriter djw;
+                serialize_jval(djw, *dv);
+                doc_txt = djw.buf;
+            }
+        }
+        if (doc_txt.empty()) doc_txt = "{}";
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *prev_c = df_composer_preview_json(&app->core,
+                                                app->active_mod_dir.empty() ? nullptr : app->active_mod_dir.c_str(),
+                                                domain.c_str(), doc_txt.c_str(), &diags);
+        std::string prev_txt = (prev_c && prev_c[0]) ? std::string(prev_c) : std::string();
+        if (prev_c) free(prev_c);
+
+        if (_stricmp(domain.c_str(), "hud") != 0) {
+            app->vp_world.active = false;
+            df_ui_viewport_sync_composer_overlay(app, domain, doc_txt, prev_txt);
+            if (is_empty_composer_preview_bootstrap(prev_txt)) {
+                prev_txt = serialize_composer_preview_from_vp(app->vp_composer);
+            }
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"composerPreviewResult\",\"ok\":"); jw.boolean(diags.error_count == 0);
+        jw.raw(",\"domain\":"); jw.str(domain);
+        jw.raw(",\"preview\":"); put_json_or_null(jw, prev_txt);
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "composerSaveCompile") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string domain = msg.str("domain", infer_composer_domain_from_rel(req_rel).c_str());
+        std::string rel_norm, abs_path;
+        bool allowed = jail_mod_path(app, req_rel, rel_norm, abs_path) &&
+                       starts_with_ci(rel_norm, ".studio/") && ends_with_ci(rel_norm, ".json");
+
+        std::string content = msg.str("content", "");
+        if (content.empty()) {
+            const DfJVal *cv = msg.get("content") ? msg.get("content") : msg.get("doc");
+            if (cv && cv->type == DfJType::Object) {
+                DfJWriter cjw;
+                serialize_jval(cjw, *cv);
+                content = cjw.buf;
+            } else if (cv && cv->type == DfJType::String) {
+                content = cv->sval;
+            }
+        }
+
+        if (!allowed || content.empty()) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"composerCompileResult\",\"ok\":false,\"domain\":"); jw.str(domain);
+            jw.raw(",\"relPath\":"); jw.str(rel_norm);
+            jw.raw(",\"report\":{\"ok\":false},\"diagnostics\":[],\"error\":");
+            jw.str(!allowed ? "Composer sidecar path must reside under .studio/*.json inside the active mod."
+                            : "Composer sidecar content cannot be empty.");
+            jw.ch('}');
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        std::string rel_win = rel_norm;
+        for (char &c : rel_win) if (c == '/') c = '\\';
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int wrote = df_coedit_write_transactional(app->bus, app->active_mod_dir.c_str(), rel_win.c_str(),
+                                                  reinterpret_cast<const unsigned char *>(content.data()),
+                                                  content.size(), "composer-save", &diags);
+        if (!wrote) wrote = df_ui_write_file_atomic(abs_path, content.data(), content.size()) ? 1 : 0;
+
+        df_composer_report_t rep;
+        std::memset(&rep, 0, sizeof(rep));
+        int comp_ok = wrote ? df_composer_compile_doc(&app->core, app->active_mod_dir.c_str(), abs_path.c_str(), &rep, &diags) : 0;
+
+        /* Pre-merge bootstrap compile fallback ONLY when composer_bootstrap returns 0 with 0 diags */
+        if (wrote && !comp_ok && diags.count == 0) {
+            DfJVal doc_v;
+            df_ui_json_parse(content, doc_v);
+            std::string cname = sanitize_slug_id(doc_v.str("name", "custom_asset"), "custom_asset");
+            rep.ok = 1;
+            snprintf(rep.domain, sizeof(rep.domain), "%s", domain.c_str());
+            snprintf(rep.name, sizeof(rep.name), "%s", cname.c_str());
+            snprintf(rep.sidecar_path, sizeof(rep.sidecar_path), "%s", rel_norm.c_str());
+            if (_stricmp(domain.c_str(), "hud") == 0) {
+                std::string p_out = "player/huds/" + cname + ".json";
+                std::string s_out = "scripts/" + cname + "_hud.lua";
+                std::string htxt = "{\n  \"name\": \"" + cname + "\",\n  \"aspect\": \"16:9\"\n}\n";
+                std::string ltxt = "api = 1\n\nlocal M = {}\nreturn M\n";
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, p_out), htxt.data(), htxt.size());
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, s_out), ltxt.data(), ltxt.size());
+                snprintf(rep.primary_out_path, sizeof(rep.primary_out_path), "%s", p_out.c_str());
+                snprintf(rep.script_out_path, sizeof(rep.script_out_path), "%s", s_out.c_str());
+                rep.files_written = 2;
+            } else if (_stricmp(domain.c_str(), "enemy") == 0) {
+                std::string p_out = "entities/" + cname + ".decl";
+                std::string s_out = "scripts/" + cname + "_fsm.lua";
+                std::string dtxt = "// Generated enemy declaration\n{\n    type enemy\n    name \"" + cname + "\"\n    standin imp\n    toybox yes\n}\n";
+                std::string ltxt = "api = 1\n\nlocal M = {}\nreturn M\n";
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, p_out), dtxt.data(), dtxt.size());
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, s_out), ltxt.data(), ltxt.size());
+                snprintf(rep.primary_out_path, sizeof(rep.primary_out_path), "%s", p_out.c_str());
+                snprintf(rep.script_out_path, sizeof(rep.script_out_path), "%s", s_out.c_str());
+                rep.files_written = 2;
+            } else if (_stricmp(domain.c_str(), "weapon") == 0) {
+                std::string p_out = "weapons/" + cname + ".decl";
+                std::string s_out = "scripts/" + cname + "_weapon.lua";
+                std::string dtxt = "// Generated weapon declaration\n{\n    type weapon\n    name \"" + cname + "\"\n}\n";
+                std::string ltxt = "api = 1\n\nlocal M = {}\nreturn M\n";
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, p_out), dtxt.data(), dtxt.size());
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, s_out), ltxt.data(), ltxt.size());
+                snprintf(rep.primary_out_path, sizeof(rep.primary_out_path), "%s", p_out.c_str());
+                snprintf(rep.script_out_path, sizeof(rep.script_out_path), "%s", s_out.c_str());
+                rep.files_written = 2;
+            } else if (_stricmp(domain.c_str(), "fx") == 0) {
+                std::string p_out = "effects/" + cname + ".decl";
+                std::string e_out = "fga/" + cname + ".fga";
+                std::string dtxt = "// Generated FX declaration\n{\n    type fx\n    name \"" + cname + "\"\n}\n";
+                std::string ftxt = "4, 4, 4,\n-64, -64, 0,\n64, 64, 128,\n0, 12, 24,\n";
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, p_out), dtxt.data(), dtxt.size());
+                df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, e_out), ftxt.data(), ftxt.size());
+                snprintf(rep.primary_out_path, sizeof(rep.primary_out_path), "%s", p_out.c_str());
+                snprintf(rep.extra_out_path, sizeof(rep.extra_out_path), "%s", e_out.c_str());
+                rep.files_written = 2;
+            }
+            comp_ok = 1;
+        }
+
+        bool ok = wrote && (comp_ok != 0) && (rep.ok != 0);
+        char *prev_c = df_composer_preview_json(&app->core, app->active_mod_dir.c_str(),
+                                                domain.c_str(), content.c_str(), &diags);
+        std::string prev_txt = (prev_c && prev_c[0]) ? std::string(prev_c) : std::string();
+        if (prev_c) free(prev_c);
+        if (_stricmp(domain.c_str(), "hud") != 0) {
+            app->vp_world.active = false;
+            df_ui_viewport_sync_composer_overlay(app, domain, content, prev_txt);
+            if (is_empty_composer_preview_bootstrap(prev_txt)) {
+                prev_txt = serialize_composer_preview_from_vp(app->vp_composer);
+            }
+        }
+
+        std::string side_rel = to_mod_rel(app, rep.sidecar_path);
+        if (side_rel.empty()) side_rel = rel_norm;
+        std::string prim_rel = to_mod_rel(app, rep.primary_out_path);
+        std::string scr_rel = to_mod_rel(app, rep.script_out_path);
+        std::string ext_rel = to_mod_rel(app, rep.extra_out_path);
+        std::string err = ok ? std::string() : first_diag_message(diags, "Composer compile failed.");
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"composerCompileResult\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"domain\":"); jw.str(domain);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"preview\":"); put_json_or_null(jw, prev_txt);
+        jw.raw(",\"report\":{");
+        jw.key("ok"); jw.boolean(ok); jw.ch(',');
+        jw.key("domain"); jw.str_c(rep.domain[0] ? rep.domain : domain.c_str()); jw.ch(',');
+        jw.key("name"); jw.str_c(rep.name); jw.ch(',');
+        jw.key("sidecarRel"); jw.str(side_rel); jw.ch(',');
+        jw.key("sidecar_path"); jw.str(side_rel); jw.ch(',');
+        jw.key("primaryOutRel"); jw.str(prim_rel); jw.ch(',');
+        jw.key("primary_out_path"); jw.str(prim_rel); jw.ch(',');
+        jw.key("scriptOutRel"); jw.str(scr_rel); jw.ch(',');
+        jw.key("script_out_path"); jw.str(scr_rel); jw.ch(',');
+        jw.key("extraOutRel"); jw.str(ext_rel); jw.ch(',');
+        jw.key("extra_out_path"); jw.str(ext_rel); jw.ch(',');
+        jw.key("filesWritten"); jw.i64(rep.files_written); jw.ch(',');
+        jw.key("files_written"); jw.i64(rep.files_written); jw.ch(',');
+        jw.key("elapsedMs"); jw.f64(rep.elapsed_ms); jw.ch(',');
+        jw.key("elapsed_ms"); jw.f64(rep.elapsed_ms);
+        jw.raw("},\"diagnostics\":"); append_diags_array(jw, diags);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+
+        if (wrote) {
+            post_project_tree(app);
+            if (!app->open_rel_path.empty() &&
+                (same_rel_ci(app->open_rel_path, rel_norm) ||
+                 same_rel_ci(app->open_rel_path, prim_rel) ||
+                 same_rel_ci(app->open_rel_path, scr_rel) ||
+                 same_rel_ci(app->open_rel_path, ext_rel))) {
+                send_file_loaded(app, app->open_rel_path);
+            } else if (msg.boolean("openCode", false) && !prim_rel.empty()) {
+                send_file_loaded(app, prim_rel);
+            }
+        }
+        return;
+    }
+
+    /* Interactive 3D Viewport World / Terrain / Walk / Scale / Composer Overlay RPCs */
+    if (cmd == "viewportSetWorldActive") {
+        app->vp_world.active = msg.boolean("active", false);
+        if (app->vp_world.active && app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+            df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+        }
+        if (!app->vp_world.active) {
+            app->vp_world.brush_drag = DfVpBrushDrag();
+            app->vp_world.sculpt_cursor.valid = false;
+        }
+        df_ui_post_json(app, "{\"kind\":\"viewportWorldUpdated\",\"ok\":true}");
+        return;
+    }
+
+    if (cmd == "viewportSetWorldTool") {
+        std::string mode = msg.str("mode", "select");
+        if (mode == "sculpt") mode = "terrainSculpt";
+        app->vp_world.tool_mode = mode;
+        const DfJVal *ov = msg.get("opts");
+        const DfJVal &o = (ov && ov->type == DfJType::Object) ? *ov : msg;
+        if (o.get("active")) app->vp_world.active = o.boolean("active", app->vp_world.active);
+        else if (mode != "none") app->vp_world.active = true;
+        if (app->vp_world.active && app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+            df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+        }
+        std::string rname = o.str("roomName", "");
+        if (!rname.empty()) app->vp_world.room_name = sanitize_slug_id(rname, "arena_main");
+        if (o.get("grid") || o.get("snapGrid")) {
+            app->vp_world.grid_snap = std::clamp((float)o.number("grid", o.number("snapGrid", 16.0)), 1.0f, 512.0f);
+        }
+        if (o.get("selectedId")) app->vp_world.selected_id = o.str("selectedId", "");
+        if (o.get("navHull") || o.get("hull")) {
+            app->vp_world.nav_hull = o.str("navHull", o.str("hull", app->vp_world.nav_hull.c_str()).c_str());
+            df_ui_viewport_rebuild_world_nav(app);
+        }
+        if (mode == "navmeshPreview") {
+            app->vp_world.scale_flags.navmesh = true;
+        }
+        if (o.get("brushOp") || o.get("op")) {
+            app->vp_world.sculpt_cursor.op = o.str("brushOp", o.str("op", "raise").c_str());
+        }
+        if (o.get("terrainId")) app->vp_world.sculpt_cursor.terrain_id = o.str("terrainId", "");
+        if (o.get("radius")) app->vp_world.sculpt_cursor.radius = std::max(8.0f, (float)o.number("radius", 256.0));
+        if (o.get("strength")) app->vp_world.sculpt_cursor.strength = (float)o.number("strength", 18.0);
+        if (o.get("targetZ") || o.get("target_z")) {
+            app->vp_world.sculpt_cursor.target_z = (float)o.number("targetZ", o.number("target_z", 0.0));
+        }
+        if (o.get("paintLayer") || o.get("paint_layer")) {
+            app->vp_world.sculpt_cursor.paint_layer = std::clamp(o.integer("paintLayer", o.integer("paint_layer", 0)), 0, 3);
+        }
+        if (o.get("slopeOverlay") || o.get("steepSlopes") || o.get("steepOverlay") || o.get("showSteep")) {
+            bool st_on = o.boolean("slopeOverlay",
+                         o.boolean("steepSlopes", o.boolean("steepOverlay", o.boolean("showSteep", true))));
+            app->vp_world.scale_flags.steep_slopes = st_on;
+        }
+        if (mode != "terrainSculpt") app->vp_world.sculpt_cursor.valid = false;
+        df_ui_post_json(app, "{\"kind\":\"viewportWorldUpdated\",\"ok\":true}");
+        return;
+    }
+
+    if (cmd == "viewportSetWorldScene") {
+        const DfJVal *sv = msg.get("scene");
+        if (!sv || sv->type == DfJType::Null || (sv->type == DfJType::Bool && !sv->bval)) {
+            app->vp_world.active = false;
+            df_ui_post_json(app, "{\"kind\":\"viewportWorldUpdated\",\"ok\":true}");
+            return;
+        }
+        std::string rname = sanitize_slug_id(msg.str("roomName", app->vp_world.room_name.c_str()), "arena_main");
+        std::string doc_s, prev_s;
+        if (sv->type == DfJType::Object) {
+            if (sv->get("preview") && sv->get("preview")->type == DfJType::Object) {
+                DfJWriter pjw; serialize_jval(pjw, *sv->get("preview")); prev_s = pjw.buf;
+            }
+            if (sv->get("doc") && sv->get("doc")->type == DfJType::Object) {
+                DfJWriter djw; serialize_jval(djw, *sv->get("doc")); doc_s = djw.buf;
+            }
+            if (prev_s.empty() && doc_s.empty()) {
+                DfJWriter pjw; serialize_jval(pjw, *sv); prev_s = pjw.buf;
+            }
+        } else if (sv->type == DfJType::String) {
+            prev_s = sv->sval;
+        }
+        df_ui_viewport_sync_world_scene(app, rname, doc_s, prev_s);
+        df_ui_post_json(app, "{\"kind\":\"viewportWorldUpdated\",\"ok\":true}");
+        return;
+    }
+
+    if (cmd == "viewportSetComposerOverlay") {
+        std::string domain = msg.str("domain", "");
+        std::string ov_txt;
+        const DfJVal *ov = msg.get("overlay");
+        if (ov && ov->type == DfJType::Object) {
+            DfJWriter ojw; serialize_jval(ojw, *ov); ov_txt = ojw.buf;
+        } else if (ov && ov->type == DfJType::String) {
+            ov_txt = ov->sval;
+        }
+        if (!domain.empty() && domain != "none") app->vp_world.active = false;
+        df_ui_viewport_sync_composer_overlay(app, domain, ov_txt, ov_txt);
+        df_ui_post_json(app, "{\"kind\":\"viewportComposerUpdated\",\"ok\":true}");
+        return;
+    }
+
+    if (cmd == "viewportSetScaleRefs") {
+        const DfJVal *fv = msg.get("flags");
+        const DfJVal &f = (fv && fv->type == DfJType::Object) ? *fv : msg;
+        DfVpScaleFlags &sf = app->vp_world.scale_flags;
+        if (f.get("slayer") || f.get("slayer_83u") || f.get("player_slayer_83u") || f.get("slayer83u")) {
+            sf.slayer = f.boolean("slayer", f.boolean("slayer_83u",
+                        f.boolean("player_slayer_83u", f.boolean("slayer83u", sf.slayer))));
+        }
+        if (f.get("jumpRings") || f.get("jump_rings") || f.get("jumpEnvelope")) {
+            sf.jump_rings = f.boolean("jumpRings", f.boolean("jump_rings", f.boolean("jumpEnvelope", sf.jump_rings)));
+        }
+        if (f.get("monster48") || f.get("imp")) {
+            sf.monster48 = f.boolean("monster48", f.boolean("imp", sf.monster48));
+        }
+        if (f.get("monster96") || f.get("mancubus")) {
+            sf.monster96 = f.boolean("monster96", f.boolean("mancubus", sf.monster96));
+        }
+        if (f.get("monster128") || f.get("baron")) {
+            sf.monster128 = f.boolean("monster128", f.boolean("baron", sf.monster128));
+        }
+        if (f.get("doorways") || f.get("doorway_512x256")) {
+            sf.doorways = f.boolean("doorways", f.boolean("doorway_512x256", sf.doorways));
+        }
+        if (f.get("navmesh") || f.get("showNavmesh")) {
+            sf.navmesh = f.boolean("navmesh", f.boolean("showNavmesh", sf.navmesh));
+        }
+        if (f.get("steepSlopes") || f.get("steepOverlay") || f.get("slopeOverlay")) {
+            sf.steep_slopes = f.boolean("steepSlopes", f.boolean("steepOverlay", f.boolean("slopeOverlay", sf.steep_slopes)));
+        }
+        df_ui_post_json(app, "{\"kind\":\"viewportWorldUpdated\",\"ok\":true}");
+        return;
+    }
+
+    if (cmd == "viewportWorldPick") {
+        std::string op = msg.str("op", "hover");
+        df_viewport_camera_t cam;
+        int w = 640, h = 400;
+        float sx = 0.0f, sy = 0.0f;
+        parse_viewport_pointer(msg, cam, w, h, sx, sy);
+
+        if (app->vp_world.brushes.empty() && app->vp_world.terrains.empty()) {
+            df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+        }
+
+        DfVpBrushPick pick = df_ui_viewport_pick_world_brush(app, cam, w, h, sx, sy);
+        bool changed = (app->vp_world.hover_index != pick.index ||
+                        app->vp_world.hover_is_volume != pick.is_volume ||
+                        app->vp_world.hover_face != pick.face);
+        app->vp_world.hover_index = pick.index;
+        app->vp_world.hover_is_volume = pick.is_volume;
+        app->vp_world.hover_face = pick.face;
+
+        bool hit_face = (pick.index >= 0 && pick.face >= 0 && pick.face < 6);
+        bool hit_item = (pick.index >= 0 && !pick.item_id.empty());
+        if (op == "down") {
+            if (hit_face) {
+                hit_face = df_ui_viewport_begin_brush_drag(app, pick, app->vp_world.grid_snap, cam, w, h, sx, sy);
+            } else {
+                app->vp_world.brush_drag = DfVpBrushDrag();
+            }
+        } else if (op == "select" && hit_item) {
+            if (app->vp_world.selected_id != pick.item_id) changed = true;
+            app->vp_world.selected_id = pick.item_id;
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportWorldPicked\",\"op\":"); jw.str(op);
+        jw.raw(",\"reqSeq\":"); jw.i64(msg.integer("reqSeq", 0));
+        jw.raw(",\"hitFace\":"); jw.boolean(hit_face);
+        jw.raw(",\"hitItem\":"); jw.boolean(hit_item);
+        jw.raw(",\"changed\":"); jw.boolean(changed);
+        jw.raw(",\"itemId\":"); jw.str(pick.item_id);
+        jw.raw(",\"selectedId\":"); jw.str(app->vp_world.selected_id);
+        jw.raw(",\"face\":"); jw.str_c(df_ui_viewport_face_name(pick.face));
+        jw.raw(",\"grid\":"); jw.f64(app->vp_world.grid_snap);
+        jw.raw(",\"label\":"); jw.str(df_ui_viewport_world_selection_label(app));
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportWorldDrag") {
+        df_viewport_camera_t cam;
+        int w = 640, h = 400;
+        float sx = 0.0f, sy = 0.0f;
+        parse_viewport_pointer(msg, cam, w, h, sx, sy);
+        bool ok = df_ui_viewport_update_brush_drag(app, cam, w, h, sx, sy);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportWorldDragged\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"itemId\":"); jw.str(app->vp_world.brush_drag.item_id);
+        jw.raw(",\"face\":"); jw.str_c(df_ui_viewport_face_name(app->vp_world.brush_drag.face));
+        jw.raw(",\"delta\":"); jw.f64(app->vp_world.brush_drag.snapped_delta);
+        jw.raw(",\"grid\":"); jw.f64(app->vp_world.brush_drag.grid_snap);
+        jw.raw(",\"moved\":"); jw.boolean(app->vp_world.brush_drag.moved);
+        jw.raw(",\"label\":"); jw.str(df_ui_viewport_world_selection_label(app));
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportWorldCancel") {
+        df_ui_viewport_cancel_brush_drag(app);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportWorldCancelled\",\"selectedId\":");
+        jw.str(app->vp_world.selected_id);
+        jw.raw(",\"label\":");
+        jw.str(df_ui_viewport_world_selection_label(app));
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportTerrainHover" || cmd == "viewportTerrainPick") {
+        std::string op = msg.str("op", cmd == "viewportTerrainPick" ? "down" : "hover");
+        df_viewport_camera_t cam;
+        int w = 640, h = 400;
+        float sx = 0.0f, sy = 0.0f;
+        parse_viewport_pointer(msg, cam, w, h, sx, sy);
+
+        if (app->vp_world.terrains.empty()) {
+            df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
+        }
+
+        DfVpRay ray;
+        DfVpTerrainHit thit;
+        bool hit = df_ui_viewport_unproject(cam, w, h, sx, sy, ray) &&
+                   df_ui_viewport_raycast_terrain(app, ray, thit);
+        bool prev_valid = app->vp_world.sculpt_cursor.valid;
+        app->vp_world.sculpt_cursor.valid = hit;
+        if (hit) {
+            for (int k = 0; k < 3; k++) {
+                app->vp_world.sculpt_cursor.pos[k] = thit.pos[k];
+                app->vp_world.sculpt_cursor.normal[k] = thit.normal[k];
+            }
+            if (op == "down") {
+                app->vp_world.sculpt_cursor.start_xy[0] = thit.pos[0];
+                app->vp_world.sculpt_cursor.start_xy[1] = thit.pos[1];
+                app->vp_world.sculpt_cursor.has_start = true;
+            }
+        }
+        if (op == "up") {
+            app->vp_world.sculpt_cursor.has_start = false;
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportTerrainHit\",\"op\":"); jw.str(op);
+        jw.raw(",\"reqSeq\":"); jw.i64(msg.integer("reqSeq", 0));
+        jw.raw(",\"hit\":"); jw.boolean(hit);
+        jw.raw(",\"changed\":"); jw.boolean(hit || prev_valid);
+        jw.raw(",\"terrainId\":"); jw.str(thit.terrain_id);
+        jw.raw(",\"pos\":"); write_vec3(jw, thit.pos);
+        jw.raw(",\"slopeDeg\":"); jw.f64(thit.slope_deg);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportWalkStep") {
+        float ex = (float)msg.number("x", -160.0);
+        float ey = (float)msg.number("y", -96.0);
+        float ez = (float)msg.number("z", DF_DOOM_PLAYER_EYE_HEIGHT);
+        float yaw = (float)msg.number("yaw", 35.0);
+        float pitch = (float)msg.number("pitch", -4.0);
+        float fwd = (float)msg.number("forward", 0.0);
+        float right = (float)msg.number("right", 0.0);
+        float tgt[3] = {0, 0, 0};
+        df_ui_viewport_step_walk_camera(app, ex, ey, ez, yaw, pitch, fwd, right, tgt);
+
+        float eye[3] = {ex, ey, ez};
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportWalkPose\",\"eye\":"); write_vec3(jw, eye);
+        jw.raw(",\"target\":"); write_vec3(jw, tgt);
+        jw.raw(",\"floorZ\":"); jw.f64(ez - DF_DOOM_PLAYER_EYE_HEIGHT);
+        jw.raw(",\"eyeHeight\":"); jw.f64(DF_DOOM_PLAYER_EYE_HEIGHT);
         jw.ch('}');
         df_ui_post_json(app, jw.buf);
         return;
