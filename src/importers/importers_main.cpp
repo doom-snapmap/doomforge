@@ -111,3 +111,50 @@ extern "C" int df_import_asset(df_core_ctx_t *core, const df_import_req_t *req,
     rep->ok = ok ? 1 : 0;
     return rep->ok;
 }
+
+extern "C" int df_import_list_ui_catalog(df_core_ctx_t *core, const char *game_kind,
+                                         const char *source_root, const char *ui_category,
+                                         const char *filter, char **out_json, df_diag_list_t *diags)
+{
+    if (out_json) *out_json = NULL;
+    if (!game_kind || !game_kind[0]) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_IMPORT_BAD_GAME_KIND", "", 0,
+                    "df_import_list_ui_catalog requires game_kind (eternal, doom3, darkages, stock2016, or raw_swf).");
+        return 0;
+    }
+
+    df_detected_games_t detected;
+    memset(&detected, 0, sizeof(detected));
+    if ((!source_root || !source_root[0]) && _stricmp(game_kind, "raw_swf") != 0) {
+        df_import_detect_installs(&detected);
+    }
+    const char *root = resolve_game_root(game_kind, source_root, &detected);
+    return imp_list_ui_catalog_impl(core, game_kind, root, ui_category, filter, out_json, diags);
+}
+
+extern "C" int df_import_ui_element(df_core_ctx_t *core, const df_import_ui_req_t *req,
+                                    df_import_ui_report_t *out_report, df_diag_list_t *diags)
+{
+    df_import_ui_report_t local_rep;
+    memset(&local_rep, 0, sizeof(local_rep));
+    df_import_ui_report_t *rep = out_report ? out_report : &local_rep;
+    memset(rep, 0, sizeof(*rep));
+
+    if (!req || !req->game_kind || !req->game_kind[0] ||
+        !req->asset_id || !req->asset_id[0] ||
+        !req->into_mod_dir || !req->into_mod_dir[0]) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_IMPORT_UI_INVALID_REQ", "", 0,
+                    "df_import_ui_element requires non-empty game_kind, asset_id, and into_mod_dir.");
+        return 0;
+    }
+
+    df_detected_games_t detected;
+    memset(&detected, 0, sizeof(detected));
+    if ((!req->source_root || !req->source_root[0]) && _stricmp(req->game_kind, "raw_swf") != 0) {
+        df_import_detect_installs(&detected);
+    }
+    const char *root = resolve_game_root(req->game_kind, req->source_root, &detected);
+    int ok = imp_import_ui_element_impl(core, req, root, rep, NULL, diags);
+    rep->ok = ok ? 1 : 0;
+    return rep->ok;
+}

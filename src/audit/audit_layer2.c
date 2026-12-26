@@ -1094,4 +1094,152 @@ void df_audit_run_layer2(df_audit_ctx_t *ctx)
             check_wound_semantics(ctx, d);
         }
     }
+
+    /* 4. Player HUD Theme Gating Rule (Layer 2):
+     *    Custom 2D player-HUD primitive painting and stock widget suppression are forbidden on
+     *    Default HUD; mods must either register a theme gated by a Player HUD logic node
+     *    (hud.register_theme / ui.player_hud()) or drive DOOM 2016 native widgets via
+     *    hud.publish_weapon / hud.publish_demon / hud.publish_equipment.
+     */
+    {
+        int has_player_hud_catalog = 0;
+        for (size_t i = 0; i < ctx->file_count; i++) {
+            const char *rel = ctx->files[i].rel_path;
+            if (df_audit_starts_with_ci(rel, "player/huds/") && df_audit_ends_with_ci(rel, ".decl")) {
+                has_player_hud_catalog = 1;
+                break;
+            }
+            if (_stricmp(rel, "mod.json") == 0) {
+                size_t mlen = 0;
+                const char *mtxt = (const char *)df_audit_read_file(ctx, i, &mlen);
+                if (mtxt && strstr(mtxt, "\"player_huds\"") != NULL) {
+                    has_player_hud_catalog = 1;
+                    break;
+                }
+            }
+        }
+
+        for (size_t i = 0; i < ctx->file_count; i++) {
+            const char *rel = ctx->files[i].rel_path;
+            if (!df_audit_ends_with_ci(rel, ".lua")) continue;
+            size_t len = 0;
+            const char *raw = (const char *)df_audit_read_file(ctx, i, &len);
+            if (!raw || len == 0) continue;
+
+            /* Strip Lua comments and string literals while preserving newlines and identifier boundaries */
+            char *clean = (char *)malloc(len + 1);
+            if (!clean) continue;
+            size_t p = 0;
+            while (p < len) {
+                if (p + 1 < len && raw[p] == '-' && raw[p + 1] == '-') {
+                    if (p + 3 < len && raw[p + 2] == '[' && raw[p + 3] == '[') {
+                        clean[p++] = ' '; clean[p++] = ' '; clean[p++] = ' '; clean[p++] = ' ';
+                        while (p < len && !(p + 1 < len && raw[p] == ']' && raw[p + 1] == ']')) {
+                            clean[p] = (raw[p] == '\n') ? '\n' : ' ';
+                            p++;
+                        }
+                        if (p + 1 < len) { clean[p++] = ' '; clean[p++] = ' '; }
+                    } else {
+                        while (p < len && raw[p] != '\n') clean[p++] = ' ';
+                    }
+                    continue;
+                }
+                if (raw[p] == '"' || raw[p] == '\'') {
+                    char q = raw[p];
+                    clean[p++] = q;
+                    while (p < len && raw[p] != q) {
+                        if (raw[p] == '\\' && p + 1 < len) {
+                            clean[p] = (raw[p] == '\n') ? '\n' : ' ';
+                            p++;
+                        }
+                        clean[p] = (raw[p] == '\n') ? '\n' : ' ';
+                        p++;
+                    }
+                    if (p < len) clean[p++] = q;
+                    continue;
+                }
+                clean[p] = raw[p];
+                p++;
+            }
+            clean[len] = '\0';
+
+            /* 4a. Nonexistent legacy HUD calls */
+            const char *bad_api = strstr(clean, "hud.set_widget");
+            if (!bad_api) bad_api = strstr(clean, "hud.box");
+            if (bad_api) {
+                int ln = 1;
+                for (const char *c = clean; c < bad_api; c++) if (*c == '\n') ln++;
+                df_diag_add(ctx->diags, 2, DF_SEV_ERROR, "L2_HUD_NONEXISTENT_API", rel, ln,
+                            "Lua script calls nonexistent HUD primitive (hud.set_widget / hud.box); use hud.register_theme or hud.publish_*.");
+            }
+
+            /* 4b. Detect 2D player-HUD primitive draws or stock widget suppression */
+            static const char *const k_paint_tokens[] = {
+                "hud.rect", "hud.quad", "hud.bar", "hud.text", "hud.image", "hud.image_rot",
+                "hud.line", "hud.outline", "hud.circle", "hud.arc", "hud.panel",
+                "hud.reticle", "hud.crosshair", "hud.player_hud", "hud.weapon_hud",
+                "hud.suppress", "ui.hide_widget", "ui.set_stock_mask"
+            };
+            const char *first_paint = NULL;
+            for (size_t k = 0; k < sizeof(k_paint_tokens) / sizeof(k_paint_tokens[0]); k++) {
+                const char *hit = strstr(clean, k_paint_tokens[k]);
+                while (hit) {
+                    size_t tlen = strlen(k_paint_tokens[k]);
+                    char prev = (hit > clean) ? hit[-1] : ' ';
+                    char next = hit[tlen];
+                    if (!(isalnum((unsigned char)prev) || prev == '_') &&
+                        !(isalnum((unsigned char)next) || next == '_')) {
+                        if (!first_paint || hit < first_paint) first_paint = hit;
+                        break;
+                    }
+                    hit = strstr(hit + tlen, k_paint_tokens[k]);
+                }
+            }
+
+            int has_hud_paint_hook = (strstr(clean, "on.hud_paint") != NULL);
+            if (!first_paint && has_hud_paint_hook && strstr(clean, "world_to_screen") == NULL) {
+                static const char *const k_surf_methods[] = {
+                    ".rect(", ".quad(", ".bar(", ".text(", ".image(", ".image_rot(",
+                    ".line(", ".outline(", ".circle(", ".arc(",
+                    ":rect(", ":quad(", ":bar(", ":text(", ":image(", ":image_rot(",
+                    ":line(", ":outline(", ":circle(", ":arc("
+                };
+                for (size_t k = 0; k < sizeof(k_surf_methods) / sizeof(k_surf_methods[0]); k++) {
+                    const char *hit = strstr(clean, k_surf_methods[k]);
+                    if (hit && (!first_paint || hit < first_paint)) first_paint = hit;
+                }
+            }
+
+            int has_reg_theme = (strstr(clean, "register_theme") != NULL);
+            int has_player_hud_gate = has_reg_theme ||
+                                      (strstr(clean, "ui.player_hud") != NULL) ||
+                                      (strstr(clean, "ui.active_player_hud") != NULL) ||
+                                      (strstr(clean, "player_hud_changed") != NULL) ||
+                                      df_audit_starts_with_ci(rel, "scripts/crosshairs/") ||
+                                      (strstr(raw, "owns(\"player_huds/") != NULL) ||
+                                      (strstr(raw, "owns('player_huds/") != NULL) ||
+                                      (strstr(raw, "owns(\"crosshairs/") != NULL) ||
+                                      (strstr(raw, "owns('crosshairs/") != NULL);
+            int is_cursor_terminal = (strstr(clean, "ui.set_cursor") != NULL) &&
+                                     (strstr(clean, "hud_paint") != NULL);
+            int paints_in_tick_only = (first_paint != NULL) &&
+                                      (strstr(clean, "on.tick") != NULL) &&
+                                      (strstr(clean, "hud_paint") == NULL) &&
+                                      !has_reg_theme;
+
+            if (first_paint && (paints_in_tick_only || (!has_player_hud_gate && !is_cursor_terminal))) {
+                int ln = 1;
+                for (const char *c = clean; c < first_paint; c++) if (*c == '\n') ln++;
+                df_diag_add(ctx->diags, 2, DF_SEV_ERROR, "L2_HUD_PAINT_UNGATED", rel, ln,
+                            "Script paints 2D player-HUD primitives or suppresses stock widgets outside a Player HUD-gated theme.");
+            }
+
+            if (has_reg_theme && !has_player_hud_catalog) {
+                df_diag_add(ctx->diags, 2, DF_SEV_WARNING, "L2_HUD_THEME_MISSING_DECL", rel, 1,
+                            "Script registers a HUD theme via hud.register_theme, but the mod defines no player/huds/*.decl for a Player HUD node.");
+            }
+
+            free(clean);
+        }
+    }
 }

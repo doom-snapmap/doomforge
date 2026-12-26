@@ -716,14 +716,10 @@ int imp_import_doom3(const df_import_req_t *req, const char *resolved_root,
             return 0;
         }
     } else {
-        uint8_t px[16 * 16 * 4];
-        for (int i = 0; i < 16 * 16; ++i) {
-            px[i * 4 + 0] = 155; px[i * 4 + 1] = 128; px[i * 4 + 2] = 108; px[i * 4 + 3] = 255;
-        }
-        if (!imp_cook_rgba_to_bimage(req->into_mod_dir, stage_dir_rel + "/fallback_d.png",
-                                     diff_bim_rel, px, 16, 16, DF_IMG_ALBEDO_SRGB, &is_cutout, report, diags)) {
-            return 0;
-        }
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_IMPORT_DOOM3_MISSING_TEXTURE",
+                    req->asset_spec, 0,
+                    "DOOM 3 asset has no decodable diffuse texture (.tga/.png) in the mounted .pk4 or source folder.");
+        return 0;
     }
 
     bool has_norm_bim = false;

@@ -1329,6 +1329,9 @@ bool compile_logic(df_core_ctx_t *core, const std::string &mod_dir, const std::s
             std::string dir = lower(jstr(n.params, "direction", "to_host"));
             if (dir == "to_host" || dir.empty()) w.line("if not net.is_host() then return end");
             else if (dir == "to_client" || dir == "client") w.line("if not net.is_client() then return end");
+        } else if (n.def && n.def->call == "hud_paint") {
+            w.line("local _hud_cfg = (ui and type(ui.player_hud) == \"function\") and ui.player_hud() or nil");
+            w.line("if type(_hud_cfg) == \"table\" and (_hud_cfg.theme == \"default\" or _hud_cfg.theme == \"hidden\") then return end");
         }
         auto it = g.exec_adj[i].find("exec");
         if (it != g.exec_adj[i].end()) emit_exec_chain(g, it->second, w, sc);

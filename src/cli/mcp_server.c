@@ -578,6 +578,38 @@ static const char k_mcp_tools_list_json[] =
         "},"
         "\"required\":[\"domain\",\"action\",\"mod_dir\"]"
       "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_hud_studio\","
+      "\"description\":\"Doomforge HUD Studio across all three HUD authoring routes: Route 1 (Primitives Theme via hud.register_theme gated by a Player HUD logic node), Route 2 (DOOM 2016 Native Default HUD bindings for weapons, playable demons, and equipment via hud.publish_weapon / hud.publish_demon / hud.publish_equipment), and Route 3 (Cross-game UI element catalog & importer for DOOM Eternal, DOOM 3, Dark Ages, and raw SWF feeding Route 1 widgets and Route 2 icon slots).\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"list_huds\",\"inspect_hud\",\"save_hud_recipe\",\"evaluate_hud_layout\",\"cook_hud\",\"list_native_bindings\",\"inspect_native_binding\",\"save_native_binding\",\"cook_native_hud\",\"detect_ui_sources\",\"browse_imported_ui\",\"import_ui_element\",\"list_mod_ui_elements\",\"bake_idf_font\",\"cook_gui_terminal\",\"decompile_bswf\"],\"description\":\"HUD Studio RPC action.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target Rule-46 mod workspace directory.\"},"
+          "\"params\":{\"type\":\"object\",\"description\":\"Action-specific HUD recipe, native binding spec, or UI catalog/import query parameters.\"}"
+        "},"
+        "\"required\":[\"action\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_import_asset\","
+      "\"description\":\"Clean-room local cross-game archive discovery and real asset/UI extraction across DOOM Eternal (IDCL v12 + runtime Oodle + BIM v21 + cswf + idFont), DOOM: The Dark Ages (IDCL v13), DOOM 3 (.pk4), CoD:WaW (.iwd), DOOM 2016 stock, and raw SWF.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"op\":{\"type\":\"string\",\"enum\":[\"detect\",\"list\",\"ui_catalog\",\"import_ui\",\"import_asset\"],\"description\":\"Importer operation.\"},"
+          "\"game\":{\"type\":\"string\",\"enum\":[\"eternal\",\"doom3\",\"darkages\",\"stock2016\",\"codwaw\",\"raw_swf\"],\"description\":\"Source game adapter.\"},"
+          "\"source_root\":{\"type\":\"string\",\"description\":\"Optional explicit Steam install directory, .resources/.pk4 archive, or .swf file.\"},"
+          "\"ui_category\":{\"type\":\"string\",\"enum\":[\"all\",\"swf\",\"icon\",\"atlas\",\"reticle\",\"font\",\"material\"],\"description\":\"Optional UI category filter for ui_catalog.\"},"
+          "\"filter\":{\"type\":\"string\",\"description\":\"Optional case-insensitive substring filter.\"},"
+          "\"asset_id\":{\"type\":\"string\",\"description\":\"Asset path or catalog identifier to import.\"},"
+          "\"into_mod_dir\":{\"type\":\"string\",\"description\":\"Target Rule-46 mod directory.\"},"
+          "\"as_name\":{\"type\":\"string\",\"description\":\"Optional output slug override.\"},"
+          "\"emit_crosshair_decl\":{\"type\":\"boolean\",\"description\":\"Emit player/crosshairs/<slug>.decl for imported reticles/icons.\"}"
+        "},"
+        "\"required\":[\"op\"]"
+      "}"
     "}"
     "]";
 
@@ -994,6 +1026,100 @@ static void handle_tools_call(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
         df_jbuf_free(&p_jb);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
+    else if (strcmp(tool_name, "doomforge_hud_studio") == 0) {
+        const char *act = df_json_str(args, "action", "list_huds");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const df_jval_t *p_obj = df_json_get(args, "params");
+        df_jbuf_t p_jb;
+        df_jbuf_init(&p_jb);
+        if (p_obj && p_obj->type == DF_JSON_OBJECT) {
+            df_json_serialize(p_obj, &p_jb, 0, 0);
+        } else if (args) {
+            df_json_serialize(args, &p_jb, 0, 0);
+        } else {
+            df_jbuf_raw(&p_jb, "{}");
+        }
+        ok = df_cli_do_hud_studio(core, act, mdir, p_jb.p, &payload, &diags);
+        df_jbuf_free(&p_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_import_asset") == 0) {
+        const char *op = df_json_str(args, "op", df_json_str(args, "action", "detect"));
+        const char *game = df_json_str(args, "game", df_json_str(args, "game_kind", "eternal"));
+        const char *src_root = df_json_str(args, "source_root", df_json_str(args, "source_path", NULL));
+        const char *ui_cat = df_json_str(args, "ui_category", df_json_str(args, "category", NULL));
+        const char *flt = df_json_str(args, "filter", df_json_str(args, "query", NULL));
+        const char *aid = df_json_str(args, "asset_id", df_json_str(args, "resource_path", ""));
+        const char *into_dir = df_json_str(args, "into_mod_dir", df_json_str(args, "mod_dir", ""));
+        const char *as_name = df_json_str(args, "as_name", df_json_str(args, "out_slug", NULL));
+
+        if (_stricmp(op, "detect") == 0) {
+            df_detected_games_t det;
+            df_import_detect_installs(&det);
+            df_jbuf_raw(&payload, "{\"ok\":true,\"op\":\"detect\",\"installs\":{");
+            df_jbuf_raw(&payload, "\"stock2016\":"); df_jbuf_str(&payload, det.doom2016_root);
+            df_jbuf_raw(&payload, ",\"eternal\":"); df_jbuf_str(&payload, det.eternal_root);
+            df_jbuf_raw(&payload, ",\"darkages\":"); df_jbuf_str(&payload, det.darkages_root);
+            df_jbuf_raw(&payload, ",\"doom3\":"); df_jbuf_str(&payload, det.doom3_root);
+            df_jbuf_raw(&payload, ",\"codwaw\":"); df_jbuf_str(&payload, det.codwaw_root);
+            df_jbuf_raw(&payload, "}}");
+            ok = 1;
+        } else if (_stricmp(op, "list") == 0 || _stricmp(op, "ui_catalog") == 0) {
+            char *cat_json = NULL;
+            if (_stricmp(op, "ui_catalog") == 0) {
+                ok = df_import_list_ui_catalog(core, game, src_root, ui_cat, flt, &cat_json, &diags);
+            } else {
+                ok = df_import_list_assets(core, game, src_root, flt, &cat_json, &diags);
+            }
+            if (ok && cat_json) {
+                df_jbuf_raw(&payload, cat_json);
+            } else {
+                df_jbuf_raw(&payload, "{\"ok\":false");
+                df_jbuf_append_diag_fields(&payload, &diags);
+                df_jbuf_raw(&payload, "}");
+            }
+            if (cat_json) free(cat_json);
+        } else if (_stricmp(op, "import_ui") == 0) {
+            df_import_ui_req_t ureq;
+            df_import_ui_report_t urep;
+            memset(&ureq, 0, sizeof(ureq));
+            ureq.game_kind = game;
+            ureq.source_root = src_root;
+            ureq.asset_id = aid;
+            ureq.into_mod_dir = into_dir;
+            ureq.as_name = as_name;
+            ureq.emit_crosshair_decl = df_json_bool(args, "emit_crosshair_decl", 0);
+            ok = df_import_ui_element(core, &ureq, &urep, &diags);
+            df_jbuf_raw(&payload, "{\"ok\":"); df_jbuf_bool(&payload, ok);
+            df_jbuf_raw(&payload, ",\"op\":\"import_ui\",\"ui_category\":"); df_jbuf_str(&payload, urep.ui_category);
+            df_jbuf_printf(&payload, ",\"files_written\":%d,\"width\":%d,\"height\":%d,\"glyph_count\":%d,\"dict_count\":%d",
+                           urep.files_written, urep.width, urep.height, urep.glyph_count, urep.dict_count);
+            df_jbuf_raw(&payload, ",\"material_path\":"); df_jbuf_str(&payload, urep.material_path);
+            df_jbuf_raw(&payload, ",\"image_rel\":"); df_jbuf_str(&payload, urep.image_rel);
+            df_jbuf_raw(&payload, ",\"font_id\":"); df_jbuf_str(&payload, urep.font_id);
+            df_jbuf_raw(&payload, ",\"crosshair_rel\":"); df_jbuf_str(&payload, urep.crosshair_rel);
+            df_jbuf_raw(&payload, ",\"ui_recipe_rel\":"); df_jbuf_str(&payload, urep.ui_recipe_rel);
+            df_jbuf_append_diag_fields(&payload, &diags);
+            df_jbuf_raw(&payload, "}");
+        } else {
+            df_import_req_t ireq;
+            df_import_report_t irep;
+            memset(&ireq, 0, sizeof(ireq));
+            ireq.game_kind = game;
+            ireq.source_root = src_root;
+            ireq.asset_spec = aid;
+            ireq.into_mod_dir = into_dir;
+            ireq.as_name = as_name;
+            ok = df_import_asset(core, &ireq, &irep, &diags);
+            df_jbuf_raw(&payload, "{\"ok\":"); df_jbuf_bool(&payload, ok);
+            df_jbuf_raw(&payload, ",\"op\":\"import_asset\",\"primary_decl\":"); df_jbuf_str(&payload, irep.primary_decl_rel);
+            df_jbuf_raw(&payload, ",\"recipe\":"); df_jbuf_str(&payload, irep.recipe_rel);
+            df_jbuf_printf(&payload, ",\"files_written\":%d", irep.files_written);
+            df_jbuf_append_diag_fields(&payload, &diags);
+            df_jbuf_raw(&payload, "}");
+        }
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
     else {
         build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
     }
@@ -1036,7 +1162,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":21}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":23}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {

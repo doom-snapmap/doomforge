@@ -675,37 +675,6 @@ static void put_le32(std::vector<uint8_t> &b, uint32_t v)
     b.push_back((uint8_t)((v >> 24) & 0xFFu));
 }
 
-void imp_make_synth_pcm_wav(std::vector<uint8_t> *out_wav, int sample_rate, int num_samples, float freq_hz)
-{
-    if (!out_wav) return;
-    out_wav->clear();
-    if (sample_rate <= 0) sample_rate = 22050;
-    if (num_samples <= 0) num_samples = 2205;
-    uint32_t data_bytes = (uint32_t)num_samples * 2u;
-    uint32_t riff_size = 36u + data_bytes;
-
-    out_wav->insert(out_wav->end(), { 'R', 'I', 'F', 'F' });
-    put_le32(*out_wav, riff_size);
-    out_wav->insert(out_wav->end(), { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
-    put_le32(*out_wav, 16u);
-    put_le16(*out_wav, 1u); /* PCM */
-    put_le16(*out_wav, 1u); /* mono */
-    put_le32(*out_wav, (uint32_t)sample_rate);
-    put_le32(*out_wav, (uint32_t)sample_rate * 2u);
-    put_le16(*out_wav, 2u);
-    put_le16(*out_wav, 16u);
-    out_wav->insert(out_wav->end(), { 'd', 'a', 't', 'a' });
-    put_le32(*out_wav, data_bytes);
-
-    for (int i = 0; i < num_samples; ++i) {
-        float t = (float)i / (float)sample_rate;
-        float env = 1.0f - ((float)i / (float)num_samples);
-        float s = sinf(2.0f * 3.14159265f * freq_hz * t) * env * 12000.0f;
-        int16_t pcm = (int16_t)s;
-        put_le16(*out_wav, (uint16_t)pcm);
-    }
-}
-
 static uint32_t fnv1_32_lower(const char *s)
 {
     uint32_t h = 2166136261u;
@@ -794,137 +763,6 @@ void imp_rig_compute_world_mats(imp_rig_scene_t *rig)
             memcpy(j.world_mat, loc, sizeof(loc));
         }
     }
-}
-
-void imp_make_default_humanoid_rig(const char *mat_logical, int joint_count,
-                                   bool add_axe_socket, imp_rig_scene_t *out_rig)
-{
-    if (!out_rig) return;
-    *out_rig = imp_rig_scene_t();
-    if (joint_count < 6) joint_count = 12; /* e.g. 12 tests 8 < nj < 24 -> 24 SIMD padding! */
-
-    static const char *const k_names[] = {
-        "origin", "pelvis", "spine_01", "spine_02", "neck", "head",
-        "clavicle_l", "arm_l", "elbow_l", "hand_l",
-        "clavicle_r", "arm_r", "elbow_r", "hand_r",
-        "thigh_l", "calf_l", "foot_l",
-        "thigh_r", "calf_r", "foot_r"
-    };
-    static const int k_parents[] = {
-        -1, 0, 1, 2, 3, 4,
-         3, 6, 7, 8,
-         3, 10, 11, 12,
-         1, 14, 15,
-         1, 17, 18
-    };
-
-    out_rig->joints.resize((size_t)joint_count);
-    for (int i = 0; i < joint_count; ++i) {
-        imp_rig_joint_t &j = out_rig->joints[(size_t)i];
-        if (i < 20) {
-            j.name = k_names[i];
-            j.parent = (k_parents[i] < joint_count) ? k_parents[i] : 0;
-        } else {
-            char extra[32];
-            snprintf(extra, sizeof(extra), "helper_j%02d", i);
-            j.name = extra;
-            j.parent = 1;
-        }
-        j.local_pos[0] = (i % 2 == 0) ? 0.0f : 4.0f;
-        j.local_pos[1] = 0.0f;
-        j.local_pos[2] = (i == 0) ? 0.0f : 6.0f;
-        j.local_quat[0] = 0.0f;
-        j.local_quat[1] = 0.0f;
-        j.local_quat[2] = 0.0f;
-        j.local_quat[3] = 1.0f;
-    }
-    imp_rig_compute_world_mats(out_rig);
-
-    /* Build a clean closed box/prism mesh weighted across the skeleton joints */
-    imp_rig_surf_t surf;
-    surf.name = "body_mesh";
-    surf.material = (mat_logical && mat_logical[0]) ? mat_logical : "colors/white";
-
-    const float bx = 14.0f, by = 10.0f, bz0 = 0.0f, bz1 = 68.0f;
-    const float corners[8][3] = {
-        { -bx, -by, bz0 }, {  bx, -by, bz0 }, {  bx,  by, bz0 }, { -bx,  by, bz0 },
-        { -bx, -by, bz1 }, {  bx, -by, bz1 }, {  bx,  by, bz1 }, { -bx,  by, bz1 }
-    };
-    static const int faces[6][4] = {
-        { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 },
-        { 3, 0, 4, 7 }, { 4, 5, 6, 7 }, { 3, 2, 1, 0 }
-    };
-    static const float fnorms[6][3] = {
-        { 0, -1, 0 }, { 1, 0, 0 }, { 0, 1, 0 },
-        { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }
-    };
-    static const float fuvs[4][2] = {
-        { 0.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, 0.0f }, { 0.0f, 0.0f }
-    };
-
-    for (int f = 0; f < 6; ++f) {
-        uint32_t base_v = (uint32_t)surf.verts.size();
-        for (int k = 0; k < 4; ++k) {
-            imp_rig_vert_t v;
-            int ci = faces[f][k];
-            v.pos[0] = corners[ci][0];
-            v.pos[1] = corners[ci][1];
-            v.pos[2] = corners[ci][2];
-            v.norm[0] = fnorms[f][0];
-            v.norm[1] = fnorms[f][1];
-            v.norm[2] = fnorms[f][2];
-            v.uv[0] = fuvs[k][0];
-            v.uv[1] = fuvs[k][1];
-            uint16_t j0 = (ci >= 4 && joint_count > 3) ? 3u : 1u;
-            uint16_t j1 = (uint16_t)((ci + 1) % joint_count);
-            v.joints[0] = j0;
-            v.joints[1] = j1;
-            v.weights[0] = 0.75f;
-            v.weights[1] = 0.25f;
-            surf.verts.push_back(v);
-        }
-        surf.indices.push_back(base_v + 0u);
-        surf.indices.push_back(base_v + 1u);
-        surf.indices.push_back(base_v + 2u);
-        surf.indices.push_back(base_v + 0u);
-        surf.indices.push_back(base_v + 2u);
-        surf.indices.push_back(base_v + 3u);
-    }
-    out_rig->surfs.push_back(surf);
-
-    /* Build a 16-frame idle breathing animation clip */
-    imp_rig_anim_t clip;
-    clip.name = "idle";
-    clip.fps = 30.0f;
-    clip.frames.resize(16u);
-    for (size_t f = 0; f < 16u; ++f) {
-        imp_rig_anim_frame_t &fr = clip.frames[f];
-        fr.local_pos.resize((size_t)joint_count * 3u);
-        fr.local_quat.resize((size_t)joint_count * 4u);
-        float phase = sinf((float)f * (2.0f * 3.14159265f / 15.0f)) * 0.06f;
-        for (int j = 0; j < joint_count; ++j) {
-            fr.local_pos[(size_t)j * 3u + 0u] = out_rig->joints[(size_t)j].local_pos[0];
-            fr.local_pos[(size_t)j * 3u + 1u] = out_rig->joints[(size_t)j].local_pos[1];
-            fr.local_pos[(size_t)j * 3u + 2u] = out_rig->joints[(size_t)j].local_pos[2] + ((j == 1) ? phase * 8.0f : 0.0f);
-            float ha = (j > 1) ? (phase * 0.5f) : 0.0f;
-            fr.local_quat[(size_t)j * 4u + 0u] = sinf(ha);
-            fr.local_quat[(size_t)j * 4u + 1u] = 0.0f;
-            fr.local_quat[(size_t)j * 4u + 2u] = 0.0f;
-            fr.local_quat[(size_t)j * 4u + 3u] = cosf(ha);
-        }
-    }
-    out_rig->anims.push_back(clip);
-
-    if (add_axe_socket) {
-        imp_rig_socket_t s1;
-        s1.tag_name = "axe_fx";
-        s1.parent_joint = (joint_count > 11) ? out_rig->joints[11].name : out_rig->joints.back().name;
-        out_rig->sockets.push_back(s1);
-    }
-    imp_rig_socket_t s_chest;
-    s_chest.tag_name = "chest_fx";
-    s_chest.parent_joint = (joint_count > 2) ? out_rig->joints[2].name : out_rig->joints[0].name;
-    out_rig->sockets.push_back(s_chest);
 }
 
 static void append_aligned4(std::vector<uint8_t> &bin, const void *src, size_t len,
@@ -1430,6 +1268,122 @@ bool imp_cook_rig_to_md6(const char *mod_dir, const char *game_kind,
         }
         md6_ed.puts_raw("\t}\n");
     }
+    md6_ed.puts_raw("}\n");
+
+    std::string play_rel = std::string("meshes/") + actor_name + ".md6.decl";
+    std::string ed_rel   = std::string("meshes/") + actor_name + "_snapeditor.md6.decl";
+    if (!imp_write_cst_file(mod_dir, play_rel.c_str(), md6_play.buf, report, diags)) return false;
+    if (!imp_write_cst_file(mod_dir, ed_rel.c_str(),   md6_ed.buf,   report, diags)) return false;
+    return true;
+}
+
+bool imp_cook_glb_file_to_md6(const char *mod_dir, const char *actor_name,
+                              const std::string &salt,
+                              const std::string &staged_glb_abs,
+                              const char *material_override_opt,
+                              const std::vector<imp_rig_socket_t> &sockets,
+                              df_import_report_t *report, df_diag_list_t *diags)
+{
+    (void)salt;
+    std::string tmp_dir = imp_join_path(mod_dir, ".studio/local/_tmp_md6");
+    imp_ensure_dir(tmp_dir);
+    std::string tmp_mesh = imp_join_path(tmp_dir, std::string(actor_name) + ".bmd6model");
+    std::string tmp_skl  = imp_join_path(tmp_dir, std::string(actor_name) + ".bmd6skl");
+
+    df_cook_model_req_t mreq;
+    memset(&mreq, 0, sizeof(mreq));
+    mreq.kind = DF_MODEL_SKELETAL_MD6;
+    mreq.input_path = staged_glb_abs.c_str();
+    mreq.output_path = tmp_mesh.c_str();
+    mreq.skeleton_path = tmp_skl.c_str();
+    mreq.material_path = (material_override_opt && material_override_opt[0]) ? material_override_opt : NULL;
+    mreq.scale = 1.0f;
+
+    if (!df_cook_model(&mreq, diags)) {
+        DeleteFileA(tmp_mesh.c_str());
+        DeleteFileA(tmp_skl.c_str());
+        return false;
+    }
+
+    std::string rel_mesh = std::string("meshes/") + actor_name + ".bmd6model";
+    std::string rel_skl  = std::string("meshes/") + actor_name + ".bmd6skl";
+    if (!commit_temp_cooked_file(mod_dir, tmp_mesh, rel_mesh, report, diags)) return false;
+    if (!commit_temp_cooked_file(mod_dir, tmp_skl,  rel_skl,  report, diags)) return false;
+
+    std::string final_skl_abs = imp_join_path(mod_dir, rel_skl);
+    bool have_anim = false;
+    int anim_frames = 0;
+    std::string tmp_anim = imp_join_path(tmp_dir, std::string(actor_name) + "_idle.bmd6anim");
+    df_cook_model_req_t areq;
+    memset(&areq, 0, sizeof(areq));
+    areq.kind = DF_MODEL_ANIM_MD6;
+    areq.input_path = staged_glb_abs.c_str();
+    areq.output_path = tmp_anim.c_str();
+    areq.skeleton_path = final_skl_abs.c_str();
+    areq.scale = 1.0f;
+    df_diag_list_t anim_diags;
+    df_diag_list_init(&anim_diags);
+    if (df_cook_model(&areq, &anim_diags)) {
+        std::vector<uint8_t> anim_bytes;
+        if (imp_read_file_bytes(tmp_anim, &anim_bytes)) {
+            df_md6anim_info_t ainfo;
+            if (df_md6anim_inspect(anim_bytes.data(), anim_bytes.size(), &ainfo, NULL) && ainfo.num_frames >= 2u) {
+                anim_frames = (int)ainfo.num_frames;
+            }
+        }
+        std::string rel_anim = std::string("animations/") + actor_name + "_idle.bmd6anim";
+        if (commit_temp_cooked_file(mod_dir, tmp_anim, rel_anim, report, diags)) have_anim = true;
+    } else {
+        DeleteFileA(tmp_anim.c_str());
+    }
+    df_diag_list_free(&anim_diags);
+
+    std::vector<uint8_t> skl_bytes;
+    df_md6skl_parsed_t parsed_skl;
+    memset(&parsed_skl, 0, sizeof(parsed_skl));
+    bool have_skl = imp_read_file_bytes(final_skl_abs, &skl_bytes) &&
+                    (df_md6skl_parse(skl_bytes.data(), skl_bytes.size(), &parsed_skl, NULL) != 0);
+    std::string fallback_joint = (have_skl && parsed_skl.num_joints > 0)
+        ? std::string(parsed_skl.joints[0].name)
+        : std::string("origin");
+    auto resolve_valid_joint = [&](const std::string &want) -> std::string {
+        if (!have_skl || parsed_skl.num_joints == 0) return want.empty() ? fallback_joint : want;
+        for (uint16_t j = 0; j < parsed_skl.num_joints; ++j) {
+            if (_stricmp(parsed_skl.joints[j].name, want.c_str()) == 0) return std::string(parsed_skl.joints[j].name);
+        }
+        return fallback_joint;
+    };
+
+    imp_strbuf_t props_blk;
+    if (!sockets.empty()) {
+        props_blk.puts_raw("\tprops {\n\t\tprop \"_info\" {\n");
+        for (size_t si = 0; si < sockets.size(); ++si) {
+            std::string tag = sockets[si].tag_name.empty() ? "fx_origin" : sockets[si].tag_name;
+            std::string par = resolve_valid_joint(sockets[si].parent_joint);
+            props_blk.appendf("\t\t\ttag \"%s\" {\n\t\t\t\tparent \"%s\"\n\t\t\t}\n",
+                              tag.c_str(), par.c_str());
+        }
+        props_blk.puts_raw("\t\t}\n\t}\n");
+    }
+    if (have_skl) df_md6skl_free(&parsed_skl);
+
+    std::string anim_ref = std::string("animations/") + actor_name + "_idle.md6anim";
+    imp_strbuf_t md6_play, md6_ed;
+    md6_play.appendf("{\n\tinit {\n\t\tmesh \"meshes/%s.md6mesh\"\n\t}\n", actor_name);
+    md6_play.puts_raw(props_blk.buf.c_str());
+    if (have_anim) {
+        md6_play.appendf("\tanims {\n\t\tidle \"%s\"\n\t}\n", anim_ref.c_str());
+        if (anim_frames >= 3) {
+            int safe_frame = df_md6_clamp_event_frame(1, anim_frames);
+            md6_play.appendf("\tevents {\n\t\tanim \"%s\" {\n\t\t\tevent \"ae_footstep\" {\n\t\t\t\tframe %d\n\t\t\t\trow 0\n\t\t\t}\n\t\t}\n\t}\n",
+                             anim_ref.c_str(), safe_frame);
+        }
+    }
+    md6_play.puts_raw("}\n");
+
+    md6_ed.appendf("{\n\tinit {\n\t\tmesh \"meshes/%s.md6mesh\"\n\t}\n", actor_name);
+    md6_ed.puts_raw(props_blk.buf.c_str());
+    if (have_anim) md6_ed.appendf("\tanims {\n\t\tidle \"%s\"\n\t}\n", anim_ref.c_str());
     md6_ed.puts_raw("}\n");
 
     std::string play_rel = std::string("meshes/") + actor_name + ".md6.decl";

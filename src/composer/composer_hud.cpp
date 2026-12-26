@@ -1525,6 +1525,7 @@ std::string build_hud_lua_script(const std::string &slug, const JVal &doc, const
     lua += "api = 1\n";
     lua += "-- Compiled by Doomforge Phase 7 HUD & 3D World-Screen Composer for '" + slug + "'\n";
     lua += "-- Client/shared co-op safe: reads local_player() and replicated net.var() without client authority mutations.\n\n";
+    lua += "local HUD_SLUG = \"" + slug + "\"\n";
     lua += "local HUD_TITLE = \"" + title + "\"\n";
     lua += "local IS_WORLD_SCREEN = " + std::string(is_world ? "true" : "false") + "\n";
     lua += "local MSG_CHAN = \"" + chan + "\"\n";
@@ -1610,21 +1611,30 @@ std::string build_hud_lua_script(const std::string &slug, const JVal &doc, const
     lua += "}\n\n";
 
     lua +=
-        "on.tick(function()\n"
-        "    local ply = (entity and type(entity.local_player) == \"function\") and entity.local_player() or nil\n"
-        "    if not hud then return end\n"
-        "    for i = 1, #WIDGETS do\n"
-        "        local w = WIDGETS[i]\n"
-        "        local val = read_data_source(ply, w.src)\n"
-        "        if w.kind == \"progress_bar\" and type(hud.box) == \"function\" then\n"
-        "            local num = tonumber(val) or 100.0\n"
-        "            local pct = math.max(0.0, math.min(1.0, num / 100.0))\n"
-        "            hud.box(w.x, w.y, w.w * pct, w.h, w.r, w.g, w.b, w.a)\n"
-        "        elseif type(hud.text) == \"function\" then\n"
-        "            hud.text(w.x, w.y, w.label .. \" \" .. tostring(val), 0.85, w.r, w.g, w.b, w.a)\n"
-        "        end\n"
-        "    end\n"
-        "end)\n\n"
+        "local hud_kit = require(\"hud\")\n\n"
+        "if not IS_WORLD_SCREEN and hud_kit and type(hud_kit.register_theme) == \"function\" then\n"
+        "    hud_kit.register_theme(HUD_SLUG, {\n"
+        "        virtual_size = { 1280, 720 },\n"
+        "        safe_frame_16_9 = true,\n"
+        "        slots = {\n"
+        "            vitals = function(c)\n"
+        "                local ply = (player and type(player.local_player) == \"function\") and player.local_player() or nil\n"
+        "                for i = 1, #WIDGETS do\n"
+        "                    local w = WIDGETS[i]\n"
+        "                    local val = read_data_source(ply, w.src)\n"
+        "                    local col = { w.r, w.g, w.b, w.a }\n"
+        "                    if w.kind == \"progress_bar\" then\n"
+        "                        local num = tonumber(val) or 100.0\n"
+        "                        local pct = math.max(0.0, math.min(1.0, num / 100.0))\n"
+        "                        c:bar(w.x, w.y, w.w, w.h, pct, col, { 0.03, 0.06, 0.09, 0.72 })\n"
+        "                    else\n"
+        "                        c:text(w.x, w.y, w.label .. \" \" .. tostring(val), { color = col, scale = 0.85 })\n"
+        "                    end\n"
+        "                end\n"
+        "            end,\n"
+        "        },\n"
+        "    })\n"
+        "end\n\n"
         "return {\n"
         "    title = HUD_TITLE,\n"
         "    is_world_screen = IS_WORLD_SCREEN,\n"

@@ -18,6 +18,8 @@
 #include "../codeintel/df_code_intel.h"
 #include "../frontier/df_frontier.h"
 #include "../workbenches/df_deep_tune.h"
+#include "../workbenches/df_workbenches.h"
+#include "../importers/df_importers.h"
 #include "df_cli.h"
 
 #ifdef __cplusplus
@@ -215,6 +217,10 @@ int df_cli_do_tune(df_core_ctx_t *core_opt, const char *domain,
                    const char *action, const char *mod_dir,
                    const char *params_json_opt,
                    df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_hud_studio(df_core_ctx_t *core_opt, const char *action,
+                         const char *mod_dir, const char *params_json_opt,
+                         df_jbuf_t *out_json, df_diag_list_t *diags);
 
 int df_cli_cook_from_json(const df_jval_t *args, df_jbuf_t *out_json, df_diag_list_t *diags);
 int df_cli_convert_from_json(const df_jval_t *args, df_jbuf_t *out_json);

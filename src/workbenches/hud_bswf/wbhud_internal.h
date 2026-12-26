@@ -218,6 +218,20 @@ int action_cook_gui_terminal(df_core_ctx_t *core, df_coedit_bus_t *bus, const ch
 int action_decompile_bswf(df_coedit_bus_t *bus, const char *mod_dir,
                           const JVal &params, JVal &out_res, df_diag_list_t *diags);
 
+/* 4. Route 2 (DOOM 2016 Native Default HUD Bindings) & Route 3 (Cross-Game Imported UI Browser) (wbhud_routes.cpp) */
+int action_list_native_bindings(const char *mod_dir, const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_inspect_native_binding(const char *mod_dir, const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_save_native_binding(df_coedit_bus_t *bus, const char *mod_dir,
+                               const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_cook_native_hud(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mod_dir,
+                           const JVal &params, JVal &out_res, df_diag_list_t *diags);
+
+int action_detect_ui_sources(const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_browse_imported_ui(df_core_ctx_t *core, const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_import_ui_element(df_core_ctx_t *core, const char *mod_dir,
+                             const JVal &params, JVal &out_res, df_diag_list_t *diags);
+int action_list_mod_ui_elements(const char *mod_dir, const JVal &params, JVal &out_res, df_diag_list_t *diags);
+
 } /* namespace wbhud */
 
 #endif /* DF_WBHUD_INTERNAL_H */

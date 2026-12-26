@@ -13,6 +13,7 @@
 #include "tinyexr/miniz.h"
 
 #include "importers/df_importers.h"
+#include "../src/importers/imp_internal.h"
 #include "audit/df_audit.h"
 #include "sim/df_sim.h"
 #include "cook/image/df_image_ext.h"
@@ -291,8 +292,105 @@ struct synth_idcl_item_t {
     std::string res_type;
     std::string name;
     std::vector<uint8_t> data;
-    bool deflate_it;
+    uint32_t res_version = 9u;
 };
+
+static std::vector<uint8_t> make_bim_v21_rgba8_stub(uint32_t w, uint32_t h, bool cutout_half_alpha,
+                                                    uint8_t r, uint8_t g, uint8_t b)
+{
+    /* Canonical 63-byte (0x3F) BIM v21 header + 36-byte (0x24) single mip entry (textureFormat = 3 RGBA8) */
+    std::vector<uint8_t> out(63u + 36u, 0u);
+    out[0] = 'B'; out[1] = 'I'; out[2] = 'M'; out[3] = 21u;
+    wr_u32_at(out, 4u,  0u); /* TT_2D */
+    wr_u32_at(out, 8u,  0u); /* TMK_NONE */
+    wr_u32_at(out, 12u, w);
+    wr_u32_at(out, 16u, h);
+    wr_u32_at(out, 20u, 1u); /* depth */
+    wr_u32_at(out, 24u, 1u); /* mip_count */
+    wr_u32_at(out, 41u, 3u); /* FMT_RGBA8 */
+    wr_u32_at(out, 45u, 7u); /* always7 */
+    wr_u32_at(out, 59u, 0u); /* streamdb_mip_count = 0 (resident) */
+
+    uint32_t pix_bytes = w * h * 4u;
+    size_t moff = 63u;
+    wr_u64_at(out, moff + 0u,  0ull);
+    wr_u32_at(out, moff + 8u,  w);
+    wr_u32_at(out, moff + 12u, h);
+    wr_u32_at(out, moff + 20u, pix_bytes);
+    wr_u32_at(out, moff + 24u, 0u);
+    wr_u32_at(out, moff + 28u, pix_bytes);
+
+    out.reserve(out.size() + pix_bytes);
+    uint32_t total_px = w * h;
+    for (uint32_t i = 0; i < total_px; ++i) {
+        out.push_back(r);
+        out.push_back(g);
+        out.push_back(b);
+        out.push_back((cutout_half_alpha && i < total_px / 2u) ? 0u : 255u);
+    }
+    return out;
+}
+
+static std::vector<uint8_t> make_test_skinned_glb_bytes(const std::string &tmp_path, int joint_count)
+{
+    if (joint_count < 4) joint_count = 4;
+    imp_rig_scene_t rig;
+    static const char *const kNames[] = {
+        "origin", "pelvis", "spine_01", "spine_02", "chest", "neck", "head",
+        "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l",
+        "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l"
+    };
+    rig.joints.resize((size_t)joint_count);
+    for (int j = 0; j < joint_count; ++j) {
+        rig.joints[(size_t)j].name = (j < 16) ? kNames[j] : (std::string("bone_") + std::to_string(j));
+        rig.joints[(size_t)j].parent = (j == 0) ? -1 : (j - 1);
+        rig.joints[(size_t)j].local_pos[0] = 0.0f;
+        rig.joints[(size_t)j].local_pos[1] = (j == 0) ? 0.0f : 6.0f;
+        rig.joints[(size_t)j].local_pos[2] = (j == 1) ? 28.0f : 4.0f;
+        rig.joints[(size_t)j].local_quat[3] = 1.0f;
+    }
+    imp_rig_compute_world_mats(&rig);
+
+    imp_rig_surf_t surf;
+    surf.name = "body";
+    surf.material = "colors/white";
+    const float coords[4][3] = { {-12.0f, -6.0f, 0.0f}, {12.0f, -6.0f, 0.0f}, {12.0f, 6.0f, 64.0f}, {-12.0f, 6.0f, 64.0f} };
+    const float uvs[4][2] = { {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f} };
+    for (int v = 0; v < 4; ++v) {
+        imp_rig_vert_t rv;
+        memcpy(rv.pos, coords[v], 12);
+        rv.norm[1] = -1.0f; rv.norm[2] = 0.0f;
+        memcpy(rv.uv, uvs[v], 8);
+        rv.joints[0] = (uint16_t)(v < 2 ? 1 : 2);
+        rv.weights[0] = 1.0f;
+        surf.verts.push_back(rv);
+    }
+    surf.indices = { 0, 1, 2, 0, 2, 3 };
+    rig.surfs.push_back(surf);
+
+    imp_rig_anim_t anim;
+    anim.name = "idle";
+    anim.fps = 30.0f;
+    for (int f = 0; f < 4; ++f) {
+        imp_rig_anim_frame_t fr;
+        fr.local_pos.resize((size_t)joint_count * 3u, 0.0f);
+        fr.local_quat.resize((size_t)joint_count * 4u, 0.0f);
+        for (int j = 0; j < joint_count; ++j) {
+            fr.local_pos[(size_t)j * 3u + 0u] = rig.joints[(size_t)j].local_pos[0];
+            fr.local_pos[(size_t)j * 3u + 1u] = rig.joints[(size_t)j].local_pos[1];
+            fr.local_pos[(size_t)j * 3u + 2u] = rig.joints[(size_t)j].local_pos[2] + (j == 1 ? 0.25f * (float)f : 0.0f);
+            fr.local_quat[(size_t)j * 4u + 3u] = 1.0f;
+        }
+        anim.frames.push_back(std::move(fr));
+    }
+    rig.anims.push_back(std::move(anim));
+
+    imp_write_skinned_glb(tmp_path, rig, 0);
+    std::vector<uint8_t> glb;
+    read_bytes_file(tmp_path, &glb);
+    DeleteFileA(tmp_path.c_str());
+    return glb;
+}
 
 static bool write_synthetic_idcl_resources(const std::string &out_res_path, uint32_t version,
                                            const std::vector<synth_idcl_item_t> &items)
@@ -301,7 +399,7 @@ static bool write_synthetic_idcl_resources(const std::string &out_res_path, uint
     size_t entries_off = hdr_sz;
     size_t entries_sz = items.size() * 0x90u;
 
-    /* Build string table: pairs [type_i, name_i] */
+    /* Canonical IDCL string + path-tuple tables (verified against Eternal build 25216728) */
     std::vector<std::string> strs;
     std::vector<uint64_t> path_tuples;
     for (size_t i = 0; i < items.size(); ++i) {
@@ -329,10 +427,13 @@ static bool write_synthetic_idcl_resources(const std::string &out_res_path, uint
         put_u64_le(path_blk, path_tuples[i]);
     }
 
-    size_t meta_marker_sz = (version == 13u) ? 4u : 0u;
-    size_t strings_addr = entries_off + entries_sz + meta_marker_sz;
-    size_t dep_idxs_addr = strings_addr + str_blk.size();
-    size_t data_base = dep_idxs_addr + path_blk.size();
+    size_t strings_addr = entries_off + entries_sz;
+    size_t deps_addr = strings_addr + str_blk.size();
+    size_t dep_index_addr = deps_addr; /* 0 dependency rows */
+    size_t path_tuples_addr = dep_index_addr;
+    size_t meta_end = path_tuples_addr + path_blk.size();
+    if (version == 13u) meta_end += 4u; /* trailing "IDCL" marker before data */
+    size_t data_base = meta_end;
     while ((data_base & 15u) != 0u) data_base++;
 
     std::vector<uint8_t> out(data_base, 0u);
@@ -341,52 +442,49 @@ static bool write_synthetic_idcl_resources(const std::string &out_res_path, uint
 
     if (version == 12u) {
         wr_u32_at(out, 0x20u, (uint32_t)items.size());
-        wr_u32_at(out, 0x2Cu, 0u);
-        wr_u32_at(out, 0x30u, (uint32_t)path_tuples.size());
-        wr_u32_at(out, 0x38u, (uint32_t)str_blk.size());
-        wr_u64_at(out, 0x40u, (uint64_t)strings_addr);
-        wr_u64_at(out, 0x48u, (uint64_t)dep_idxs_addr);
-        wr_u64_at(out, 0x50u, (uint64_t)dep_idxs_addr);
-        wr_u64_at(out, 0x68u, (uint64_t)data_base);
-    } else {
-        wr_u32_at(out, 0x0Cu, (uint32_t)(entries_off + entries_sz));
-        wr_u32_at(out, 0x1Cu, (uint32_t)items.size());
-        wr_u32_at(out, 0x28u, 0u);
+        wr_u32_at(out, 0x24u, 0u); /* num_deps */
+        wr_u32_at(out, 0x28u, 0u); /* num_dep_idx */
         wr_u32_at(out, 0x2Cu, (uint32_t)path_tuples.size());
-        wr_u32_at(out, 0x30u, (uint32_t)str_blk.size());
-        wr_u64_at(out, 0x38u, (uint64_t)strings_addr);
-        wr_u64_at(out, 0x40u, (uint64_t)dep_idxs_addr);
-        wr_u64_at(out, 0x48u, (uint64_t)dep_idxs_addr);
-        wr_u64_at(out, 0x5Cu, (uint64_t)data_base);
-        memcpy(out.data() + entries_off + entries_sz, "IDCL", 4u);
+    wr_u64_at(out, 0x38u, (uint64_t)str_blk.size());
+    wr_u64_at(out, 0x40u, (uint64_t)strings_addr);
+    wr_u64_at(out, 0x48u, (uint64_t)(strings_addr + str_blk.size()));
+    wr_u64_at(out, 0x50u, (uint64_t)entries_off);
+    wr_u64_at(out, 0x58u, (uint64_t)deps_addr);
+    wr_u64_at(out, 0x60u, (uint64_t)dep_index_addr);
+    wr_u64_at(out, 0x68u, (uint64_t)data_base);
+    } else {
+        wr_u32_at(out, 0x0Cu, (uint32_t)(path_tuples_addr + path_blk.size()));
+        wr_u32_at(out, 0x20u, (uint32_t)items.size());
+        wr_u32_at(out, 0x24u, 0u); /* num_deps */
+        wr_u32_at(out, 0x28u, 0u); /* num_dep_idx */
+        wr_u32_at(out, 0x2Cu, (uint32_t)path_tuples.size());
+        wr_u64_at(out, 0x38u, (uint64_t)str_blk.size());
+        wr_u64_at(out, 0x40u, (uint64_t)strings_addr);
+        wr_u64_at(out, 0x48u, (uint64_t)(strings_addr + str_blk.size()));
+        wr_u64_at(out, 0x50u, (uint64_t)entries_off);
+        wr_u64_at(out, 0x58u, (uint64_t)deps_addr);
+        wr_u64_at(out, 0x60u, (uint64_t)dep_index_addr);
+        wr_u64_at(out, 0x68u, (uint64_t)data_base);
+        memcpy(out.data() + path_tuples_addr + path_blk.size(), "IDCL", 4u);
     }
 
     memcpy(out.data() + strings_addr, str_blk.data(), str_blk.size());
-    memcpy(out.data() + dep_idxs_addr, path_blk.data(), path_blk.size());
+    memcpy(out.data() + path_tuples_addr, path_blk.data(), path_blk.size());
 
     for (size_t i = 0; i < items.size(); ++i) {
-        std::vector<uint8_t> payload = items[i].data;
-        uint16_t cmode = 0u;
-        if (items[i].deflate_it && !items[i].data.empty()) {
-            size_t clen = 0;
-            void *cptr = tdefl_compress_mem_to_heap(items[i].data.data(), items[i].data.size(), &clen, 0);
-            if (cptr && clen > 0 && clen < items[i].data.size()) {
-                cmode = 1u;
-                payload.assign((const uint8_t *)cptr, (const uint8_t *)cptr + clen);
-            }
-            if (cptr) free(cptr);
-        }
-
+        const std::vector<uint8_t> &payload = items[i].data;
         uint64_t doff = (uint64_t)out.size();
         out.insert(out.end(), payload.begin(), payload.end());
         while ((out.size() & 7u) != 0u) out.push_back(0u);
 
         size_t row = entries_off + i * 0x90u;
-        wr_u64_at(out, row + 0x18u, (uint64_t)(i * 2u));
+        wr_u64_at(out, row + 0x20u, (uint64_t)(i * 2u));
         wr_u64_at(out, row + 0x38u, doff);
         wr_u64_at(out, row + 0x40u, (uint64_t)payload.size());
-        wr_u64_at(out, row + 0x48u, (uint64_t)items[i].data.size());
-        wr_u16_at(out, row + 0x72u, cmode);
+        wr_u64_at(out, row + 0x48u, (uint64_t)payload.size());
+        wr_u64_at(out, row + 0x58u, 1000ull + (uint64_t)i);
+        wr_u32_at(out, row + 0x68u, items[i].res_version);
+        wr_u16_at(out, row + 0x70u, 0u); /* stored */
     }
 
     return write_bytes_file(out_res_path, out.data(), out.size());
@@ -690,27 +788,37 @@ int main(void)
     std::string src_eternal  = work_root + "\\src_eternal";
     {
         ensure_dir_tree(src_eternal);
-        /* Build raw RGBA cutout texture payload ("RGBA" + u16 w + u16 h + pixels: 50% alpha=0, 50% alpha=255) */
-        std::vector<uint8_t> axe_rgba;
-        axe_rgba.insert(axe_rgba.end(), { 'R', 'G', 'B', 'A' });
-        put_u16_le(axe_rgba, 16u);
-        put_u16_le(axe_rgba, 16u);
-        for (int i = 0; i < 16 * 16; ++i) {
-            axe_rgba.push_back(220u);
-            axe_rgba.push_back(60u);
-            axe_rgba.push_back(30u);
-            axe_rgba.push_back((i < 128) ? 0u : 255u);
-        }
+        std::vector<uint8_t> axe_bim = make_bim_v21_rgba8_stub(16u, 16u, true, 220u, 60u, 30u);
+        std::vector<uint8_t> mar_glb = make_test_skinned_glb_bytes(work_root + "\\_tmp_mar12.glb", 12);
 
         std::string spec_json = "{\"name\":\"marauder\",\"health\":500,\"joints\":12,\"shader\":\"basicemissive\",\"color2\":[0,0,0,1]}";
         std::vector<synth_idcl_item_t> items = {
-            { "image", "textures/marauder/axe_card", axe_rgba, true },
+            { "image", "textures/marauder/axe_card", axe_bim },
+            { "model", "models/characters/marauder/marauder.glb", mar_glb },
             { "entityDef", "entities/marauder/actor_spec.json",
-              std::vector<uint8_t>(spec_json.begin(), spec_json.end()), false },
-            { "sound", "sound/marauder/axe_swing.wav", make_pcm_wav_bytes(), true }
+              std::vector<uint8_t>(spec_json.begin(), spec_json.end()) },
+            { "sound", "sound/marauder/axe_swing.wav", make_pcm_wav_bytes() }
         };
         std::string res_v12 = src_eternal + "\\marauder_v12.resources";
         CHECK(write_synthetic_idcl_resources(res_v12, 12u, items), "Wrote synthetic Eternal IDCL v12 .resources");
+
+        /* Negative check: Eternal archive missing textures/geometry fails honestly without fabricating files */
+        {
+            std::string bad_res = src_eternal + "\\empty_actor.resources";
+            std::string bad_mod = work_root + "\\mod_eternal_bad";
+            std::vector<synth_idcl_item_t> bad_items = {
+                { "entityDef", "entities/ghost/actor_spec.json",
+                  std::vector<uint8_t>(spec_json.begin(), spec_json.end()) }
+            };
+            CHECK(write_synthetic_idcl_resources(bad_res, 12u, bad_items), "Wrote textureless IDCL v12");
+            df_diag_list_t bdiags;
+            df_diag_list_init(&bdiags);
+            df_import_req_t breq = { "eternal", bad_res.c_str(), "ghost", bad_mod.c_str(), "ghost" };
+            df_import_report_t brep;
+            CHECK(df_import_asset(&core, &breq, &brep, &bdiags) == 0 && bdiags.error_count > 0,
+                  "Eternal importer rejected textureless/geometryless actor with honest diagnostic instead of fabricating placeholder");
+            df_diag_list_free(&bdiags);
+        }
 
         char *list_json = NULL;
         df_diag_list_t diags;
@@ -756,20 +864,15 @@ int main(void)
         write_text_file(src_da + "\\packagemapspec.json",
                         "{\"packages\":[{\"file\":\"base/agaddon_v13.resources\"}]}\n");
 
-        std::vector<uint8_t> skin_rgba;
-        skin_rgba.insert(skin_rgba.end(), { 'R', 'G', 'B', 'A' });
-        put_u16_le(skin_rgba, 16u);
-        put_u16_le(skin_rgba, 16u);
-        for (int i = 0; i < 16 * 16; ++i) {
-            skin_rgba.push_back(150u); skin_rgba.push_back(55u);
-            skin_rgba.push_back(48u);  skin_rgba.push_back(255u);
-        }
+        std::vector<uint8_t> skin_bim = make_bim_v21_rgba8_stub(16u, 16u, false, 150u, 55u, 48u);
+        std::vector<uint8_t> da_glb = make_test_skinned_glb_bytes(work_root + "\\_tmp_ag14.glb", 14);
         std::string da_spec = "{\"name\":\"agaddon_hunter\",\"health\":800,\"wound_spheres\":14}";
         std::vector<synth_idcl_item_t> items = {
-            { "image", "textures/agaddon/skin", skin_rgba, true },
+            { "image", "textures/agaddon/skin", skin_bim },
+            { "model", "models/characters/agaddon/agaddon.glb", da_glb },
             { "entityDef", "entities/agaddon/bundle.json",
-              std::vector<uint8_t>(da_spec.begin(), da_spec.end()), true },
-            { "sound", "sound/agaddon/shield_bash.wav", make_pcm_wav_bytes(), true }
+              std::vector<uint8_t>(da_spec.begin(), da_spec.end()) },
+            { "sound", "sound/agaddon/shield_bash.wav", make_pcm_wav_bytes() }
         };
         CHECK(write_synthetic_idcl_resources(src_da + "\\base\\agaddon_v13.resources", 13u, items),
               "Wrote synthetic Dark Ages IDCL v13 .resources");

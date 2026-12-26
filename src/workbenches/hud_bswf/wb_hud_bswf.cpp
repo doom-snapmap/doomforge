@@ -45,6 +45,50 @@ extern "C" int df_wb_hud_bswf_dispatch(df_core_ctx_t *core, df_coedit_bus_t *bus
     /* 2. WYSIWYG 16:9 / 16:10 / 21:9 Praetor Visor HUD & Reticle Pipeline */
     else if (_stricmp(action, "list_huds") == 0) {
         ok = wbhud::action_list_huds(mod_dir, params, res, diags);
+        if (ok && params.bool_or("bootstrap", false)) {
+            df_diag_list_t sub_d{};
+            df_diag_list_init(&sub_d);
+            wbhud::JVal empty_p = wbhud::JVal::make_obj();
+
+            wbhud::JVal nat_res = wbhud::JVal::make_obj();
+            if (wbhud::action_list_native_bindings(mod_dir, empty_p, nat_res, &sub_d)) {
+                const wbhud::JVal *binds = nat_res.get("bindings");
+                if (binds && binds->is_arr()) {
+                    if (!binds->arr.empty() && binds->arr[0].is_obj()) {
+                        wbhud::JVal ip = wbhud::JVal::make_obj();
+                        ip.set("name", wbhud::JVal::make_str(binds->arr[0].str_or("name", "")));
+                        wbhud::JVal irec = wbhud::JVal::make_obj();
+                        if (wbhud::action_inspect_native_binding(mod_dir, ip, irec, &sub_d)) {
+                            const wbhud::JVal *rc = irec.get("recipe");
+                            if (rc && rc->is_obj()) res.set("first_native_recipe", *rc);
+                        }
+                    }
+                    res.set("native_bindings", *binds);
+                }
+            }
+
+            wbhud::JVal mui_res = wbhud::JVal::make_obj();
+            if (wbhud::action_list_mod_ui_elements(mod_dir, empty_p, mui_res, &sub_d)) {
+                res.set("mod_ui", std::move(mui_res));
+            }
+
+            wbhud::JVal src_res = wbhud::JVal::make_obj();
+            if (wbhud::action_detect_ui_sources(empty_p, src_res, &sub_d)) {
+                const wbhud::JVal *srcs = src_res.get("sources");
+                if (srcs && srcs->is_arr()) res.set("sources", *srcs);
+            }
+
+            std::string def_rt = res.str_or("default_route", params.str_or("tab", "hud").c_str());
+            if (def_rt == "import" || params.str_or("tab", "") == "import") {
+                wbhud::JVal bp = wbhud::JVal::make_obj();
+                bp.set("game", wbhud::JVal::make_cstr("eternal"));
+                wbhud::JVal cat_res = wbhud::JVal::make_obj();
+                if (wbhud::action_browse_imported_ui(core, bp, cat_res, &sub_d)) {
+                    res.set("import_catalog", std::move(cat_res));
+                }
+            }
+            df_diag_list_free(&sub_d);
+        }
     } else if (_stricmp(action, "inspect_hud") == 0) {
         ok = wbhud::action_inspect_hud(mod_dir, params, res, diags);
     } else if (_stricmp(action, "save_hud_recipe") == 0) {
@@ -65,6 +109,26 @@ extern "C" int df_wb_hud_bswf_dispatch(df_core_ctx_t *core, df_coedit_bus_t *bus
         ok = wbhud::action_cook_gui_terminal(core, bus, mod_dir, params, res, diags);
     } else if (_stricmp(action, "decompile_bswf") == 0) {
         ok = wbhud::action_decompile_bswf(bus, mod_dir, params, res, diags);
+    }
+    /* 4. Route 2: DOOM 2016 Native Default HUD Bindings (weapons, playable demons, equipment) */
+    else if (_stricmp(action, "list_native_bindings") == 0) {
+        ok = wbhud::action_list_native_bindings(mod_dir, params, res, diags);
+    } else if (_stricmp(action, "inspect_native_binding") == 0) {
+        ok = wbhud::action_inspect_native_binding(mod_dir, params, res, diags);
+    } else if (_stricmp(action, "save_native_binding") == 0) {
+        ok = wbhud::action_save_native_binding(bus, mod_dir, params, res, diags);
+    } else if (_stricmp(action, "cook_native_hud") == 0) {
+        ok = wbhud::action_cook_native_hud(core, bus, mod_dir, params, res, diags);
+    }
+    /* 5. Route 3: Cross-Game Imported UI Browser (DOOM Eternal, DOOM 3, Dark Ages, Raw SWF) */
+    else if (_stricmp(action, "detect_ui_sources") == 0) {
+        ok = wbhud::action_detect_ui_sources(params, res, diags);
+    } else if (_stricmp(action, "browse_imported_ui") == 0) {
+        ok = wbhud::action_browse_imported_ui(core, params, res, diags);
+    } else if (_stricmp(action, "import_ui_element") == 0) {
+        ok = wbhud::action_import_ui_element(core, mod_dir, params, res, diags);
+    } else if (_stricmp(action, "list_mod_ui_elements") == 0) {
+        ok = wbhud::action_list_mod_ui_elements(mod_dir, params, res, diags);
     } else if (_stricmp(action, "ping") == 0 || _stricmp(action, "capabilities") == 0) {
         res.set("ok", wbhud::JVal::make_bool(true));
         res.set("workbench", wbhud::JVal::make_cstr(workbench_id ? workbench_id : "hud"));
@@ -72,6 +136,8 @@ extern "C" int df_wb_hud_bswf_dispatch(df_core_ctx_t *core, df_coedit_bus_t *bus
         static const char *const kAllActions[] = {
             "bake_idf_font", "inspect_idf_font", "list_idf_fonts",
             "list_huds", "inspect_hud", "save_hud_recipe", "evaluate_hud_layout", "cook_hud",
+            "list_native_bindings", "inspect_native_binding", "save_native_binding", "cook_native_hud",
+            "detect_ui_sources", "browse_imported_ui", "import_ui_element", "list_mod_ui_elements",
             "list_guis", "inspect_gui", "save_gui_recipe", "cook_gui_terminal", "decompile_bswf"
         };
         for (const char *a : kAllActions) acts.push(wbhud::JVal::make_cstr(a));

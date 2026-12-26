@@ -2272,6 +2272,48 @@ int df_cli_do_tune(df_core_ctx_t *core_opt, const char *domain,
     return ok;
 }
 
+int df_cli_do_hud_studio(df_core_ctx_t *core_opt, const char *action,
+                         const char *mod_dir, const char *params_json_opt,
+                         df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *act = (action && action[0]) ? action : "list_huds";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *pjson = (params_json_opt && params_json_opt[0]) ? params_json_opt : "{}";
+    char *res_str = NULL;
+    int rc;
+    df_jval_t *parsed;
+    int ok;
+
+    if (_stricmp(act, "cook-theme") == 0) act = "cook_hud";
+    else if (_stricmp(act, "inspect-theme") == 0) act = "inspect_hud";
+    else if (_stricmp(act, "list-themes") == 0) act = "list_huds";
+    else if (_stricmp(act, "cook-native") == 0) act = "cook_native_hud";
+    else if (_stricmp(act, "inspect-native") == 0) act = "inspect_native_binding";
+    else if (_stricmp(act, "list-native") == 0) act = "list_native_bindings";
+    else if (_stricmp(act, "ui-catalog") == 0) act = "browse_imported_ui";
+    else if (_stricmp(act, "import-ui") == 0) act = "import_ui_element";
+    else if (_stricmp(act, "mod-ui") == 0) act = "list_mod_ui_elements";
+    else if (_stricmp(act, "detect-sources") == 0) act = "detect_ui_sources";
+
+    rc = df_wb_hud_bswf_dispatch(core_opt, NULL, mdir, "hud", act, pjson, &res_str, diags);
+    parsed = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+    ok = (rc != 0) && (res_str != NULL) && (!parsed || df_json_bool(parsed, "ok", 1));
+    df_json_free(parsed);
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"hud\",\"action\":");
+        df_jbuf_str(out_json, act);
+        df_jbuf_raw(out_json, ",\"result\":");
+        df_jbuf_raw(out_json, (res_str && res_str[0]) ? res_str : "null");
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    free(res_str);
+    return ok;
+}
+
 /* ---------------- Usage & Top-Level `df_cli_run` ---------------- */
 
 static void print_usage(void)
@@ -3446,6 +3488,82 @@ int df_cli_run(int argc, char **argv)
                 df_diag_list_free(&diags);
                 return 0;
             }
+            if (_stricmp(pos0, "list") == 0 || _stricmp(pos0, "ui-catalog") == 0) {
+                const char *flt = NULL;
+                const char *cat = NULL;
+                char *cat_json = NULL;
+                int ok;
+                for (k = 2; k < argc; k++) {
+                    if (strcmp(argv[k], "--filter") == 0 && k + 1 < argc) flt = argv[++k];
+                    else if (strcmp(argv[k], "--category") == 0 && k + 1 < argc) cat = argv[++k];
+                }
+                if (_stricmp(pos0, "ui-catalog") == 0) {
+                    ok = df_import_list_ui_catalog(&core, pos1, src_root, cat, flt, &cat_json, &diags);
+                } else {
+                    ok = df_import_list_assets(&core, pos1, src_root, flt, &cat_json, &diags);
+                }
+                df_core_shutdown(&core);
+                if (ok && cat_json) {
+                    printf("%s\n", cat_json);
+                    free(cat_json);
+                } else {
+                    if (cat_json) free(cat_json);
+                    df_jbuf_init(&jb);
+                    df_jbuf_raw(&jb, "{\"ok\":false");
+                    df_jbuf_append_diag_fields(&jb, &diags);
+                    df_jbuf_raw(&jb, "}");
+                    printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+                    df_jbuf_free(&jb);
+                }
+                df_diag_list_free(&diags);
+                return ok ? 0 : 1;
+            }
+            if (_stricmp(pos0, "ui") == 0) {
+                const char *ui_asset = NULL;
+                int emit_ch = 0;
+                int pos_cnt = 0;
+                df_import_ui_req_t ureq;
+                df_import_ui_report_t urep;
+                int ok;
+                for (k = 2; k < argc; k++) {
+                    if (strcmp(argv[k], "--json") == 0) continue;
+                    else if (strcmp(argv[k], "--crosshair") == 0) emit_ch = 1;
+                    else if ((strcmp(argv[k], "--doom") == 0 || strcmp(argv[k], "--mods") == 0 ||
+                              strcmp(argv[k], "--source") == 0 || strcmp(argv[k], "--as") == 0 ||
+                              strcmp(argv[k], "--into") == 0) && k + 1 < argc) { k++; }
+                    else if (argv[k][0] != '-') {
+                        pos_cnt++;
+                        if (pos_cnt == 3) ui_asset = argv[k];
+                    }
+                }
+                memset(&ureq, 0, sizeof(ureq));
+                ureq.game_kind = pos1;
+                ureq.source_root = src_root;
+                ureq.asset_id = ui_asset ? ui_asset : "";
+                ureq.into_mod_dir = into_dir;
+                ureq.as_name = as_name;
+                ureq.emit_crosshair_decl = emit_ch;
+                ok = df_import_ui_element(&core, &ureq, &urep, &diags);
+                df_core_shutdown(&core);
+                df_jbuf_init(&jb);
+                df_jbuf_raw(&jb, "{\"ok\":"); df_jbuf_bool(&jb, ok);
+                df_jbuf_raw(&jb, ",\"command\":\"import\",\"op\":\"ui\",\"game\":"); df_jbuf_str(&jb, pos1);
+                df_jbuf_raw(&jb, ",\"asset_id\":"); df_jbuf_str(&jb, ureq.asset_id);
+                df_jbuf_raw(&jb, ",\"ui_category\":"); df_jbuf_str(&jb, urep.ui_category);
+                df_jbuf_printf(&jb, ",\"files_written\":%d,\"width\":%d,\"height\":%d,\"glyph_count\":%d,\"dict_count\":%d",
+                               urep.files_written, urep.width, urep.height, urep.glyph_count, urep.dict_count);
+                df_jbuf_raw(&jb, ",\"material_path\":"); df_jbuf_str(&jb, urep.material_path);
+                df_jbuf_raw(&jb, ",\"image_rel\":"); df_jbuf_str(&jb, urep.image_rel);
+                df_jbuf_raw(&jb, ",\"font_id\":"); df_jbuf_str(&jb, urep.font_id);
+                df_jbuf_raw(&jb, ",\"crosshair_rel\":"); df_jbuf_str(&jb, urep.crosshair_rel);
+                df_jbuf_raw(&jb, ",\"ui_recipe_rel\":"); df_jbuf_str(&jb, urep.ui_recipe_rel);
+                df_jbuf_append_diag_fields(&jb, &diags);
+                df_jbuf_raw(&jb, "}");
+                printf("%s\n", jb.p ? jb.p : "{}");
+                df_jbuf_free(&jb);
+                df_diag_list_free(&diags);
+                return ok ? 0 : 1;
+            }
             if (into_dir[0]) {
                 df_import_req_t ireq;
                 df_import_report_t irep;
@@ -3733,6 +3851,100 @@ int df_cli_run(int argc, char **argv)
             printf("tune %s (%s) succeeded\n", dom_arg, act_arg);
         } else {
             fprintf(stderr, "tune %s (%s) failed\n", dom_arg, act_arg);
+        }
+        df_jbuf_free(&pjb);
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    if (strcmp(cmd, "hud") == 0) {
+        const char *act_arg = "";
+        const char *mod_dir_arg = "";
+        const char *name_arg = "";
+        const char *target_arg = "";
+        const char *game_arg = "";
+        const char *src_arg = "";
+        const char *cat_arg = "";
+        const char *flt_arg = "";
+        const char *asset_arg = "";
+        const char *icon_arg = "";
+        const char *wpn_arg = "";
+        const char *mode_arg = "";
+        const char *title_arg = "";
+        const char *params_raw = NULL;
+        int emit_ch = 0;
+        int no_decl = 0;
+        df_core_ctx_t core;
+        df_jbuf_t pjb;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage: doomforge hud <cook-theme|inspect-theme|list-themes|cook-native|inspect-native|"
+                   "list-native|ui-catalog|import-ui|mod-ui|detect-sources> [mod_dir] [--name <slug>] "
+                   "[--target <weapon|demon|equipment>] [--game <eternal|doom3|darkages|raw_swf>] "
+                   "[--source <root>] [--category <cat>] [--filter <str>] [--asset <id>] [--icon <mat>] "
+                   "[--weapon <decl>] [--mode <magazine|pool|heat|charge|none>] [--crosshair] [--no-decl] "
+                   "[--params <json>] [--json]\n");
+            return argc < 3 ? 2 : 0;
+        }
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if ((strcmp(argv[i], "--name") == 0 || strcmp(argv[i], "--slug") == 0 || strcmp(argv[i], "--as") == 0) && i + 1 < argc) name_arg = argv[++i];
+            else if (strcmp(argv[i], "--title") == 0 && i + 1 < argc) title_arg = argv[++i];
+            else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) target_arg = argv[++i];
+            else if (strcmp(argv[i], "--game") == 0 && i + 1 < argc) game_arg = argv[++i];
+            else if (strcmp(argv[i], "--source") == 0 && i + 1 < argc) src_arg = argv[++i];
+            else if (strcmp(argv[i], "--category") == 0 && i + 1 < argc) cat_arg = argv[++i];
+            else if (strcmp(argv[i], "--filter") == 0 && i + 1 < argc) flt_arg = argv[++i];
+            else if (strcmp(argv[i], "--asset") == 0 && i + 1 < argc) asset_arg = argv[++i];
+            else if (strcmp(argv[i], "--icon") == 0 && i + 1 < argc) icon_arg = argv[++i];
+            else if (strcmp(argv[i], "--weapon") == 0 && i + 1 < argc) wpn_arg = argv[++i];
+            else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode_arg = argv[++i];
+            else if (strcmp(argv[i], "--params") == 0 && i + 1 < argc) params_raw = argv[++i];
+            else if (strcmp(argv[i], "--crosshair") == 0) emit_ch = 1;
+            else if (strcmp(argv[i], "--no-decl") == 0) no_decl = 1;
+            else if (argv[i][0] != '-') {
+                if (!act_arg[0]) act_arg = argv[i];
+                else if (!mod_dir_arg[0]) mod_dir_arg = argv[i];
+            }
+        }
+
+        df_jbuf_init(&pjb);
+        if (params_raw && params_raw[0]) {
+            df_jbuf_raw(&pjb, params_raw);
+        } else {
+            int nc = 0;
+            df_jbuf_raw(&pjb, "{");
+            if (name_arg[0]) { df_jbuf_raw(&pjb, "\"name\":"); df_jbuf_str(&pjb, name_arg); df_jbuf_raw(&pjb, ",\"as_name\":"); df_jbuf_str(&pjb, name_arg); nc = 1; }
+            if (title_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"title\":"); df_jbuf_str(&pjb, title_arg); nc = 1; }
+            if (target_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"target_kind\":"); df_jbuf_str(&pjb, target_arg); nc = 1; }
+            if (game_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"game\":"); df_jbuf_str(&pjb, game_arg); nc = 1; }
+            if (src_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"source_root\":"); df_jbuf_str(&pjb, src_arg); nc = 1; }
+            if (cat_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"ui_category\":"); df_jbuf_str(&pjb, cat_arg); nc = 1; }
+            if (flt_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"filter\":"); df_jbuf_str(&pjb, flt_arg); nc = 1; }
+            if (asset_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"asset_id\":"); df_jbuf_str(&pjb, asset_arg); nc = 1; }
+            if (icon_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"icon\":"); df_jbuf_str(&pjb, icon_arg); nc = 1; }
+            if (wpn_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"weapon_decl\":"); df_jbuf_str(&pjb, wpn_arg); nc = 1; }
+            if (mode_arg[0]) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"weapon_mode\":"); df_jbuf_str(&pjb, mode_arg); nc = 1; }
+            if (emit_ch) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"emit_crosshair_decl\":true"); nc = 1; }
+            if (no_decl) { if (nc) df_jbuf_raw(&pjb, ","); df_jbuf_raw(&pjb, "\"emit_player_hud_decl\":false"); nc = 1; }
+            df_jbuf_raw(&pjb, "}");
+        }
+
+        df_diag_list_init(&diags);
+        df_core_init(&core, doom_root, mods_root, &diags);
+        df_jbuf_init(&jb);
+        ok = df_cli_do_hud_studio(&core, act_arg, mod_dir_arg, pjb.p, &jb, &diags);
+        df_core_shutdown(&core);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("hud %s succeeded\n", act_arg);
+        } else {
+            fprintf(stderr, "hud %s failed\n", act_arg);
         }
         df_jbuf_free(&pjb);
         df_jbuf_free(&jb);

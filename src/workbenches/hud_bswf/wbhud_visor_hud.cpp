@@ -198,7 +198,9 @@ void populate_hud_recipe(const std::string &slug, const JVal &existing, const JV
     out.set("description", JVal::make_str(pick_str("description", "Curved 3D Praetor visor HUD with responsive 9-anchor safe zones.")));
     out.set("reticle_style", JVal::make_str(normalize_reticle_style(pick_str("reticle_style", "praetor_chevron"))));
     out.set("reticle_size", JVal::make_num(std::clamp(pick_num("reticle_size", 44.0), 8.0, 256.0)));
+    out.set("reticle_material", JVal::make_str(pick_str("reticle_material", "")));
     out.set("font_name", JVal::make_str(pick_str("font_name", "tt_supermolot")));
+    out.set("emit_player_hud_decl", JVal::make_bool(pick_bool("emit_player_hud_decl", true)));
     out.set("safe_margin_pct", JVal::make_num(std::clamp(pick_num("safe_margin_pct", 0.04), 0.0, 0.20)));
     out.set("ultrawide_clamp_16_9", JVal::make_bool(pick_bool("ultrawide_clamp_16_9", false)));
     out.set("visor_tilt_enabled", JVal::make_bool(pick_bool("visor_tilt_enabled", true)));
@@ -420,6 +422,13 @@ struct EvaluatedWidget {
     std::string label;
     std::string anchor;
     std::string binding;
+    std::string kind;
+    std::string material;
+    std::string font;
+    double box_x = 0.0;
+    double box_y = 0.0;
+    double box_w = 160.0;
+    double box_h = 48.0;
     int layer = 0;
     bool visible = true;
     bool is_convex = true;
@@ -480,6 +489,9 @@ JVal evaluate_aspect_layout(const JVal &recipe, const AspectPreset &asp,
             const AnchorSpec &anc = find_anchor(w.str_or("anchor", "center"));
             ew.anchor = anc.name;
             ew.binding = w.str_or("binding", "custom");
+            ew.kind = w.str_or("kind", "quad");
+            ew.material = w.str_or("material", "");
+            ew.font = w.str_or("font", "");
             ew.layer = static_cast<int>(w.int_or("layer", 0));
 
             resolve_widget_telemetry(ew.binding, w, tm, ew.rgba, ew.display_text, ew.visible, ew.pulse_hz);
@@ -496,6 +508,10 @@ JVal evaluate_aspect_layout(const JVal &recipe, const AspectPreset &asp,
             double ry0 = ay + oy - anc.py * wh;
             double rx1 = rx0 + ww;
             double ry1 = ry0 + wh;
+            ew.box_x = rx0;
+            ew.box_y = ry0;
+            ew.box_w = ww;
+            ew.box_h = wh;
 
             bool w_tilt = tilt_on && w.bool_or("visor_tilt", anc.px != 0.5 || anc.py != 0.5);
             double yaw_deg = w.has("tilt_yaw_deg")
@@ -570,6 +586,9 @@ JVal evaluate_aspect_layout(const JVal &recipe, const AspectPreset &asp,
         wj.set("label", JVal::make_str(ew.label));
         wj.set("anchor", JVal::make_str(ew.anchor));
         wj.set("binding", JVal::make_str(ew.binding));
+        wj.set("kind", JVal::make_str(ew.kind));
+        wj.set("material", JVal::make_str(ew.material));
+        wj.set("font", JVal::make_str(ew.font));
         wj.set("layer", JVal::make_int(ew.layer));
         wj.set("visible", JVal::make_bool(ew.visible));
         wj.set("display_text", JVal::make_str(ew.display_text));
@@ -779,87 +798,149 @@ JVal build_hud_bswf_ui_json(const JVal &recipe, const std::vector<EvaluatedWidge
     return root;
 }
 
+std::string map_binding_to_theme_slot(const std::string &binding)
+{
+    if (_stricmp(binding.c_str(), "ammo_fuel") == 0 || _stricmp(binding.c_str(), "weapon") == 0) return "weapon";
+    if (_stricmp(binding.c_str(), "equipment_charge") == 0 || _stricmp(binding.c_str(), "shield_pip") == 0 ||
+        _stricmp(binding.c_str(), "abilities") == 0) return "abilities";
+    if (_stricmp(binding.c_str(), "objective") == 0 || _stricmp(binding.c_str(), "compass") == 0) return "objectives";
+    if (_stricmp(binding.c_str(), "coop_status") == 0) return "match";
+    if (_stricmp(binding.c_str(), "tactical_alert") == 0) return "comms";
+    if (_stricmp(binding.c_str(), "reticle") == 0) return "crosshair";
+    return "vitals";
+}
+
 std::string generate_hud_lua_script(const std::string &slug, const JVal &recipe,
                                     const std::vector<EvaluatedWidget> &widgets_16_9)
 {
     std::string reticle = recipe.str_or("reticle_style", "praetor_chevron");
-    double rsz = std::clamp(recipe.num_or("reticle_size", 44.0), 8.0, 256.0) * 0.5;
-    double safe_pct = std::clamp(recipe.num_or("safe_margin_pct", 0.04), 0.0, 0.20);
+    std::string reticle_mat = escape_decl_str(recipe.str_or("reticle_material", ""));
+    std::string theme_font = escape_decl_str(recipe.str_or("font_name", "tt_supermolot"));
+    double rsz = std::clamp(recipe.num_or("reticle_size", 44.0), 8.0, 256.0);
+    bool clamp_16_9 = recipe.bool_or("ultrawide_clamp_16_9", false);
+
+    bool has_slot_vitals = false, has_slot_weapon = false, has_slot_abilities = false;
+    bool has_slot_objectives = false, has_slot_match = false, has_slot_comms = false;
+    bool has_slot_crosshair = (reticle != "hidden") || !reticle_mat.empty();
 
     std::string lua;
-    lua.reserve(4096);
+    lua.reserve(6144);
     lua += "api = 1\n";
-    lua += "-- Co-op client-safe Praetor 3D Visor HUD & Reticle draw loop for '" + slug + "'\n";
-    lua += "local HUD_CFG = {\n";
-    char hdr_buf[256];
-    std::snprintf(hdr_buf, sizeof(hdr_buf),
-                  "    safe_margin = %.4f,\n    reticle_style = \"%s\",\n    reticle_half = %.2f,\n",
-                  safe_pct, reticle.c_str(), rsz);
-    lua += hdr_buf;
-    lua += "}\n\n";
+    lua += "-- Route 1: Primitives HUD Theme '" + slug + "' (active only when selected on a Player HUD logic node)\n";
+    lua += "local hud = require(\"hud\")\n\n";
+    lua += "local THEME_FONT = \"" + (theme_font.empty() ? std::string("tt_supermolot") : theme_font) + "\"\n";
+    lua += "local RETICLE_STYLE = \"" + reticle + "\"\n";
+    lua += "local RETICLE_MAT = \"" + reticle_mat + "\"\n";
+    char rbuf[64];
+    std::snprintf(rbuf, sizeof(rbuf), "local RETICLE_SIZE = %.2f\n\n", rsz);
+    lua += rbuf;
 
     lua += "local WIDGETS = {\n";
     for (const auto &ew : widgets_16_9) {
         if (!ew.visible) continue;
-        char wbuf[512];
+        std::string slot = map_binding_to_theme_slot(ew.binding);
+        if (slot == "vitals") has_slot_vitals = true;
+        else if (slot == "weapon") has_slot_weapon = true;
+        else if (slot == "abilities") has_slot_abilities = true;
+        else if (slot == "objectives") has_slot_objectives = true;
+        else if (slot == "match") has_slot_match = true;
+        else if (slot == "comms") has_slot_comms = true;
+        else if (slot == "crosshair") has_slot_crosshair = true;
+
+        if (slot == "crosshair") continue; /* drawn in dedicated crosshair slot */
+        std::string wfont = escape_decl_str(ew.font);
+        std::string wmat = escape_decl_str(ew.material);
+        std::string wlbl = escape_decl_str(ew.label);
+        std::string wkind = escape_decl_str(ew.kind.empty() ? "quad" : ew.kind);
+        char wbuf[768];
         std::snprintf(wbuf, sizeof(wbuf),
-            "    { id = \"%s\", binding = \"%s\", rgba = { %.3f, %.3f, %.3f, %.3f },\n"
-            "      q_norm = { { %.5f, %.5f }, { %.5f, %.5f }, { %.5f, %.5f }, { %.5f, %.5f } } },\n",
-            ew.id.c_str(), ew.binding.c_str(),
+            "    { id = \"%s\", slot = \"%s\", kind = \"%s\", binding = \"%s\", label = \"%s\",\n"
+            "      material = \"%s\", font = \"%s\", x = %.2f, y = %.2f, w = %.2f, h = %.2f,\n"
+            "      rgba = { %.3f, %.3f, %.3f, %.3f },\n"
+            "      quad = { %.2f, %.2f, %.2f, %.2f, %.2f, %.2f, %.2f, %.2f } },\n",
+            ew.id.c_str(), slot.c_str(), wkind.c_str(), ew.binding.c_str(), wlbl.c_str(),
+            wmat.c_str(), wfont.c_str(), ew.box_x, ew.box_y, ew.box_w, ew.box_h,
             ew.rgba[0] / 255.0, ew.rgba[1] / 255.0, ew.rgba[2] / 255.0, ew.rgba[3] / 255.0,
-            ew.quad[0].x / 1920.0, ew.quad[0].y / 1080.0,
-            ew.quad[1].x / 1920.0, ew.quad[1].y / 1080.0,
-            ew.quad[2].x / 1920.0, ew.quad[2].y / 1080.0,
-            ew.quad[3].x / 1920.0, ew.quad[3].y / 1080.0);
+            ew.quad[0].x, ew.quad[0].y, ew.quad[1].x, ew.quad[1].y,
+            ew.quad[2].x, ew.quad[2].y, ew.quad[3].x, ew.quad[3].y);
         lua += wbuf;
     }
     lua += "}\n\n";
 
     lua +=
-        "local telemetry = { hp = 100, max_hp = 100, clip = 24, reserve = 120, downed = false }\n\n"
-        "local function sample_local_telemetry()\n"
-        "    local lp = entity.local_player and entity.local_player() or nil\n"
-        "    if lp and lp:exists() then\n"
-        "        telemetry.hp = lp:health() or 100\n"
-        "        telemetry.max_hp = lp:max_health() or 100\n"
-        "        telemetry.clip = lp:clip_ammo() or 0\n"
-        "        telemetry.reserve = lp:ammo() or 0\n"
-        "    end\n"
-        "    telemetry.downed = (net and net.var and net.var(\"coop_peer_downed\")) and true or false\n"
-        "end\n\n"
-        "local function paint_visor_hud()\n"
-        "    local sw = (hud and hud.width) or 1920\n"
-        "    local sh = (hud and hud.height) or 1080\n"
-        "    local low_hp = (telemetry.hp <= 25)\n"
+        "local function paint_slot(c, s, slot_name)\n"
+        "    local v = (s and s.vitals) or {}\n"
+        "    local wpn = (s and s.weapon) or {}\n"
+        "    local low_hp = (tonumber(v.health) or 100) <= 25\n"
         "    for i = 1, #WIDGETS do\n"
         "        local w = WIDGETS[i]\n"
-        "        local c = w.rgba\n"
-        "        local r, g, b, a = c[1], c[2], c[3], c[4]\n"
-        "        if low_hp and w.binding == \"health_armor\" then r, g, b = 1.0, 0.22, 0.18 end\n"
-        "        if telemetry.downed and w.binding == \"coop_status\" then r, g, b = 1.0, 0.35, 0.25 end\n"
-        "        local q = w.q_norm\n"
-        "        if hud and hud.quad then\n"
-        "            hud.quad(\"_white\",\n"
-        "                q[1][1] * sw, q[1][2] * sh, 0, 0,\n"
-        "                q[2][1] * sw, q[2][2] * sh, 1, 0,\n"
-        "                q[3][1] * sw, q[3][2] * sh, 1, 1,\n"
-        "                q[4][1] * sw, q[4][2] * sh, 0, 1,\n"
-        "                r, g, b, a)\n"
+        "        if w.slot == slot_name then\n"
+        "            local col = { w.rgba[1], w.rgba[2], w.rgba[3], w.rgba[4] }\n"
+        "            if low_hp and w.binding == \"health_armor\" then col = { 1.0, 0.22, 0.18, col[4] } end\n"
+        "            local fnt = (w.font ~= \"\") and w.font or THEME_FONT\n"
+        "            if w.kind == \"bar\" then\n"
+        "                local frac = 1.0\n"
+        "                if w.binding == \"health_armor\" then\n"
+        "                    frac = (tonumber(v.health) or 100) / math.max(1, tonumber(v.health_max) or 100)\n"
+        "                elseif w.binding == \"ammo_fuel\" and (tonumber(wpn.clip_size) or 0) > 0 then\n"
+        "                    frac = (tonumber(wpn.clip) or 0) / math.max(1, tonumber(wpn.clip_size) or 1)\n"
+        "                end\n"
+        "                c:bar(w.x, w.y, w.w, w.h, math.max(0, math.min(1, frac)), col, { 0.03, 0.06, 0.09, 0.72 })\n"
+        "            elseif w.kind == \"image\" and w.material ~= \"\" then\n"
+        "                c:quad(w.quad, col, { material = w.material })\n"
+        "            elseif w.kind == \"text\" then\n"
+        "                local txt = w.label\n"
+        "                if w.binding == \"health_armor\" then\n"
+        "                    txt = string.format(\"HP %d // ARMOR %d\", math.ceil(tonumber(v.health) or 100), math.ceil(tonumber(v.armor) or 0))\n"
+        "                elseif w.binding == \"ammo_fuel\" then\n"
+        "                    txt = string.format(\"AMMO %d / %d\", tonumber(wpn.clip or wpn.count) or 0, tonumber(wpn.reserve) or 0)\n"
+        "                end\n"
+        "                c:text(w.x + 8, w.y + 8, txt, { font = fnt, color = col, scale = 1.0, shadow = true })\n"
+        "            else\n"
+        "                local qopts = (w.material ~= \"\") and { material = w.material } or nil\n"
+        "                c:quad(w.quad, col, qopts)\n"
+        "                if w.label ~= \"\" and w.material == \"\" then\n"
+        "                    c:text(w.x + 12, w.y + 10, w.label, { font = fnt, color = { 1, 1, 1, 0.92 }, scale = 0.85, shadow = true })\n"
+        "                end\n"
+        "            end\n"
         "        end\n"
         "    end\n"
-        "    if HUD_CFG.reticle_style ~= \"hidden\" and hud and hud.circle then\n"
-        "        hud.circle(sw * 0.5, sh * 0.5, HUD_CFG.reticle_half, false, 2.0, 0.4, 1.0, 0.75, 0.9)\n"
-        "    end\n"
         "end\n\n"
-        "on.tick(function()\n"
-        "    sample_local_telemetry()\n"
-        "    paint_visor_hud()\n"
-        "end)\n\n"
-        "if on.hud_paint then\n"
-        "    on.hud_paint(function()\n"
-        "        paint_visor_hud()\n"
-        "    end)\n"
-        "end\n";
+        "local function paint_crosshair(c)\n"
+        "    local cx, cy = c:anchor(\"center\")\n"
+        "    if RETICLE_MAT ~= \"\" then\n"
+        "        local half = RETICLE_SIZE * 0.5\n"
+        "        c:image(cx - half, cy - half, RETICLE_SIZE, RETICLE_SIZE, RETICLE_MAT, { 1, 1, 1, 0.95 })\n"
+        "        return\n"
+        "    end\n"
+        "    if RETICLE_STYLE == \"hidden\" then return end\n"
+        "    local r = RETICLE_SIZE * 0.5\n"
+        "    local col = { 0.43, 1.0, 0.73, 0.92 }\n"
+        "    if RETICLE_STYLE == \"precision_dot\" then\n"
+        "        c:circle(cx, cy, math.max(2.0, r * 0.18), { color = col, filled = true })\n"
+        "    elseif RETICLE_STYLE == \"tactical_cross\" then\n"
+        "        c:line(cx - r, cy, cx - 4, cy, 2.0, col)\n"
+        "        c:line(cx + 4, cy, cx + r, cy, 2.0, col)\n"
+        "        c:line(cx, cy - r, cx, cy - 4, 2.0, col)\n"
+        "        c:line(cx, cy + 4, cx, cy + r, 2.0, col)\n"
+        "    else\n"
+        "        c:circle(cx, cy, r, { color = col, filled = false, thickness = 2.0 })\n"
+        "    end\n"
+        "end\n\n";
+
+    lua += "hud.register_theme(\"" + slug + "\", {\n";
+    lua += "    virtual_size = { 1920, 1080 },\n";
+    lua += std::string("    safe_frame_16_9 = ") + (clamp_16_9 ? "true" : "false") + ",\n";
+    lua += "    slots = {\n";
+    if (has_slot_vitals)     lua += "        vitals = function(c, s) paint_slot(c, s, \"vitals\") end,\n";
+    if (has_slot_weapon)     lua += "        weapon = function(c, s) paint_slot(c, s, \"weapon\") end,\n";
+    if (has_slot_abilities)  lua += "        abilities = function(c, s) paint_slot(c, s, \"abilities\") end,\n";
+    if (has_slot_objectives) lua += "        objectives = function(c, s) paint_slot(c, s, \"objectives\") end,\n";
+    if (has_slot_match)      lua += "        match = function(c, s) paint_slot(c, s, \"match\") end,\n";
+    if (has_slot_comms)      lua += "        comms = function(c, s) paint_slot(c, s, \"comms\") end,\n";
+    if (has_slot_crosshair)  lua += "        crosshair = function(c) paint_crosshair(c) end,\n";
+    lua += "    },\n";
+    lua += "})\n";
     return lua;
 }
 
@@ -911,8 +992,19 @@ int action_list_huds(const char *mod_dir, const JVal &params, JVal &out_res, df_
         }
     }
 
+    std::string default_route = "hud";
+    if (mod_dir && mod_dir[0]) {
+        std::string rcfg_txt;
+        JVal rcfg;
+        if (read_file_text_rel(mod_dir, ".studio/recipes/huds/_studio_route.json", rcfg_txt) &&
+            json_parse(rcfg_txt.c_str(), rcfg) && rcfg.is_obj()) {
+            default_route = rcfg.str_or("default_route", "hud");
+        }
+    }
+
     JVal arr = JVal::make_arr();
     for (auto &kv : items) arr.push(std::move(kv.second));
+    out_res.set("default_route", JVal::make_str(default_route));
     out_res.set("count", JVal::make_int(static_cast<int64_t>(arr.arr.size())));
     out_res.set("huds", std::move(arr));
     return 1;
@@ -941,14 +1033,24 @@ int action_inspect_hud(const char *mod_dir, const JVal &params, JVal &out_res, d
     JVal layout_res;
     action_evaluate_hud_layout(mod_dir, recipe, layout_res, diags);
 
+    const TelemetrySnapshot &tm = find_telemetry_mode(recipe.str_or("telemetry_mode", "combat_nominal"));
+    std::vector<EvaluatedWidget> widgets_16_9;
+    int dummy_hazards = 0;
+    evaluate_aspect_layout(recipe, kAspects[0], tm, &widgets_16_9, dummy_hazards);
+    std::string lua_preview = generate_hud_lua_script(slug, recipe, widgets_16_9);
+    bool has_decl = file_exists_rel(mod_dir, decl_rel);
+
     out_res = JVal::make_obj();
     out_res.set("ok", JVal::make_bool(true));
     out_res.set("action", JVal::make_cstr("inspect_hud"));
     out_res.set("name", JVal::make_str(slug));
     out_res.set("has_recipe", JVal::make_bool(has_recipe));
-    out_res.set("has_decl", JVal::make_bool(file_exists_rel(mod_dir, decl_rel)));
+    out_res.set("has_decl", JVal::make_bool(has_decl));
+    out_res.set("requires_player_hud_node", JVal::make_bool(true));
+    out_res.set("player_hud_decl_present", JVal::make_bool(has_decl));
     out_res.set("recipe_path", JVal::make_str(recipe_rel));
     out_res.set("decl_path", JVal::make_str(decl_rel));
+    out_res.set("generated_lua", JVal::make_str(lua_preview));
     out_res.set("recipe", std::move(recipe));
     out_res.set("layout", std::move(layout_res));
     return 1;
@@ -1163,25 +1265,33 @@ int action_cook_hud(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mod_d
     }
 
     /* 4. Emit Rule-46 player/huds/<slug>.decl LAST via 3-way CST merger + transactional undo! */
-    std::string title_esc = escape_decl_str(recipe.str_or("title", "Praetor Tactical Visor HUD"));
-    std::string desc_esc  = escape_decl_str(recipe.str_or("description", "Curved 3D Praetor visor HUD."));
-    if (title_esc.empty()) title_esc = slug;
-
-    std::string hud_decl;
-    hud_decl.reserve(384);
-    hud_decl += "{\n";
-    hud_decl += "\ttype hud\n";
-    hud_decl += "\tname \"" + title_esc + "\"\n";
-    if (!desc_esc.empty()) {
-        hud_decl += "\tdescription \"" + desc_esc + "\"\n";
-    }
-    hud_decl += "\tscript \"" + lua_rel + "\"\n";
-    hud_decl += "}\n";
-
+    bool emit_decl = params.bool_or("emit_player_hud_decl", recipe.bool_or("emit_player_hud_decl", true));
     int cst_conflicts = 0;
-    if (!write_cooked_merged_transactional(bus, mod_dir, decl_rel, hud_decl,
-                                           "wb_hud:cook_hud_decl", &cst_conflicts, diags)) {
-        return 0;
+    if (emit_decl) {
+        std::string title_esc = escape_decl_str(recipe.str_or("title", "Praetor Tactical Visor HUD"));
+        std::string desc_esc  = escape_decl_str(recipe.str_or("description", "Curved 3D Praetor visor HUD."));
+        if (title_esc.empty()) title_esc = slug;
+
+        std::string hud_decl;
+        hud_decl.reserve(384);
+        hud_decl += "{\n";
+        hud_decl += "\ttype hud\n";
+        hud_decl += "\tname \"" + title_esc + "\"\n";
+        if (!desc_esc.empty()) {
+            hud_decl += "\tdescription \"" + desc_esc + "\"\n";
+        }
+        hud_decl += "\tscript \"" + lua_rel + "\"\n";
+        hud_decl += "}\n";
+
+        if (!write_cooked_merged_transactional(bus, mod_dir, decl_rel, hud_decl,
+                                               "wb_hud:cook_hud_decl", &cst_conflicts, diags)) {
+            return 0;
+        }
+    }
+    bool decl_present = file_exists_rel(mod_dir, decl_rel);
+    if (!decl_present) {
+        df_diag_add(diags, 2, DF_SEV_WARNING, "WBHUD_THEME_MISSING_PLAYER_HUD_DECL", lua_rel.c_str(), 1,
+                    "Primitives HUD theme requires player/huds/<name>.decl and a Player HUD logic node in SnapMap to activate.");
     }
 
     out_res = JVal::make_obj();
@@ -1189,6 +1299,8 @@ int action_cook_hud(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mod_d
     out_res.set("action", JVal::make_cstr("cook_hud"));
     out_res.set("name", JVal::make_str(slug));
     out_res.set("salt", JVal::make_str(salt));
+    out_res.set("requires_player_hud_node", JVal::make_bool(true));
+    out_res.set("player_hud_decl_present", JVal::make_bool(decl_present));
     out_res.set("recipe_path", JVal::make_str(recipe_rel));
     out_res.set("ui_json_path", JVal::make_str(ui_json_rel));
     out_res.set("bswf_path", JVal::make_str(bswf_rel));
@@ -1196,7 +1308,8 @@ int action_cook_hud(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mod_d
     out_res.set("engine_bswf_path", JVal::make_str("generated/swf/mods/" + salt + "/" + slug + "_hud.bswf"));
     out_res.set("engine_bimage_path", JVal::make_str("generated/swf/mods/" + salt + "/" + slug + "_hud.bimage"));
     out_res.set("lua_script_path", JVal::make_str(lua_rel));
-    out_res.set("decl_path", JVal::make_str(decl_rel));
+    out_res.set("decl_path", JVal::make_str(decl_present ? decl_rel : ""));
+    out_res.set("generated_lua", JVal::make_str(lua_src));
     out_res.set("cst_conflicts", JVal::make_int(cst_conflicts));
     out_res.set("clipping_hazard_count", JVal::make_int(total_hazards));
     out_res.set("aspects", std::move(aspects_obj));

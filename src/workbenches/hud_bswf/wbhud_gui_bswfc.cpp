@@ -545,6 +545,7 @@ std::string generate_gui_coop_lua(const std::string &slug, const JVal &recipe)
     lua.reserve(3072);
     lua += "api = 1\n";
     lua += "-- Host-authoritative Co-op 3D BSW v23 idGuiEntity interaction controller for '" + slug + "'\n";
+    lua += "local TERMINAL_SLUG  = \"" + slug + "\"\n";
     lua += "local TERMINAL_TITLE = \"" + title + "\"\n";
     lua += "local TERMINAL_KIND  = \"" + kind + "\"\n";
     lua += "local VAR_STATE = \"" + var_state + "\"\n";
@@ -584,12 +585,19 @@ std::string generate_gui_coop_lua(const std::string &slug, const JVal &recipe)
         "        net.send_host(MSG_CHAN, cmd)\n"
         "    end\n"
         "end\n\n"
+        "local g_terminal_movie = nil\n\n"
+        "on.map_start(function()\n"
+        "    if ui and type(ui.movie) == \"function\" then\n"
+        "        local ok, mv = pcall(ui.movie, TERMINAL_SLUG)\n"
+        "        if ok and (type(mv) == \"table\" or type(mv) == \"userdata\") then g_terminal_movie = mv end\n"
+        "    end\n"
+        "end)\n\n"
         "on.tick(function()\n"
         "    local st = (net and net.var and net.var(VAR_STATE)) or \"READY\"\n"
         "    local cnt = (net and net.var and net.var(VAR_COUNT)) or 0\n"
-        "    if hud and hud.text then\n"
-        "        hud.text(24, 24, TERMINAL_TITLE .. \" [\" .. tostring(st) .. \" #\" .. tostring(cnt) .. \"]\",\n"
-        "                 0.85, 0.45, 0.92, 1.0, 0.85)\n"
+        "    if (type(g_terminal_movie) == \"table\" or type(g_terminal_movie) == \"userdata\") and g_terminal_movie.set_value then\n"
+        "        g_terminal_movie:set_value(\"terminal_state\", tostring(st))\n"
+        "        g_terminal_movie:set_value(\"activation_count\", tonumber(cnt) or 0)\n"
         "    end\n"
         "end)\n\n"
         "return {\n"

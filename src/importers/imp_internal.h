@@ -159,8 +159,6 @@ bool imp_cook_image_file_to_bimage(const char *mod_dir, const std::string &src_i
                                    df_bimage_usage_t usage, bool *out_is_cutout,
                                    df_import_report_t *report, df_diag_list_t *diags);
 
-void imp_make_synth_pcm_wav(std::vector<uint8_t> *out_wav, int sample_rate, int num_samples, float freq_hz);
-
 struct imp_audio_clip_in_t {
     std::string event_name;
     std::string stage_wav_abs;
@@ -172,8 +170,6 @@ bool imp_cook_wavs_to_bnk(const char *mod_dir, const char *bank_name,
                           df_import_report_t *report, df_diag_list_t *diags);
 
 void imp_rig_compute_world_mats(imp_rig_scene_t *rig);
-void imp_make_default_humanoid_rig(const char *mat_logical, int joint_count,
-                                   bool add_axe_socket, imp_rig_scene_t *out_rig);
 
 bool imp_write_skinned_glb(const std::string &glb_abs_path, const imp_rig_scene_t &rig, int clip_index);
 
@@ -181,6 +177,13 @@ bool imp_cook_rig_to_md6(const char *mod_dir, const char *game_kind,
                          const char *actor_name, const std::string &salt,
                          const imp_rig_scene_t &rig,
                          df_import_report_t *report, df_diag_list_t *diags);
+
+bool imp_cook_glb_file_to_md6(const char *mod_dir, const char *actor_name,
+                              const std::string &salt,
+                              const std::string &staged_glb_abs,
+                              const char *material_override_opt,
+                              const std::vector<imp_rig_socket_t> &sockets,
+                              df_import_report_t *report, df_diag_list_t *diags);
 
 bool imp_emit_af_decl_from_cooked_skl(const char *mod_dir, const char *actor_name,
                                       const std::string &salt,
@@ -217,5 +220,16 @@ int imp_list_codwaw(const char *resolved_root, const char *filter,
                     char **out_json, df_diag_list_t *diags);
 int imp_import_codwaw(const df_import_req_t *req, const char *resolved_root,
                       df_import_report_t *report, df_diag_list_t *diags);
+
+/* UI / HUD catalog & extractor across Eternal, DOOM 3, Dark Ages, and raw SWF (imp_eternal_ui.cpp) */
+const char *imp_classify_idcl_ui_category(const std::string &res_type, const std::string &name);
+int imp_list_ui_catalog_impl(df_core_ctx_t *core, const char *game_kind, const char *resolved_root,
+                             const char *ui_category, const char *filter,
+                             char **out_json, df_diag_list_t *diags);
+int imp_import_ui_element_impl(df_core_ctx_t *core, const df_import_ui_req_t *req,
+                               const char *resolved_root,
+                               df_import_ui_report_t *out_rep,
+                               df_import_report_t *base_rep_opt,
+                               df_diag_list_t *diags);
 
 #endif /* DF_IMP_INTERNAL_H */
