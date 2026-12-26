@@ -1,11 +1,39 @@
-/* wb_md6_actors.js -- Actors, Hit Zones, Ragdoll Physics, and Animations Workbench.
- * Pure 7-bit ASCII. Styled strictly with studio.css tokens (zero hardcoded hex colors,
- * flat hairline .st-section hierarchy, single primary CTA per view).
+/* wb_md6_actors.js -- Phase 7 From-Scratch Visual Enemy & Projectile Composer +
+ * Skeletal Rig, Sockets, Hit Zones, Ragdoll Physics, and Animations Workbench.
+ * Pure 7-bit ASCII. Styled strictly with studio.css tokens (zero hardcoded hex colors).
  */
 (function () {
   'use strict';
 
   window.DfWorkbenches = window.DfWorkbenches || {};
+
+  var STAGE_TABS = [
+    { id: 'composer', label: 'Composer',   icon: 'skull' },
+    { id: 'rig',      label: 'Rig & Mesh', icon: 'bone' },
+    { id: 'sockets',  label: 'Sockets',    icon: 'target' },
+    { id: 'wounds',   label: 'Hit Zones',  icon: 'heart-crack' },
+    { id: 'ragdoll',  label: 'Ragdoll',    icon: 'activity' },
+    { id: 'anims',    label: 'Animations', icon: 'circle-play' }
+  ];
+
+  var STOCK_CHASSIS = [
+    { id: 'imp',        label: 'Imp (monster48, agile)',         hp: 250,  muzzleZ: 58 },
+    { id: 'soldier',    label: 'Possessed Soldier (ranged)',     hp: 380,  muzzleZ: 62 },
+    { id: 'hellknight', label: 'Hell Knight (monster96, melee)', hp: 1400, muzzleZ: 74 },
+    { id: 'baron',      label: 'Baron of Hell (monster128)',     hp: 3200, muzzleZ: 96 },
+    { id: 'revenant',   label: 'Revenant (jetpack barrage)',     hp: 950,  muzzleZ: 84 },
+    { id: 'mancubus',   label: 'Mancubus (dual cannons)',        hp: 2400, muzzleZ: 68 },
+    { id: 'cacodemon',  label: 'Cacodemon (3D flight)',          hp: 1200, muzzleZ: 72 }
+  ];
+
+  var BONE_ROLES = [
+    { role: 'origin', desc: 'Root motion & ground plane', defaultBone: 'origin' },
+    { role: 'hips',   desc: 'Pelvis / center of mass',    defaultBone: 'pelvis' },
+    { role: 'head',   desc: 'Look-at & critical headshot', defaultBone: 'head' },
+    { role: 'hand_l', desc: 'Left claw / shield mount',   defaultBone: 'l_hand' },
+    { role: 'hand_r', desc: 'Right claw / weapon mount',  defaultBone: 'r_hand' },
+    { role: 'muzzle', desc: 'Projectile launch socket',   defaultBone: 'tag_muzzle_r' }
+  ];
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -13,6 +41,10 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function iconUse(name, toneCls) {
+    return '<svg class="ui-icon' + (toneCls ? ' ' + toneCls : '') + '" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>';
   }
 
   function fmtVec3(arr) {
@@ -30,34 +62,44 @@
     return fallback || [0, 0, 0];
   }
 
-  var STAGE_TABS = [
-    { id: 'rig',     label: 'Rig & Mesh' },
-    { id: 'sockets', label: 'Sockets' },
-    { id: 'wounds',  label: 'Hit Zones' },
-    { id: 'ragdoll', label: 'Ragdoll' },
-    { id: 'anims',   label: 'Animations' }
-  ];
+  function rgbToPickerVal(rgb) {
+    var a = Array.isArray(rgb) && rgb.length >= 3 ? rgb : [0.29, 0.62, 1.0];
+    function h(x) {
+      var n = Math.round(Math.max(0, Math.min(255, Number(x || 0) * 255)));
+      return (n < 16 ? '0' : '') + n.toString(16);
+    }
+    return String.fromCharCode(35) + h(a[0]) + h(a[1]) + h(a[2]);
+  }
+
+  function pickerValToRgb(val) {
+    var s = String(val || '').replace(/^[^0-9a-fA-F]+/, '');
+    if (s.length !== 6) return [0.29, 0.62, 1.0];
+    return [
+      Number((parseInt(s.slice(0, 2), 16) / 255).toFixed(3)),
+      Number((parseInt(s.slice(2, 4), 16) / 255).toFixed(3)),
+      Number((parseInt(s.slice(4, 6), 16) / 255).toFixed(3))
+    ];
+  }
 
   function ensureLocalStyles() {
     if (document.getElementById('wbmd6-local-styles')) return;
     var st = document.createElement('style');
     st.id = 'wbmd6-local-styles';
     st.textContent = [
-      '.wbmd6-root { display:flex; flex-direction:column; min-width:0; color:var(--text); }',
       '.wbmd6-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }',
-      '.wbmd6-row-between { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }',
       '.wbmd6-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 10px; }',
       '.wbmd6-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }',
       '.wbmd6-field { display:flex; flex-direction:column; gap:3px; flex:1 1 120px; min-width:0; }',
       '.wbmd6-field label { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
-      '.wbmd6-field input, .wbmd6-field select { width:100%; height:26px; }',
+      '.wbmd6-field input, .wbmd6-field select { width:100%; height:25px; }',
       '.wbmd6-metrics { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; padding:6px 0 2px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums; }',
       '.wbmd6-metric { display:flex; flex-direction:column; gap:1px; }',
-      '.wbmd6-metric strong { font-size:12.5px; font-weight:600; color:var(--text); font-family:Consolas, "Courier New", monospace; }',
+      '.wbmd6-metric strong { font-size:12px; font-weight:600; color:var(--text); font-family:Consolas, "Courier New", monospace; }',
       '.wbmd6-metric span { font-size:10.5px; color:var(--muted); }',
       '.wbmd6-xray-bar { height:6px; border-radius:999px; background:var(--border); overflow:hidden; }',
       '.wbmd6-xray-fill { height:100%; background:var(--accent); transition:width 0.2s ease; }',
-      '.wbmd6-xray-fill.bad { background:var(--danger); }'
+      '.wbmd6-xray-fill.bad { background:var(--danger); }',
+      '.wbmd6-traj-stage { height:142px; }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -72,19 +114,394 @@
     '</div>';
   }
 
+  function buildEnemyTemplate(tplId) {
+    if (tplId === 'kitbash_cyber_imp') {
+      return {
+        creationMode: 'kitbash',
+        chassis: 'imp',
+        displayName: 'Cyber Stalker Imp',
+        scale: 1.08,
+        health: 420,
+        tintRgb: [1.0, 0.42, 0.17],
+        emissiveGain: 2.6,
+        attachments: [
+          { id: 'att_1', role: 'weapon',    bone: 'right_hand', mesh: 'props/uac_plasma_claw',   breakable: false, fsmTrigger: '' },
+          { id: 'att_2', role: 'weakpoint', bone: 'chest',      mesh: 'props/argent_core_cell',  breakable: true,  wpHp: 120, fsmTrigger: 'Phase 2 Enrage' }
+        ],
+        proj: { speed: 1280, gravity: 0.14, homingDeg: 22, burstCount: 3, fanDeg: 18, splashRadius: 72, damage: 24, trailFx: 'effects/plasma_trail' }
+      };
+    }
+    if (tplId === 'custom_rig_boss') {
+      return {
+        creationMode: 'custom_rig',
+        chassis: 'baron',
+        displayName: 'Harbinger Construct',
+        customMeshPath: '.studio/sources/models/harbinger_boss.glb',
+        scale: 1.25,
+        health: 4800,
+        tintRgb: [0.88, 0.26, 0.21],
+        emissiveGain: 3.2,
+        attachments: [
+          { id: 'att_1', role: 'weakpoint', bone: 'head',       mesh: 'props/crown_resonator',   breakable: true,  wpHp: 600, fsmTrigger: 'Phase 2 Enrage' }
+        ],
+        proj: { speed: 920, gravity: 0.42, homingDeg: 12, burstCount: 5, fanDeg: 36, splashRadius: 148, damage: 45, trailFx: 'effects/hellfire_ribbon' }
+      };
+    }
+    if (tplId === 'flying_artillery') {
+      return {
+        creationMode: 'kitbash',
+        chassis: 'cacodemon',
+        displayName: 'Void Artillery Cacodemon',
+        scale: 1.12,
+        health: 1650,
+        tintRgb: [0.61, 0.42, 1.0],
+        emissiveGain: 2.8,
+        attachments: [
+          { id: 'att_1', role: 'armor',     bone: 'head',       mesh: 'props/chitin_brow_plate', breakable: false, fsmTrigger: '' },
+          { id: 'att_2', role: 'weakpoint', bone: 'mouth_core', mesh: 'props/void_bile_sac',     breakable: true,  wpHp: 280, fsmTrigger: 'Stagger Expose' }
+        ],
+        proj: { speed: 780, gravity: 0.05, homingDeg: 35, burstCount: 3, fanDeg: 24, splashRadius: 128, damage: 36, trailFx: 'effects/void_bolt' }
+      };
+    }
+    return {
+      creationMode: 'kitbash',
+      chassis: 'hellknight',
+      displayName: 'Sentinel Shield Knight',
+      customMeshPath: '.studio/sources/models/shield_knight.glb',
+      scale: 1.05,
+      health: 1850,
+      tintRgb: [0.29, 0.62, 1.0],
+      emissiveGain: 2.4,
+      attachments: [
+        { id: 'att_1', role: 'shield',    bone: 'left_forearm', mesh: 'props/argent_riot_shield', breakable: true,  wpHp: 450, fsmTrigger: 'Phase 2 Enrage' },
+        { id: 'att_2', role: 'armor',     bone: 'shoulder_r',   mesh: 'props/uac_pauldron_heavy', breakable: false, fsmTrigger: '' },
+        { id: 'att_3', role: 'weapon',    bone: 'right_hand',   mesh: 'props/arc_mortar_emitter', breakable: false, fsmTrigger: '' }
+      ],
+      proj: { speed: 960, gravity: 0.34, homingDeg: 16, burstCount: 3, fanDeg: 22, splashRadius: 112, damage: 32, trailFx: 'effects/argent_sparks' }
+    };
+  }
+
   function mountMd6Workbench(el, api) {
     if (!el) return;
     ensureLocalStyles();
 
+    var initTab = (api && api.initialView && STAGE_TABS.some(function (t) { return t.id === api.initialView; }))
+      ? api.initialView : 'composer';
+
+    var starter = buildEnemyTemplate('kitbash_shield_knight');
+    var defaultBoneMap = {};
+    BONE_ROLES.forEach(function (br) { defaultBoneMap[br.role] = br.defaultBone; });
+
     var state = {
       actorName: 'sentinel_demon',
       actors: [],
-      activeTab: 'rig',
+      activeTab: initTab,
+      templateId: 'kitbash_shield_knight',
+      comp: starter,
+      boneMap: defaultBoneMap,
+      attSeq: 10,
       busy: false,
       inspect: null,
       recipe: null,
-      lastStatus: 'Ready to import, tune, and cook custom characters or demons.'
+      lastStatus: 'Compose demon chassis, socketed weakpoints, and 3D projectile arcs, or inspect MD6 rig stages.'
     };
+
+    function computeTrajectoryArcs() {
+      var p = state.comp.proj;
+      var ch = STOCK_CHASSIS[0];
+      for (var i = 0; i < STOCK_CHASSIS.length; i++) {
+        if (STOCK_CHASSIS[i].id === state.comp.chassis) { ch = STOCK_CHASSIS[i]; break; }
+      }
+      var z0 = ch.muzzleZ * (state.comp.scale || 1.0);
+      var rangeU = 720;
+      var g = 800 * (p.gravity || 0);
+      var spd = Math.max(150, p.speed || 900);
+      var flightT = rangeU / spd;
+      var vz0 = ((52 - z0) + 0.5 * g * flightT * flightT) / Math.max(0.05, flightT);
+
+      var count = Math.max(1, Math.min(9, Math.round(p.burstCount || 1)));
+      var halfFan = ((p.fanDeg || 0) * 0.5) * (Math.PI / 180);
+      var arcs = [];
+      for (var b = 0; b < count; b++) {
+        var frac = count === 1 ? 0 : ((b / (count - 1)) * 2 - 1);
+        var yaw = frac * halfFan;
+        var pts = [];
+        for (var s = 0; s <= 16; s++) {
+          var t = (s / 16) * flightT;
+          var d = spd * t;
+          var x = d * Math.cos(yaw);
+          var y = d * Math.sin(yaw);
+          var z = Math.max(0, z0 + vz0 * t - 0.5 * g * t * t);
+          pts.push([Number(x.toFixed(1)), Number(y.toFixed(1)), Number(z.toFixed(1))]);
+        }
+        arcs.push(pts);
+      }
+      return {
+        ok: true,
+        actor: state.actorName,
+        chassis: state.comp.chassis,
+        scale: state.comp.scale,
+        muzzle_z: z0,
+        splash_radius: p.splashRadius,
+        homing_cone_deg: p.homingDeg,
+        trail_fx: p.trailFx,
+        attachments: state.comp.attachments,
+        trajectories: arcs
+      };
+    }
+
+    function pushEnemyViewportOverlay() {
+      var preview = computeTrajectoryArcs();
+      var vp = window.DoomforgeViewport;
+      if (vp && typeof vp.setComposerOverlay === 'function') {
+        vp.setComposerOverlay('enemy', preview);
+      }
+      if (api && api.post) {
+        api.post({
+          cmd: 'composerPreview',
+          domain: 'enemy',
+          docJson: JSON.stringify({
+            schema: 'doomforge.enemy/1',
+            name: state.actorName,
+            composer: state.comp,
+            bone_roles: state.boneMap
+          })
+        });
+      }
+      return preview;
+    }
+
+    function generateEnemyDecl() {
+      var c = state.comp;
+      var p = c.proj;
+      var attLines = c.attachments.map(function (a) {
+        return '        attachment "' + a.id + '" { role "' + a.role + '" socket "' + a.bone + '" model "' + a.mesh + '"' +
+          (a.breakable ? (' breakableHp ' + (a.wpHp || 250) + ' onBreakFsmState "' + (a.fsmTrigger || 'Phase 2 Enrage') + '"') : '') + ' }';
+      }).join('\n');
+      return [
+        '// Doomforge Phase 7 Enemy & Projectile Declaration (entities/' + state.actorName + '.decl)',
+        '{',
+        '    type "enemy"',
+        '    name "' + c.displayName + '"',
+        '    standin "' + c.chassis + '"',
+        '    toybox yes',
+        '    scale ' + Number(c.scale || 1.0).toFixed(2),
+        '    health ' + Math.round(c.health || 1200),
+        '    emissiveTint { ' + fmtVec3(c.tintRgb || [0.29, 0.62, 1.0]) + ' }',
+        '    emissiveGain ' + Number(c.emissiveGain || 2.0).toFixed(2),
+        (c.creationMode === 'custom_rig'
+          ? ('    model "' + (c.customMeshPath || ('.studio/sources/models/' + state.actorName + '.glb')) + '"\n' +
+             '    boneRoles { origin "' + state.boneMap.origin + '" hips "' + state.boneMap.hips + '" head "' + state.boneMap.head + '" handL "' + state.boneMap.hand_l + '" handR "' + state.boneMap.hand_r + '" muzzle "' + state.boneMap.muzzle + '" }')
+          : '    creationMode "stock_kitbash"'),
+        '    attachments {',
+        attLines,
+        '    }',
+        '    projectileAttack {',
+        '        projectileDecl "projectiles/' + state.actorName + '_orb.decl"',
+        '        speed ' + Math.round(p.speed),
+        '        gravityScale ' + Number(p.gravity).toFixed(2),
+        '        homingConeDeg ' + Math.round(p.homingDeg),
+        '        burstCount ' + Math.round(p.burstCount),
+        '        burstFanDeg ' + Math.round(p.fanDeg),
+        '        splashRadius ' + Math.round(p.splashRadius),
+        '        damage ' + Math.round(p.damage),
+        '        trailFx "' + p.trailFx + '"',
+        '    }',
+        '}',
+        ''
+      ].join('\n');
+    }
+
+    function renderTrajectorySvg(preview) {
+      var vw = 440, vh = 142;
+      var padL = 32, padR = 26, padB = 22, padT = 14;
+      var plotW = vw - padL - padR;
+      var plotH = vh - padT - padB;
+      var maxX = 760, maxZ = 220;
+
+      function sx(x) { return padL + (Math.min(maxX, Math.max(0, x)) / maxX) * plotW; }
+      function sz(z) { return (vh - padB) - (Math.min(maxZ, Math.max(0, z)) / maxZ) * plotH; }
+
+      var parts = [];
+      parts.push('<line x1="' + padL + '" y1="' + (vh - padB) + '" x2="' + (vw - padR) + '" y2="' + (vh - padB) + '" stroke="var(--border2)" stroke-width="1.2" />');
+      for (var gx = 180; gx <= 720; gx += 180) {
+        var px = sx(gx);
+        parts.push('<line x1="' + px.toFixed(1) + '" y1="' + padT + '" x2="' + px.toFixed(1) + '" y2="' + (vh - padB) + '" stroke="color-mix(in srgb, var(--border) 60%, transparent)" stroke-width="1" stroke-dasharray="3 3" />');
+        parts.push('<text x="' + px.toFixed(1) + '" y="' + (vh - 7) + '" fill="var(--muted)" font-size="9.5" font-family="Consolas, monospace" text-anchor="middle">' + (gx / 52.5).toFixed(1) + 'm</text>');
+      }
+
+      /* Demon muzzle marker on left & 83u Slayer silhouette on right */
+      var mzY = sz(preview.muzzle_z || 72);
+      parts.push('<rect x="' + (padL - 8) + '" y="' + mzY.toFixed(1) + '" width="10" height="' + (vh - padB - mzY).toFixed(1) + '" fill="color-mix(in srgb, var(--asset-rust) 36%, var(--panel2))" stroke="var(--asset-rust)" stroke-width="1.2" />');
+
+      var slayerX = sx(720);
+      var slayerTop = sz(92);
+      var slayerEye = sz(83);
+      parts.push('<rect x="' + (slayerX - 6).toFixed(1) + '" y="' + slayerTop.toFixed(1) + '" width="12" height="' + (vh - padB - slayerTop).toFixed(1) + '" fill="color-mix(in srgb, var(--asset-teal) 26%, transparent)" stroke="var(--asset-teal)" stroke-width="1.2" />');
+      parts.push('<circle cx="' + slayerX.toFixed(1) + '" cy="' + slayerEye.toFixed(1) + '" r="2.5" fill="var(--accent)" />');
+
+      /* Splash sphere radius around impact */
+      var arcs = preview.trajectories || [];
+      var midArc = arcs[Math.floor(arcs.length * 0.5)] || [];
+      var lastPt = midArc[midArc.length - 1] || [720, 0, 48];
+      var spR = Math.max(4, (preview.splash_radius / maxX) * plotW);
+      parts.push('<circle cx="' + sx(lastPt[0]).toFixed(1) + '" cy="' + sz(lastPt[2]).toFixed(1) + '" r="' + spR.toFixed(1) + '" fill="color-mix(in srgb, var(--asset-rust) 16%, transparent)" stroke="var(--asset-rust)" stroke-width="1.2" stroke-dasharray="4 3" />');
+
+      /* Trajectory curve(s) */
+      for (var a = 0; a < arcs.length; a++) {
+        var pts = arcs[a];
+        var d = pts.map(function (pt, i) {
+          var zOff = pt[2] + pt[1] * 0.12;
+          return (i === 0 ? 'M ' : 'L ') + sx(pt[0]).toFixed(1) + ' ' + sz(zOff).toFixed(1);
+        }).join(' ');
+        parts.push('<path d="' + d + '" fill="none" stroke="' + (a === Math.floor(arcs.length * 0.5) ? 'var(--accent)' : 'var(--asset-gold)') + '" stroke-width="' + (a === Math.floor(arcs.length * 0.5) ? '2.2' : '1.3') + '" />');
+      }
+
+      parts.push('<text x="' + (padL + 10) + '" y="' + (padT + 10) + '" fill="var(--muted)" font-size="9.5" font-family="Consolas, monospace">' +
+        Math.round(state.comp.proj.speed) + ' u/s | Fan ' + state.comp.proj.burstCount + 'x (' + state.comp.proj.fanDeg + ' deg) | Splash ' + state.comp.proj.splashRadius + 'u | Slayer 83u ref</text>');
+
+      return '<svg class="p7-vis-svg" id="wbmd6-traj-svg" viewBox="0 0 ' + vw + ' ' + vh + '" preserveAspectRatio="none">' + parts.join('') + '</svg>';
+    }
+
+    function renderComposerTab() {
+      var c = state.comp;
+      var p = c.proj;
+      var preview = pushEnemyViewportOverlay();
+      var isKit = (c.creationMode !== 'custom_rig');
+
+      var attRows = c.attachments.map(function (a, idx) {
+        var icon = a.role === 'weakpoint' ? 'heart-crack' : (a.role === 'shield' ? 'shield' : (a.role === 'weapon' ? 'crosshair' : 'package'));
+        var tone = a.role === 'weakpoint' ? 'ab-rust' : (a.role === 'shield' ? 'ab-teal' : 'ab-gold');
+        var meta = a.bone + (a.breakable ? (' -> ' + (a.fsmTrigger || 'Phase 2')) : '');
+        return '<div class="p7-outliner-row">' +
+          iconUse(icon, tone) +
+          '<span class="p7-outliner-name mono">' + esc(a.mesh) + '</span>' +
+          '<span class="p7-outliner-meta">' + esc(meta) + '</span>' +
+          '<button type="button" class="p7-mini-btn" data-del-att="' + idx + '" title="Remove attachment">' + iconUse('trash-2') + '</button>' +
+        '</div>';
+      }).join('');
+
+      var boneRows = BONE_ROLES.map(function (br) {
+        return '<div class="p7-pg-row">' +
+          '<div class="p7-pg-lbl" title="' + esc(br.desc) + '"><span class="mono">' + esc(br.role) + '</span></div>' +
+          '<div class="p7-pg-ctl">' +
+            '<input type="text" class="mono" data-bone-role="' + esc(br.role) + '" value="' + esc(state.boneMap[br.role] || br.defaultBone) + '">' +
+            '<span class="p7-unit">' + esc(br.desc) + '</span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      return [
+        /* Creation Mode Switch */
+        '<div class="p7-subbar">',
+        '  <span class="muted">Creation Mode</span>',
+        '  <div class="ti-segmented" role="tablist">',
+        '    <button type="button" class="ti-seg-btn' + (isKit ? ' active' : '') + '" data-cmode="kitbash">Stock Demon Kitbash</button>',
+        '    <button type="button" class="ti-seg-btn' + (!isKit ? ' active' : '') + '" data-cmode="custom_rig">Custom .glb/.fbx Rig Mapper</button>',
+        '  </div>',
+        '</div>',
+
+        '<div class="p7-pg">',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Display Name</div>',
+        '    <div class="p7-pg-ctl"><input type="text" id="wbmd6-c-name" value="' + esc(c.displayName) + '"></div>',
+        '  </div>',
+        (isKit ? (
+          '  <div class="p7-pg-row">' +
+          '    <div class="p7-pg-lbl">Base Demon Chassis</div>' +
+          '    <div class="p7-pg-ctl"><select id="wbmd6-c-chassis">' +
+                 STOCK_CHASSIS.map(function (ch) {
+                   return '<option value="' + ch.id + '"' + (c.chassis === ch.id ? ' selected' : '') + '>' + esc(ch.label) + '</option>';
+                 }).join('') +
+          '    </select></div>' +
+          '  </div>'
+        ) : (
+          '  <div class="p7-pg-row">' +
+          '    <div class="p7-pg-lbl">Source .glb / .fbx</div>' +
+          '    <div class="p7-pg-ctl">' +
+          '      <input type="text" class="mono" id="wbmd6-c-mesh" value="' + esc(c.customMeshPath || ('.studio/sources/models/' + state.actorName + '.glb')) + '">' +
+          '      <select id="wbmd6-c-chassis" style="max-width:112px;" title="AI Behavior Standin">' +
+                   STOCK_CHASSIS.map(function (ch) {
+                     return '<option value="' + ch.id + '"' + (c.chassis === ch.id ? ' selected' : '') + '>' + esc(ch.id) + '</option>';
+                   }).join('') +
+          '      </select>' +
+          '    </div>' +
+          '  </div>'
+        )),
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Scale &amp; Health Pool</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <input type="number" class="mono" id="wbmd6-c-scale" step="0.05" min="0.4" max="3.0" value="' + Number(c.scale || 1.0).toFixed(2) + '">',
+        '      <input type="number" class="mono" id="wbmd6-c-hp" step="50" min="50" max="25000" value="' + Math.round(c.health || 1200) + '">',
+        '      <span class="p7-unit">x / HP</span>',
+        '    </div>',
+        '  </div>',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Emissive Tint &amp; HDR</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <input type="color" id="wbmd6-c-tint" value="' + esc(rgbToPickerVal(c.tintRgb)) + '">',
+        '      <input type="range" id="wbmd6-c-gain" min="0.5" max="6.0" step="0.1" value="' + Number(c.emissiveGain || 2.4) + '">',
+        '      <span class="p7-unit" id="wbmd6-c-gain-lbl">' + Number(c.emissiveGain || 2.4).toFixed(1) + 'x</span>',
+        '    </div>',
+        '  </div>',
+        '</div>',
+
+        (isKit ? [
+          '<div class="p7-cat-head">' + iconUse('shield', 'ab-teal') + '<span>Socketed Kitbash &amp; Breakable Weakpoints</span><span class="p7-cat-meta">' + c.attachments.length + ' attached</span></div>',
+          '<div class="p7-outliner" style="max-height:112px;">' + (attRows || '<div class="list-empty">No socketed attachments yet.</div>') + '</div>',
+          '<div class="p7-subbar" style="flex-wrap:nowrap;">',
+          '  <select id="wbmd6-att-role" style="flex:1 1 88px;min-width:0;"><option value="weakpoint">Weakpoint</option><option value="shield">Shield</option><option value="armor">Armor</option><option value="weapon">Weapon</option></select>',
+          '  <select id="wbmd6-att-bone" class="mono" style="flex:1 1 84px;min-width:0;"><option value="left_forearm">left_forearm</option><option value="chest">chest</option><option value="head">head</option><option value="right_hand">right_hand</option><option value="shoulder_l">shoulder_l</option><option value="shoulder_r">shoulder_r</option><option value="back_mount">back_mount</option></select>',
+          '  <input type="text" class="mono" id="wbmd6-att-mesh" value="props/argent_core_cell" style="flex:1.2 1 92px;min-width:0;">',
+          '  <select id="wbmd6-att-fsm" style="flex:1 1 92px;min-width:0;" title="AI State Machine phase triggered when weakpoint breaks"><option value="Phase 2 Enrage">-&gt; Phase 2</option><option value="Stagger Expose">-&gt; Stagger</option><option value="Summon Wolf">-&gt; Summon</option><option value="">No trigger</option></select>',
+          '  <button type="button" class="btn st-btn small" id="wbmd6-add-att" style="flex:none;">+ Attach</button>',
+          '</div>'
+        ].join('\n') : [
+          '<div class="p7-cat-head">' + iconUse('bone', 'ab-blue') + '<span>Canonical AI Bone-Role Mapper</span><span class="p7-cat-meta">6 required sockets</span></div>',
+          '<div class="p7-pg">' + boneRows + '</div>'
+        ].join('\n')),
+
+        /* Visual Projectile & Attack Designer */
+        '<div class="p7-cat-head">' + iconUse('target', 'ab-rust') + '<span>Visual Projectile &amp; Attack Designer</span><span class="p7-cat-meta">Live 3D viewport arcs</span></div>',
+        '<div class="p7-stage wbmd6-traj-stage" id="wbmd6-traj-wrap">' + renderTrajectorySvg(preview) + '</div>',
+        '<div class="p7-pg">',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Speed &amp; Gravity Arc</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <input type="range" id="wbmd6-p-spd" min="250" max="2800" step="25" value="' + Math.round(p.speed) + '">',
+        '      <input type="range" id="wbmd6-p-grav" min="0" max="1.4" step="0.05" value="' + Number(p.gravity) + '">',
+        '      <span class="p7-unit" id="wbmd6-p-sg-lbl">' + Math.round(p.speed) + 'u/s | g ' + Number(p.gravity).toFixed(2) + '</span>',
+        '    </div>',
+        '  </div>',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Burst Fan Count / Angle</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <input type="number" class="mono" id="wbmd6-p-cnt" min="1" max="9" value="' + Math.round(p.burstCount) + '" style="max-width:54px;">',
+        '      <input type="range" id="wbmd6-p-fan" min="0" max="60" step="2" value="' + Math.round(p.fanDeg) + '">',
+        '      <span class="p7-unit" id="wbmd6-p-fan-lbl">' + Math.round(p.fanDeg) + ' deg</span>',
+        '    </div>',
+        '  </div>',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Homing Cone &amp; Splash</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <input type="number" class="mono" id="wbmd6-p-home" min="0" max="90" value="' + Math.round(p.homingDeg) + '" title="Homing cone (deg)">',
+        '      <input type="number" class="mono" id="wbmd6-p-splash" min="0" max="360" step="8" value="' + Math.round(p.splashRadius) + '" title="Splash radius (u)">',
+        '      <span class="p7-unit">deg / u</span>',
+        '    </div>',
+        '  </div>',
+        '  <div class="p7-pg-row">',
+        '    <div class="p7-pg-lbl">Trail FX</div>',
+        '    <div class="p7-pg-ctl">',
+        '      <select id="wbmd6-p-fx">' +
+                 ['effects/argent_sparks', 'effects/plasma_trail', 'effects/hellfire_ribbon', 'effects/void_bolt'].map(function (fx) {
+                   return '<option value="' + fx + '"' + (p.trailFx === fx ? ' selected' : '') + '>' + fx + '</option>';
+                 }).join('') +
+        '      </select>',
+        '    </div>',
+        '  </div>',
+        '</div>'
+      ].join('\n');
+    }
 
     function unwrapResult(resp) {
       if (!resp) return null;
@@ -117,13 +534,12 @@
           if (doneMsg && api.toast) api.toast(doneMsg, 'ok');
           if (api.requestViewportRefresh) api.requestViewportRefresh();
           return refreshActorState().then(function () { return res; });
-        } else {
-          var errText = (resp && (resp.error || (resp.data && resp.data.error))) || (action + ' failed');
-          state.lastStatus = errText;
-          if (api.toast) api.toast(errText, 'err');
-          render();
-          return null;
         }
+        var errText = (resp && (resp.error || (resp.data && resp.data.error))) || (action + ' failed');
+        state.lastStatus = errText;
+        if (api.toast) api.toast(errText, 'err');
+        render();
+        return null;
       }).catch(function (err) {
         state.busy = false;
         state.lastStatus = String(err);
@@ -133,6 +549,7 @@
     }
 
     function refreshActorState() {
+      if (api && api.post) api.post({ cmd: 'composerList', domain: 'enemy' });
       if (!api || !api.callWorkbench || !api.getModDir || !api.getModDir()) {
         render();
         return Promise.resolve();
@@ -169,27 +586,22 @@
       var submeshes = (insp && Array.isArray(insp.submeshes)) ? insp.submeshes : [];
 
       return [
+        '<div class="p7-pad-body">',
         '<div class="st-section">',
         '  <div class="st-section-head">',
         '    <h3 class="st-section-title">Skeleton &amp; Mesh Source</h3>',
         '    <button type="button" class="st-link mono" data-open="entities/' + esc(state.actorName) + '.decl">entities/' + esc(state.actorName) + '.decl</button>',
         '  </div>',
         '  <div class="wbmd6-row">',
-        '    <div class="wbmd6-field" style="flex:2 1 200px;">',
-        '      <label for="wbmd6-src-path">Model File (.glb, .gltf, .fbx)</label>',
-        '      <input id="wbmd6-src-path" class="mono" type="text" placeholder=".studio/sources/models/actor.glb" value="' + esc(rigCfg.source_path || '') + '">',
-        '    </div>',
-        '    <div class="wbmd6-field" style="flex:0 0 84px;">',
-        '      <label for="wbmd6-src-scale">Import Scale</label>',
-        '      <input id="wbmd6-src-scale" class="mono" type="number" step="0.01" value="' + esc(rigCfg.import_scale || 1.0) + '">',
-        '    </div>',
+        '    <div class="wbmd6-field" style="flex:2 1 200px;"><label for="wbmd6-src-path">Model File (.glb, .gltf, .fbx)</label><input id="wbmd6-src-path" class="mono" type="text" placeholder=".studio/sources/models/actor.glb" value="' + esc(rigCfg.source_path || '') + '"></div>',
+        '    <div class="wbmd6-field" style="flex:0 0 84px;"><label for="wbmd6-src-scale">Import Scale</label><input id="wbmd6-src-scale" class="mono" type="number" step="0.01" value="' + esc(rigCfg.import_scale || 1.0) + '"></div>',
         '  </div>',
         '  <div class="wbmd6-metrics">',
         '    <div class="wbmd6-metric"><strong>' + nj + ' / 248</strong><span>Skinned Joints</span></div>',
         '    <div class="wbmd6-metric"><strong>' + (insp ? Number(insp.total_verts || 0) : 0) + '</strong><span>Vertices (' + submeshes.length + ' surfaces)</span></div>',
         '    <div class="wbmd6-metric"><strong>' + (insp ? fmtVec3(insp.aabb_max) : '0, 0, 0') + '</strong><span>Bounds Max (units)</span></div>',
         '  </div>',
-        '  <div class="wbmd6-row">',
+        '  <div class="wbmd6-row" style="margin-top:6px;">',
         '    <button type="button" class="btn st-btn" data-act="ingest_rig">Import Rig</button>',
         '    <button type="button" class="btn st-btn" data-act="fold_joint_budget">Trim Helper Bones</button>',
         '  </div>',
@@ -197,7 +609,6 @@
         toggleRowHtml('wbmd6-simd24', 'Pad small rigs to hardware SIMD bone count', jb.enforce_simd_24 !== false),
         '  <input type="hidden" id="wbmd6-max-joints" value="' + esc(jb.max_joints || 248) + '">',
         '</div>',
-
         '<div class="st-section">',
         '  <div class="st-section-head"><h3 class="st-section-title">Toybox Display &amp; Selection Bounds</h3></div>',
         '  <div class="wbmd6-grid-2">',
@@ -206,9 +617,8 @@
         '    <div class="wbmd6-field"><label for="wbmd6-eb-sfx">Preview Sound</label><input id="wbmd6-eb-sfx" class="mono" type="text" value="' + esc(eb.preview_sfx || 'play_hellknight_alert') + '"></div>',
         '    <div class="wbmd6-field"><label for="wbmd6-eb-pad">Bounds Padding (units)</label><input id="wbmd6-eb-pad" class="mono" type="number" step="0.25" value="' + esc(eb.padding != null ? eb.padding : 0.5) + '"></div>',
         '  </div>',
-        '  <div class="wbmd6-row">',
-        '    <button type="button" class="btn st-btn" data-act="fit_editor_bounds">Fit Selection Bounds</button>',
-        '  </div>',
+        '  <div class="wbmd6-row" style="margin-top:6px;"><button type="button" class="btn st-btn" data-act="fit_editor_bounds">Fit Selection Bounds</button></div>',
+        '</div>',
         '</div>'
       ].join('\n');
     }
@@ -217,34 +627,20 @@
       var sc = (rec && rec.sockets) || {};
       var items = Array.isArray(sc.items) ? sc.items : [];
       var rows = items.map(function (s, idx) {
-        return '<tr>' +
-          '<td class="mono">' + esc(s.name) + '</td>' +
-          '<td class="mono">' + esc(s.joint) + '</td>' +
-          '<td class="mono">' + esc(fmtVec3(s.origin)) + '</td>' +
-          '<td><button type="button" class="btn st-btn small danger" data-del-sock="' + idx + '">Remove</button></td>' +
-          '</tr>';
+        return '<tr><td class="mono">' + esc(s.name) + '</td><td class="mono">' + esc(s.joint) + '</td><td class="mono">' + esc(fmtVec3(s.origin)) + '</td><td><button type="button" class="btn st-btn small danger" data-del-sock="' + idx + '">Remove</button></td></tr>';
       }).join('');
 
       return [
-        '<div class="st-section">',
-        '  <div class="st-section-head">',
-        '    <h3 class="st-section-title">Attachment Sockets</h3>',
-        '    <span class="st-note">Mirrored to SnapMap editor preview mesh</span>',
-        '  </div>',
-        '  <table class="df-flat-table">',
-        '    <thead><tr><th>Socket Name</th><th>Parent Bone</th><th>Offset (X, Y, Z)</th><th></th></tr></thead>',
-        '    <tbody>' + (rows || '<tr><td colspan="4" class="muted">Default sockets are generated on cook.</td></tr>') + '</tbody>',
-        '  </table>',
-        '  <div class="wbmd6-grid-3">',
+        '<div class="p7-pad-body"><div class="st-section">',
+        '  <div class="st-section-head"><h3 class="st-section-title">Attachment Sockets</h3><span class="st-note">Mirrored to SnapMap editor preview mesh</span></div>',
+        '  <table class="df-flat-table"><thead><tr><th>Socket Name</th><th>Parent Bone</th><th>Offset (X, Y, Z)</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="muted">Default sockets are generated on compile.</td></tr>') + '</tbody></table>',
+        '  <div class="wbmd6-grid-3" style="margin-top:6px;">',
         '    <div class="wbmd6-field"><label for="wbmd6-sock-name">Socket Name</label><input id="wbmd6-sock-name" class="mono" type="text" placeholder="tag_fx_eyes"></div>',
         '    <div class="wbmd6-field"><label for="wbmd6-sock-joint">Parent Bone</label><input id="wbmd6-sock-joint" class="mono" type="text" placeholder="head"></div>',
         '    <div class="wbmd6-field"><label for="wbmd6-sock-off">Offset</label><input id="wbmd6-sock-off" class="mono" type="text" value="3, 0, 2"></div>',
         '  </div>',
-        '  <div class="wbmd6-row">',
-        '    <button type="button" class="btn st-btn" data-act="add_socket">Add Socket</button>',
-        '    <button type="button" class="btn st-btn" data-act="set_sockets">Sync Sockets</button>',
-        '  </div>',
-        '</div>'
+        '  <div class="wbmd6-row" style="margin-top:6px;"><button type="button" class="btn st-btn" data-act="add_socket">Add Socket</button><button type="button" class="btn st-btn" data-act="set_sockets">Sync Sockets</button></div>',
+        '</div></div>'
       ].join('\n');
     }
 
@@ -255,33 +651,18 @@
       var xr = wc.headshot_xray || {};
       var ratioPct = Math.min(100, Math.round(Number(xr.occlusion_ratio || 0) * 1000) / 10);
       var xPass = xr.executed ? !!xr.passed : true;
-
       var hgRows = hgs.map(function (h) {
-        return '<tr>' +
-          '<td class="mono">' + esc(h.name) + '</td>' +
-          '<td class="mono">' + esc(h.joint) + '</td>' +
-          '<td class="mono">' + Number(h.radius || 0).toFixed(1) + '</td>' +
-          '<td class="mono">' + Number(h.damage_scale || 1).toFixed(2) + 'x</td>' +
-          '</tr>';
+        return '<tr><td class="mono">' + esc(h.name) + '</td><td class="mono">' + esc(h.joint) + '</td><td class="mono">' + Number(h.radius || 0).toFixed(1) + '</td><td class="mono">' + Number(h.damage_scale || 1).toFixed(2) + 'x</td></tr>';
       }).join('');
 
       return [
-        '<div class="st-section">',
-        '  <div class="st-section-head">',
-        '    <h3 class="st-section-title">Hit Zones, Gore Volumes &amp; Headshot Check</h3>',
-        (!xPass ? '<span class="st-pill danger">Occluded ' + ratioPct + '%</span>' : '<span class="st-note">' + (spheres.length || 20) + ' wound volumes</span>'),
-        '  </div>',
+        '<div class="p7-pad-body"><div class="st-section">',
+        '  <div class="st-section-head"><h3 class="st-section-title">Hit Zones, Gore Volumes &amp; Headshot Check</h3>' +
+             (!xPass ? '<span class="st-pill danger">Occluded ' + ratioPct + '%</span>' : '<span class="st-note">' + (spheres.length || 20) + ' wound volumes</span>') + '</div>',
         '  <div class="wbmd6-xray-bar"><div class="wbmd6-xray-fill' + (xPass ? '' : ' bad') + '" style="width:' + Math.max(4, 100 - ratioPct) + '%;"></div></div>',
-        '  <div class="wbmd6-row">',
-        '    <button type="button" class="btn st-btn" data-act="xray_scan">Check Headshot Line-of-Sight</button>',
-        '    <button type="button" class="btn st-btn" data-act="xray_autotune">Auto-Tune Hitboxes</button>',
-        '    <button type="button" class="btn st-btn" data-act="author_wounds">Write Hit Zones</button>',
-        '  </div>',
-        '  <table class="df-flat-table">',
-        '    <thead><tr><th>Hit Zone</th><th>Bone</th><th>Radius</th><th>Damage</th></tr></thead>',
-        '    <tbody>' + (hgRows || '<tr><td colspan="4" class="muted">Click Write Hit Zones or Cook Actor to generate hit groups.</td></tr>') + '</tbody>',
-        '  </table>',
-        '</div>'
+        '  <div class="wbmd6-row" style="margin:6px 0;"><button type="button" class="btn st-btn" data-act="xray_scan">Check Headshot Line-of-Sight</button><button type="button" class="btn st-btn" data-act="xray_autotune">Auto-Tune Hitboxes</button><button type="button" class="btn st-btn" data-act="author_wounds">Write Hit Zones</button></div>',
+        '  <table class="df-flat-table"><thead><tr><th>Hit Zone</th><th>Bone</th><th>Radius</th><th>Damage</th></tr></thead><tbody>' + (hgRows || '<tr><td colspan="4" class="muted">Click Write Hit Zones or Compile Enemy to generate hit groups.</td></tr>') + '</tbody></table>',
+        '</div></div>'
       ].join('\n');
     }
 
@@ -289,112 +670,98 @@
       var af = (rec && rec.ragdoll_af) || {};
       var bodies = Array.isArray(af.bodies) ? af.bodies : [];
       var cons = Array.isArray(af.constraints) ? af.constraints : [];
-
       return [
-        '<div class="st-section">',
-        '  <div class="st-section-head">',
-        '    <h3 class="st-section-title">Ragdoll Physics</h3>',
-        '    <span class="st-note">' + bodies.length + ' bodies, ' + cons.length + ' joints</span>',
-        '  </div>',
-        '  <p class="st-note">Builds articulated ragdoll physics directly from the actor skeleton with safe hinge axes and joint anchor limits.</p>',
-        '  <div class="wbmd6-row">',
-        '    <div class="wbmd6-field" style="max-width:180px;"><label for="wbmd6-af-mass">Total Mass (kg)</label><input id="wbmd6-af-mass" class="mono" type="number" step="5" value="' + esc(af.total_mass || 180) + '"></div>',
-        '    <button type="button" class="btn st-btn" data-act="build_ragdoll_af" style="margin-top:16px;">Generate Ragdoll</button>',
-        '  </div>',
-        '</div>'
+        '<div class="p7-pad-body"><div class="st-section">',
+        '  <div class="st-section-head"><h3 class="st-section-title">Ragdoll Physics</h3><span class="st-note">' + bodies.length + ' bodies, ' + cons.length + ' joints</span></div>',
+        '  <p class="st-note">Builds articulated ragdoll physics directly from the actor skeleton with safe hinge axes and &lt;= 25.1u joint anchor stretch limits.</p>',
+        '  <div class="wbmd6-row"><div class="wbmd6-field" style="max-width:180px;"><label for="wbmd6-af-mass">Total Mass (kg)</label><input id="wbmd6-af-mass" class="mono" type="number" step="5" value="' + esc(af.total_mass || 180) + '"></div><button type="button" class="btn st-btn" data-act="build_ragdoll_af" style="margin-top:16px;">Generate Ragdoll</button></div>',
+        '</div></div>'
       ].join('\n');
     }
 
     function renderAnimsTab(rec) {
       var aw = (rec && rec.animweb) || {};
       var sy = (rec && rec.sync_interactions) || {};
-      var interactions = Array.isArray(sy.interactions) ? sy.interactions : [];
-      var sy0 = interactions[0] || {};
-      var evc = (rec && rec.anim_events) || {};
-      var events = Array.isArray(evc.events) ? evc.events : [];
-
+      var sy0 = (Array.isArray(sy.interactions) && sy.interactions[0]) || {};
+      var events = (((rec && rec.anim_events) || {}).events) || [];
       var evRows = events.map(function (e, idx) {
-        return '<tr>' +
-          '<td class="mono">' + esc(e.anim_alias) + '</td>' +
-          '<td class="mono">' + Number(e.clamped_frame || 0) + '</td>' +
-          '<td class="mono">' + esc(e.command) + '</td>' +
-          '<td class="mono">' + esc(e.arg || '') + '</td>' +
-          '<td><button type="button" class="btn st-btn small danger" data-del-ev="' + idx + '">Remove</button></td>' +
-          '</tr>';
+        return '<tr><td class="mono">' + esc(e.anim_alias) + '</td><td class="mono">' + Number(e.clamped_frame || 0) + '</td><td class="mono">' + esc(e.command) + '</td><td class="mono">' + esc(e.arg || '') + '</td><td><button type="button" class="btn st-btn small danger" data-del-ev="' + idx + '">Remove</button></td></tr>';
       }).join('');
 
       return [
+        '<div class="p7-pad-body">',
         '<div class="st-section">',
-          '<div class="st-section-head"><h3 class="st-section-title">Pain, Stagger &amp; Glory Kills</h3></div>',
-          '<div class="wbmd6-grid-2">',
-            '<div class="wbmd6-field"><label for="wbmd6-aw-policy">Pain Behavior</label><input id="wbmd6-aw-policy" class="mono" type="text" value="' + esc(aw.pain_policy || 'PAIN_STAGGER_VULNERABLE') + '"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-aw-gk-ratio">Stagger Health Threshold</label><input id="wbmd6-aw-gk-ratio" class="mono" type="number" step="0.02" value="' + esc(aw.sync_death_health_ratio || 0.28) + '"></div>',
-          '</div>',
-          toggleRowHtml('wbmd6-aw-strip-dizzy', 'Suppress overhead dizzy stars on regular gunfire', aw.strip_eternal_dizzy_fx !== false),
-          '<div class="wbmd6-grid-3">',
-            '<div class="wbmd6-field"><label for="wbmd6-sy-app">Takedown Angle</label><input id="wbmd6-sy-app" class="mono" type="text" value="' + esc(sy0.approach || 'front') + '"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-sy-dist">Sync Distance</label><input id="wbmd6-sy-dist" class="mono" type="number" value="' + esc(sy0.sync_distance || 72) + '"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-sy-yaw">Victim Yaw (deg)</label><input id="wbmd6-sy-yaw" class="mono" type="number" value="' + esc(sy0.victim_yaw_deg != null ? sy0.victim_yaw_deg : 180) + '"></div>',
-          '</div>',
-          '<div class="wbmd6-row">',
-            '<button type="button" class="btn st-btn" data-act="build_animweb">Update State Graph</button>',
-            '<button type="button" class="btn st-btn" data-act="author_sync_interaction">Write Glory Kill</button>',
-          '</div>',
+        '  <div class="st-section-head"><h3 class="st-section-title">Pain, Stagger &amp; Glory Kills</h3></div>',
+        '  <div class="wbmd6-grid-2">',
+        '    <div class="wbmd6-field"><label for="wbmd6-aw-policy">Pain Behavior</label><input id="wbmd6-aw-policy" class="mono" type="text" value="' + esc(aw.pain_policy || 'PAIN_STAGGER_VULNERABLE') + '"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-aw-gk-ratio">Stagger Health Threshold</label><input id="wbmd6-aw-gk-ratio" class="mono" type="number" step="0.02" value="' + esc(aw.sync_death_health_ratio || 0.28) + '"></div>',
+        '  </div>',
+        toggleRowHtml('wbmd6-aw-strip-dizzy', 'Suppress overhead dizzy stars on regular gunfire', aw.strip_eternal_dizzy_fx !== false),
+        '  <div class="wbmd6-grid-3">',
+        '    <div class="wbmd6-field"><label for="wbmd6-sy-app">Takedown Angle</label><input id="wbmd6-sy-app" class="mono" type="text" value="' + esc(sy0.approach || 'front') + '"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-sy-dist">Sync Distance</label><input id="wbmd6-sy-dist" class="mono" type="number" value="' + esc(sy0.sync_distance || 72) + '"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-sy-yaw">Victim Yaw (deg)</label><input id="wbmd6-sy-yaw" class="mono" type="number" value="' + esc(sy0.victim_yaw_deg != null ? sy0.victim_yaw_deg : 180) + '"></div>',
+        '  </div>',
+        '  <div class="wbmd6-row" style="margin-top:6px;"><button type="button" class="btn st-btn" data-act="build_animweb">Update State Graph</button><button type="button" class="btn st-btn" data-act="author_sync_interaction">Write Glory Kill</button></div>',
         '</div>',
-
         '<div class="st-section">',
-          '<div class="st-section-head"><h3 class="st-section-title">Animation Frame Events</h3></div>',
-          '<table class="df-flat-table">',
-            '<thead><tr><th>Clip</th><th>Frame</th><th>Event</th><th>Parameter</th><th></th></tr></thead>',
-            '<tbody>' + (evRows || '<tr><td colspan="5" class="muted">No custom frame events added.</td></tr>') + '</tbody>',
-          '</table>',
-          '<div class="wbmd6-grid-2">',
-            '<div class="wbmd6-field"><label for="wbmd6-ev-alias">Clip Name</label><input id="wbmd6-ev-alias" class="mono" type="text" value="idle"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-ev-frame">Frame</label><input id="wbmd6-ev-frame" class="mono" type="number" min="0" value="4"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-ev-cmd">Event Command</label><input id="wbmd6-ev-cmd" class="mono" type="text" value="ae_sound"></div>',
-            '<div class="wbmd6-field"><label for="wbmd6-ev-arg">Argument</label><input id="wbmd6-ev-arg" class="mono" type="text" placeholder="play_hellknight_step"></div>',
-          '</div>',
-          '<div class="wbmd6-row">',
-            '<button type="button" class="btn st-btn" data-act="add_event">Add Event</button>',
-          '</div>',
+        '  <div class="st-section-head"><h3 class="st-section-title">Animation Frame Events</h3></div>',
+        '  <table class="df-flat-table"><thead><tr><th>Clip</th><th>Frame</th><th>Event</th><th>Parameter</th><th></th></tr></thead><tbody>' + (evRows || '<tr><td colspan="5" class="muted">No custom frame events added.</td></tr>') + '</tbody></table>',
+        '  <div class="wbmd6-grid-2" style="margin-top:6px;">',
+        '    <div class="wbmd6-field"><label for="wbmd6-ev-alias">Clip Name</label><input id="wbmd6-ev-alias" class="mono" type="text" value="idle"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-ev-frame">Frame</label><input id="wbmd6-ev-frame" class="mono" type="number" min="0" value="4"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-ev-cmd">Event Command</label><input id="wbmd6-ev-cmd" class="mono" type="text" value="ae_sound"></div>',
+        '    <div class="wbmd6-field"><label for="wbmd6-ev-arg">Argument</label><input id="wbmd6-ev-arg" class="mono" type="text" placeholder="play_hellknight_step"></div>',
+        '  </div>',
+        '  <div class="wbmd6-row" style="margin-top:6px;"><button type="button" class="btn st-btn" data-act="add_event">Add Event</button></div>',
+        '</div>',
         '</div>'
       ].join('\n');
     }
 
     function render() {
+      if (!el.isConnected) return;
       var rec = state.recipe || {};
       var insp = state.inspect || null;
-
       var actorOpts = state.actors.slice();
       if (actorOpts.indexOf(state.actorName) < 0) actorOpts.unshift(state.actorName);
 
+      var tplOpts = [
+        ['kitbash_shield_knight', 'Shield Knight'],
+        ['kitbash_cyber_imp',     'Cyber Imp'],
+        ['custom_rig_boss',       'Custom Rig Boss'],
+        ['flying_artillery',      'Flying Artillery']
+      ].map(function (t) {
+        return '<option value="' + t[0] + '"' + (state.templateId === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>';
+      }).join('');
+
       var tabsHtml = STAGE_TABS.map(function (t) {
-        return '<button type="button" class="tab' + (state.activeTab === t.id ? ' active' : '') + '" data-tab="' + t.id + '">' + esc(t.label) + '</button>';
+        return '<button type="button" class="p7-modetab' + (state.activeTab === t.id ? ' active' : '') + '" data-tab="' + t.id + '">' +
+          iconUse(t.icon) + '<span>' + esc(t.label) + '</span></button>';
       }).join('');
 
       var bodyHtml = '';
-      if (state.activeTab === 'rig') bodyHtml = renderRigTab(rec, insp);
+      if (state.activeTab === 'composer') bodyHtml = renderComposerTab();
+      else if (state.activeTab === 'rig') bodyHtml = renderRigTab(rec, insp);
       else if (state.activeTab === 'sockets') bodyHtml = renderSocketsTab(rec);
       else if (state.activeTab === 'wounds') bodyHtml = renderWoundsTab(rec);
       else if (state.activeTab === 'ragdoll') bodyHtml = renderRagdollTab(rec);
       else bodyHtml = renderAnimsTab(rec);
 
       el.innerHTML = [
-        '<div class="wbmd6-root">',
-        '  <div class="st-section">',
-        '    <div class="wbmd6-row">',
-        '      <div class="wbmd6-field" style="flex:1 1 180px;">',
-        '        <label for="wbmd6-actor-name">Active Actor</label>',
-        '        <input id="wbmd6-actor-name" list="wbmd6-actor-list" class="mono" type="text" value="' + esc(state.actorName) + '">',
-        '        <datalist id="wbmd6-actor-list">' + actorOpts.map(function (a) { return '<option value="' + esc(a) + '"></option>'; }).join('') + '</datalist>',
-        '      </div>',
-        '      <button type="button" class="btn st-btn" data-act="inspect_actor" style="margin-top:16px;">Refresh</button>',
-        '      <button type="button" class="btn st-btn primary" data-act="cook_actor" style="margin-top:16px;"' + (state.busy ? ' disabled' : '') + '>Cook Actor</button>',
-        '    </div>',
-        '    <div class="st-note">' + esc(state.lastStatus) + '</div>',
-        '    <div class="st-tabs" role="tablist">' + tabsHtml + '</div>',
+        '<div class="p7-studio wbmd6-root">',
+        '  <div class="p7-toolbar">',
+        '    <input id="wbmd6-actor-name" list="wbmd6-actor-list" class="mono" type="text" value="' + esc(state.actorName) + '" style="flex:1 1 76px;max-width:98px;" title="Active Actor slug">',
+        '    <datalist id="wbmd6-actor-list">' + actorOpts.map(function (a) { return '<option value="' + esc(a) + '"></option>'; }).join('') + '</datalist>',
+        '    <select id="wbmd6-tpl-sel" class="df-tool-select" style="flex:1 1 84px;max-width:108px;padding:0 18px 0 6px;" title="Enemy Composer template">' + tplOpts + '</select>',
+        '    <span class="spacer"></span>',
+        '    <button type="button" class="btn st-btn small" id="wbmd6-open-fsm" title="Edit AI &amp; boss phases in State Machine">Open AI State Machine</button>',
+        '    <button type="button" class="btn st-btn small" id="wbmd6-view-decl" title="Open generated enemy .decl in Code tab">View Decl</button>',
+        '    <button type="button" class="btn st-btn small primary" id="wbmd6-compile-btn"' + (state.busy ? ' disabled' : '') + '>Compile Enemy</button>',
         '  </div>',
+        '  <div class="p7-modebar" role="tablist">' + tabsHtml + '</div>',
         bodyHtml,
+        '  <div class="p7-strip"><span>' + esc(state.lastStatus) + '</span></div>',
         '</div>'
       ].join('\n');
 
@@ -412,7 +779,9 @@
     }
 
     function bindEvents() {
-      var actorInp = el.querySelector('#wbmd6-actor-name');
+      var q = function (s) { return el.querySelector(s); };
+
+      var actorInp = q('#wbmd6-actor-name');
       if (actorInp) {
         actorInp.addEventListener('change', function () {
           var v = actorInp.value.trim();
@@ -423,13 +792,159 @@
         });
       }
 
+      var tplSel = q('#wbmd6-tpl-sel');
+      if (tplSel) {
+        tplSel.addEventListener('change', function () {
+          state.templateId = tplSel.value;
+          state.comp = buildEnemyTemplate(state.templateId);
+          state.activeTab = 'composer';
+          if (api && api.post) {
+            api.post({ cmd: 'composerInit', domain: 'enemy', name: state.actorName, templateId: state.templateId });
+          }
+          state.lastStatus = 'Loaded ' + state.comp.displayName + ' composer preset.';
+          render();
+        });
+      }
+
+      var fsmBtn = q('#wbmd6-open-fsm');
+      if (fsmBtn) {
+        fsmBtn.addEventListener('click', function () {
+          if (api && api.openAiStateMachine) api.openAiStateMachine(state.actorName);
+        });
+      }
+
+      var viewDeclBtn = q('#wbmd6-view-decl');
+      if (viewDeclBtn) {
+        viewDeclBtn.addEventListener('click', function () {
+          var rel = 'entities/' + state.actorName + '.decl';
+          var txt = generateEnemyDecl();
+          if (api && api.viewGeneratedCode) api.viewGeneratedCode(rel, txt, 'decl');
+          else if (api && api.openFile) api.openFile(rel, txt);
+        });
+      }
+
+      var compBtn = q('#wbmd6-compile-btn');
+      if (compBtn) {
+        compBtn.addEventListener('click', function () {
+          var sidecar = JSON.stringify({
+            schema: 'doomforge.enemy/1',
+            name: state.actorName,
+            composer: state.comp,
+            bone_roles: state.boneMap
+          }, null, 2);
+          if (api && api.post) {
+            api.post({
+              cmd: 'composerSaveCompile',
+              domain: 'enemy',
+              relPath: '.studio/actors/' + state.actorName + '.enemy.json',
+              content: sidecar
+            });
+          }
+          if (api && api.getModDir && api.getModDir()) {
+            var p = {};
+            var src = valOf('wbmd6-src-path') || (state.comp.creationMode === 'custom_rig' ? state.comp.customMeshPath : '');
+            if (src) p.input_path = src;
+            callWb('cook_actor', p, 'Compiled enemy ' + state.actorName + ', projectile decl, and Toybox preview.');
+          } else {
+            state.lastStatus = 'Prepared enemy + projectile declarations for ' + state.actorName + '.';
+            render();
+          }
+        });
+      }
+
       Array.prototype.forEach.call(el.querySelectorAll('[data-tab]'), function (btn) {
         btn.addEventListener('click', function () {
-          state.activeTab = btn.getAttribute('data-tab') || 'rig';
+          state.activeTab = btn.getAttribute('data-tab') || 'composer';
           render();
         });
       });
 
+      /* Composer tab events */
+      Array.prototype.forEach.call(el.querySelectorAll('[data-cmode]'), function (btn) {
+        btn.addEventListener('click', function () {
+          state.comp.creationMode = btn.getAttribute('data-cmode') || 'kitbash';
+          render();
+        });
+      });
+
+      var syncCompFields = function (rerenderFull) {
+        var c = state.comp;
+        if (q('#wbmd6-c-name')) c.displayName = q('#wbmd6-c-name').value;
+        if (q('#wbmd6-c-chassis')) c.chassis = q('#wbmd6-c-chassis').value;
+        if (q('#wbmd6-c-mesh')) c.customMeshPath = q('#wbmd6-c-mesh').value.trim();
+        if (q('#wbmd6-c-scale')) c.scale = Math.max(0.4, Number(q('#wbmd6-c-scale').value) || 1.0);
+        if (q('#wbmd6-c-hp')) c.health = Math.max(50, Number(q('#wbmd6-c-hp').value) || 1000);
+        if (q('#wbmd6-c-tint')) c.tintRgb = pickerValToRgb(q('#wbmd6-c-tint').value);
+        if (q('#wbmd6-c-gain')) {
+          c.emissiveGain = Number(q('#wbmd6-c-gain').value) || 2.0;
+          if (q('#wbmd6-c-gain-lbl')) q('#wbmd6-c-gain-lbl').textContent = c.emissiveGain.toFixed(1) + 'x';
+        }
+        if (q('#wbmd6-p-spd')) c.proj.speed = Number(q('#wbmd6-p-spd').value) || 900;
+        if (q('#wbmd6-p-grav')) c.proj.gravity = Number(q('#wbmd6-p-grav').value) || 0;
+        if (q('#wbmd6-p-sg-lbl')) q('#wbmd6-p-sg-lbl').textContent = Math.round(c.proj.speed) + 'u/s | g ' + Number(c.proj.gravity).toFixed(2);
+        if (q('#wbmd6-p-cnt')) c.proj.burstCount = Math.max(1, Math.min(9, Number(q('#wbmd6-p-cnt').value) || 1));
+        if (q('#wbmd6-p-fan')) {
+          c.proj.fanDeg = Number(q('#wbmd6-p-fan').value) || 0;
+          if (q('#wbmd6-p-fan-lbl')) q('#wbmd6-p-fan-lbl').textContent = Math.round(c.proj.fanDeg) + ' deg';
+        }
+        if (q('#wbmd6-p-home')) c.proj.homingDeg = Math.max(0, Number(q('#wbmd6-p-home').value) || 0);
+        if (q('#wbmd6-p-splash')) c.proj.splashRadius = Math.max(0, Number(q('#wbmd6-p-splash').value) || 0);
+        if (q('#wbmd6-p-fx')) c.proj.trailFx = q('#wbmd6-p-fx').value;
+
+        var preview = pushEnemyViewportOverlay();
+        var tw = q('#wbmd6-traj-wrap');
+        if (tw && !rerenderFull) tw.innerHTML = renderTrajectorySvg(preview);
+        if (rerenderFull) render();
+      };
+
+      ['#wbmd6-c-name', '#wbmd6-c-chassis', '#wbmd6-c-mesh', '#wbmd6-c-scale', '#wbmd6-c-hp', '#wbmd6-c-tint',
+       '#wbmd6-p-cnt', '#wbmd6-p-home', '#wbmd6-p-splash', '#wbmd6-p-fx'].forEach(function (sid) {
+        var inp = q(sid);
+        if (inp) inp.addEventListener('change', function () { syncCompFields(false); });
+      });
+      ['#wbmd6-c-gain', '#wbmd6-p-spd', '#wbmd6-p-grav', '#wbmd6-p-fan'].forEach(function (sid) {
+        var sl = q(sid);
+        if (sl) sl.addEventListener('input', function () { syncCompFields(false); });
+      });
+
+      var addAtt = q('#wbmd6-add-att');
+      if (addAtt) {
+        addAtt.addEventListener('click', function () {
+          var role = valOf('wbmd6-att-role') || 'weakpoint';
+          var bone = valOf('wbmd6-att-bone') || 'chest';
+          var mesh = valOf('wbmd6-att-mesh').trim() || 'props/argent_core_cell';
+          var fsm = valOf('wbmd6-att-fsm');
+          state.comp.attachments.push({
+            id: 'att_' + (++state.attSeq),
+            role: role,
+            bone: bone,
+            mesh: mesh,
+            breakable: role === 'weakpoint' || role === 'shield',
+            wpHp: 300,
+            fsmTrigger: fsm
+          });
+          state.lastStatus = 'Attached ' + mesh + ' to ' + bone + (fsm ? (' (on break -> ' + fsm + ')') : '') + '.';
+          render();
+        });
+      }
+
+      Array.prototype.forEach.call(el.querySelectorAll('[data-del-att]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var idx = Number(btn.getAttribute('data-del-att'));
+          state.comp.attachments.splice(idx, 1);
+          render();
+        });
+      });
+
+      Array.prototype.forEach.call(el.querySelectorAll('[data-bone-role]'), function (inp) {
+        inp.addEventListener('change', function () {
+          var role = inp.getAttribute('data-bone-role');
+          state.boneMap[role] = inp.value.trim() || role;
+          pushEnemyViewportOverlay();
+        });
+      });
+
+      /* Retained MD6 pipeline actions */
       Array.prototype.forEach.call(el.querySelectorAll('[data-open]'), function (lnk) {
         lnk.addEventListener('click', function () {
           var rel = lnk.getAttribute('data-open');
@@ -461,38 +976,18 @@
         btn.addEventListener('click', function () {
           if (state.busy) return;
           var act = btn.getAttribute('data-act');
-          if (act === 'cook_actor') {
-            var src = valOf('wbmd6-src-path');
-            var p = {};
-            if (src) p.input_path = src;
-            callWb('cook_actor', p, 'Cooked actor declarations and assets.');
-          } else if (act === 'ingest_rig') {
-            callWb('ingest_rig', {
-              input_path: valOf('wbmd6-src-path'),
-              scale: Number(valOf('wbmd6-src-scale') || 1.0)
-            }, 'Imported skeletal rig.');
-          } else if (act === 'inspect_actor') {
-            refreshActorState();
+          if (act === 'ingest_rig') {
+            callWb('ingest_rig', { input_path: valOf('wbmd6-src-path'), scale: Number(valOf('wbmd6-src-scale') || 1.0) }, 'Imported skeletal rig.');
           } else if (act === 'fold_joint_budget') {
-            callWb('fold_joint_budget', {
-              max_joints: Number(valOf('wbmd6-max-joints') || 248),
-              fold_leaf_helpers: checkedOf('wbmd6-fold-helpers'),
-              enforce_simd_24: checkedOf('wbmd6-simd24')
-            }, 'Updated joint limits.');
+            callWb('fold_joint_budget', { max_joints: Number(valOf('wbmd6-max-joints') || 248), fold_leaf_helpers: checkedOf('wbmd6-fold-helpers'), enforce_simd_24: checkedOf('wbmd6-simd24') }, 'Updated joint limits.');
           } else if (act === 'add_socket') {
             var sname = valOf('wbmd6-sock-name').trim();
             if (!sname) return;
             var cur = (((state.recipe || {}).sockets || {}).items || []).slice();
-            cur.push({
-              name: sname,
-              joint: valOf('wbmd6-sock-joint').trim() || 'head',
-              origin: parseVec3(valOf('wbmd6-sock-off'), [0, 0, 2]),
-              angles: [0, 0, 0]
-            });
+            cur.push({ name: sname, joint: valOf('wbmd6-sock-joint').trim() || 'head', origin: parseVec3(valOf('wbmd6-sock-off'), [0, 0, 2]), angles: [0, 0, 0] });
             callWb('set_sockets', { sockets: cur, mirror_snapeditor: true }, 'Added attachment socket.');
           } else if (act === 'set_sockets') {
-            var curSocks = (((state.recipe || {}).sockets || {}).items || []);
-            callWb('set_sockets', { sockets: curSocks, mirror_snapeditor: true }, 'Synced attachment sockets.');
+            callWb('set_sockets', { sockets: (((state.recipe || {}).sockets || {}).items || []), mirror_snapeditor: true }, 'Synced attachment sockets.');
           } else if (act === 'xray_scan') {
             callWb('check_headshot_occlusion', { auto_tune: false }, 'Completed headshot line-of-sight check.');
           } else if (act === 'xray_autotune') {
@@ -502,46 +997,24 @@
           } else if (act === 'build_ragdoll_af') {
             callWb('build_ragdoll_af', { total_mass: Number(valOf('wbmd6-af-mass') || 180) }, 'Generated ragdoll declaration.');
           } else if (act === 'fit_editor_bounds') {
-            callWb('fit_editor_bounds', {
-              display_name: valOf('wbmd6-eb-name'),
-              editor_category: valOf('wbmd6-eb-cat'),
-              preview_sfx: valOf('wbmd6-eb-sfx'),
-              padding: Number(valOf('wbmd6-eb-pad') || 0.5)
-            }, 'Updated Toybox display and selection bounds.');
+            callWb('fit_editor_bounds', { display_name: valOf('wbmd6-eb-name'), editor_category: valOf('wbmd6-eb-cat'), preview_sfx: valOf('wbmd6-eb-sfx'), padding: Number(valOf('wbmd6-eb-pad') || 0.5) }, 'Updated Toybox display and selection bounds.');
           } else if (act === 'build_animweb') {
-            callWb('build_animweb', {
-              pain_policy: valOf('wbmd6-aw-policy'),
-              sync_death_health_ratio: Number(valOf('wbmd6-aw-gk-ratio') || 0.28),
-              strip_eternal_dizzy_fx: checkedOf('wbmd6-aw-strip-dizzy')
-            }, 'Updated animation state graph.');
+            callWb('build_animweb', { pain_policy: valOf('wbmd6-aw-policy'), sync_death_health_ratio: Number(valOf('wbmd6-aw-gk-ratio') || 0.28), strip_eternal_dizzy_fx: checkedOf('wbmd6-aw-strip-dizzy') }, 'Updated animation state graph.');
           } else if (act === 'author_sync_interaction') {
             var dist = Number(valOf('wbmd6-sy-dist') || 72);
-            callWb('author_sync_interaction', {
-              auto_align: true,
-              interactions: [{
-                name: state.actorName + '_gk_front',
-                approach: valOf('wbmd6-sy-app') || 'front',
-                sync_distance: dist,
-                attacker_offset: [dist, 0, 0],
-                victim_yaw_deg: Number(valOf('wbmd6-sy-yaw') || 180)
-              }]
-            }, 'Wrote glory kill sync declaration.');
+            callWb('author_sync_interaction', { auto_align: true, interactions: [{ name: state.actorName + '_gk_front', approach: valOf('wbmd6-sy-app') || 'front', sync_distance: dist, attacker_offset: [dist, 0, 0], victim_yaw_deg: Number(valOf('wbmd6-sy-yaw') || 180) }] }, 'Wrote glory kill sync declaration.');
           } else if (act === 'add_event') {
             var evs = (((state.recipe || {}).anim_events || {}).events || []).slice().map(function (e) {
               return { anim_alias: e.anim_alias, frame: e.clamped_frame, command: e.command, arg: e.arg };
             });
-            evs.push({
-              anim_alias: valOf('wbmd6-ev-alias').trim() || 'idle',
-              frame: Number(valOf('wbmd6-ev-frame') || 0),
-              command: valOf('wbmd6-ev-cmd').trim() || 'ae_sound',
-              arg: valOf('wbmd6-ev-arg').trim()
-            });
+            evs.push({ anim_alias: valOf('wbmd6-ev-alias').trim() || 'idle', frame: Number(valOf('wbmd6-ev-frame') || 0), command: valOf('wbmd6-ev-cmd').trim() || 'ae_sound', arg: valOf('wbmd6-ev-arg').trim() });
             callWb('author_anim_events', { events: evs }, 'Added animation frame event.');
           }
         });
       });
     }
 
+    render();
     refreshActorState();
   }
 

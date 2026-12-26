@@ -42,11 +42,35 @@
     ? SnapmapDecl.create(typeof DECL_SCHEMA !== 'undefined' ? DECL_SCHEMA : null)
     : null;
 
+  if (typeof DfIdeViewport !== 'undefined' && DfIdeViewport.CAMERA_PRESETS && !DfIdeViewport.CAMERA_PRESETS.walk) {
+    DfIdeViewport.CAMERA_PRESETS.walk = { label: 'Walk (83u Eye)', yaw: 0.0, pitch: -2.0, fov: 90.0, dist: 83.0 };
+  }
   var viewport = DfIdeViewport.create({ canvas: byId('viewportCanvas') });
   if (typeof window.DoomforgeViewport === 'undefined' && viewport) {
-    window.DoomforgeViewport = {
-      setPreviewFrame: function () { return viewport.requestFrame(); }
-    };
+    window.DoomforgeViewport = viewport;
+  }
+  if (window.DoomforgeViewport) {
+    var dvp = window.DoomforgeViewport;
+    dvp._p7State = dvp._p7State || { worldTool: null, worldToolOpts: null, worldScene: null, composerOverlays: {} };
+    if (typeof dvp.setWorldTool !== 'function') {
+      dvp.setWorldTool = function (toolName, toolOpts) {
+        dvp._p7State.worldTool = toolName || 'select';
+        dvp._p7State.worldToolOpts = toolOpts || null;
+        return viewport ? viewport.requestFrame() : Promise.resolve(null);
+      };
+    }
+    if (typeof dvp.setWorldScene !== 'function') {
+      dvp.setWorldScene = function (sceneOrPreview) {
+        dvp._p7State.worldScene = sceneOrPreview || null;
+        return viewport ? viewport.requestFrame() : Promise.resolve(null);
+      };
+    }
+    if (typeof dvp.setComposerOverlay !== 'function') {
+      dvp.setComposerOverlay = function (domain, overlayData) {
+        if (domain) dvp._p7State.composerOverlays[domain] = overlayData || null;
+        return viewport ? viewport.requestFrame() : Promise.resolve(null);
+      };
+    }
   }
   var ws = DfIdeWorkspace;
 
@@ -116,6 +140,8 @@
     crumbParts: [],
     breakpoints: {},
     visualInspector: null,
+    wbHostListener: null,
+    pendingStudioView: null,
     eventWaiters: {}
   };
 
@@ -1004,9 +1030,46 @@
   /* -------------------------------------------------------------------------
    * Creator-Language Domain Tabs + Right-Pane Workbench Mount
    * ------------------------------------------------------------------------- */
+  function viewGeneratedCodeInTab(relPath, fallbackText, categoryHint) {
+    var rel = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel) return;
+    var existsOnDisk = state.files.some(function (f) { return f.path.toLowerCase() === rel.toLowerCase(); });
+    if (existsOnDisk) {
+      var exact = rel;
+      for (var i = 0; i < state.files.length; i++) {
+        if (state.files[i].path.toLowerCase() === rel.toLowerCase()) { exact = state.files[i].path; break; }
+      }
+      switchSubTab('code');
+      post({ cmd: 'readFile', relPath: exact });
+      return;
+    }
+    if (state.modDir && !state.headlessSmoke && fallbackText != null && String(fallbackText).length > 0) {
+      switchSubTab('code');
+      post({ cmd: 'createFile', relPath: rel, content: String(fallbackText) });
+      return;
+    }
+    var cat = categoryHint || (/\.lua$/i.test(rel) ? 'lua' : (/\.json$/i.test(rel) ? 'json' : (/\.decl$/i.test(rel) ? 'decl' : 'text')));
+    state.openRelPath = rel;
+    state.openCategory = cat;
+    state.openEditable = false;
+    state.savedContent = String(fallbackText == null ? '' : fallbackText);
+    state.visualInspector = null;
+    var ta = byId('codeTextarea');
+    if (ta) {
+      ta.value = state.savedContent;
+      ta.readOnly = true;
+    }
+    setDirtyState(false);
+    mountCstTypedInspector([]);
+    switchSubTab('code');
+    syncEditorHeader();
+    syncEditorHighlightAndGutter();
+  }
+
   function mountActiveWorkbench() {
     var wbMount = byId('workbenchMount');
     var matFxBar = byId('matFxModeBar');
+    state.wbHostListener = null;
     if (!wbMount) return;
 
     var showMatFxSwitch = (state.activeDomain === 'material');
@@ -1028,16 +1091,51 @@
       return;
     }
 
+    var pendingView = state.pendingStudioView;
+    state.pendingStudioView = null;
     var wbKey = (state.activeDomain === 'material') ? state.matFxMode : state.activeDomain;
     var wbs = window.DfWorkbenches || {};
     var wbMod = wbs[wbKey];
     if (wbMod && typeof wbMod.mount === 'function') {
-      wbMod.mount(wbMount, {
+      wbMount.innerHTML = '';
+      var wbSlot = document.createElement('div');
+      wbSlot.className = 'df-wb-slot';
+      wbMount.appendChild(wbSlot);
+      wbMod.mount(wbSlot, {
+        initialView: pendingView,
         getModDir: function () { return state.modDir; },
         getOpenFile: function () { return state.openRelPath; },
-        openFile: function (rel) {
+        hasFile: function (rel) {
+          var n = String(rel || '').replace(/\\/g, '/').toLowerCase();
+          return state.files.some(function (f) { return f.path.toLowerCase() === n; });
+        },
+        openFile: function (rel, fallbackText) {
+          if (fallbackText != null) {
+            viewGeneratedCodeInTab(rel, fallbackText);
+            return;
+          }
           switchSubTab('code');
           post({ cmd: 'readFile', relPath: rel });
+        },
+        viewGeneratedCode: viewGeneratedCodeInTab,
+        openAiStateMachine: function () {
+          if (vscript) vscript.setMode('fsm');
+          switchSubTab('logic');
+        },
+        post: post,
+        callHost: function (payload, waitKind, timeoutMs) {
+          var p = waitKind ? waitForKind(waitKind, timeoutMs || 260).catch(function () { return null; }) : Promise.resolve(null);
+          post(payload);
+          return p;
+        },
+        onHostMessage: function (fn) {
+          state.wbHostListener = (typeof fn === 'function') ? fn : null;
+        },
+        setCameraView: function (viewName) {
+          return viewport ? viewport.setCameraView(viewName) : Promise.resolve(null);
+        },
+        getCameraView: function () {
+          return viewport ? viewport.getStats().camView : 'perspective';
         },
         toast: toast,
         callWorkbench: function (wbId, action, paramsObj) {
@@ -1148,6 +1246,31 @@
     add('Views', 'Open Frame Timeline', 'clock', 'teal', function () {
       switchSubTab('timeline');
     }, { keywords: 'dope sheet keyframe curve animation events' });
+    add('Views', 'Open 3D World & Terrain Builder', 'layers', 'module', function () {
+      state.pendingStudioView = 'blockout';
+      switchDomainWorkbench('world');
+    }, { suggested: true, keywords: 'csg brush room volume navmesh blockout doorway 512x256' });
+    add('Views', 'Open Terrain Sculpt & Walkability Studio', 'mountain', 'module', function () {
+      state.pendingStudioView = 'terrain';
+      switchDomainWorkbench('world');
+    }, { keywords: 'heightfield terrain sculpt paint slope 46 deg' });
+    add('Views', 'Open WYSIWYG HUD & 3D Screen Designer', 'film', 'violet', function () {
+      state.pendingStudioView = 'hud';
+      switchDomainWorkbench('hud');
+    }, { suggested: true, keywords: 'visor reticle widget snap grid bswf terminal ui' });
+    add('Views', 'Open Enemy & Projectile Composer', 'skull', 'rust', function () {
+      state.pendingStudioView = 'composer';
+      switchDomainWorkbench('md6');
+    }, { suggested: true, keywords: 'demon kitbash rig projectile trajectory boss' });
+    add('Views', 'Open Weapon Spread & Recoil Studio', 'crosshair', 'rust', function () {
+      state.pendingStudioView = 'feel';
+      switchDomainWorkbench('weapons');
+    }, { keywords: 'ballistics pellet recoil ammo cheatkeep gun' });
+    add('Views', 'Open Particle & Vector-Field FX Composer', 'sparkles', 'violet', function () {
+      state.matFxMode = 'fx';
+      state.pendingStudioView = 'composer';
+      switchDomainWorkbench('material');
+    }, { keywords: 'emitter ribbon fga vortex curl particle effect' });
     add('Views', 'Toggle Explorer', 'panel-left', 'muted', function () { layout.toggleExplorer(); }, { hint: 'Ctrl+B', keywords: 'sidebar files' });
     add('Views', 'Toggle Bottom Dock', 'panel-bottom', 'muted', toggleBottomDock, { hint: 'Ctrl+J', keywords: 'panel problems output' });
     add('Views', 'Toggle 3D Viewport', 'box', 'muted', function () { layout.toggleViewport(); });
@@ -1165,8 +1288,9 @@
     [0, 6, 7, 8, 2, 1, 5, 3, 4, 9].forEach(function (m) {
       add('Shading', 'Shading: ' + DfIdeViewport.PASS_NAMES[m], 'eye', 'violet', function () { viewport.setDebugMode(m); }, { keywords: 'render pass view mode' });
     });
-    ['perspective', 'front', 'right', 'top'].forEach(function (v) {
-      add('Camera', 'Camera: ' + DfIdeViewport.CAMERA_PRESETS[v].label, 'focus', 'blue', function () { viewport.setCameraView(v); }, { keywords: 'view angle' });
+    ['perspective', 'walk', 'front', 'right', 'top'].forEach(function (v) {
+      if (!DfIdeViewport.CAMERA_PRESETS[v]) return;
+      add('Camera', 'Camera: ' + DfIdeViewport.CAMERA_PRESETS[v].label, 'focus', 'blue', function () { viewport.setCameraView(v); }, { keywords: 'view angle 83u eye' });
     });
     [['appearance', 'Appearance', 'monitor'], ['paths', 'Game Paths', 'hard-drive'], ['verification', 'Verification', 'shield'], ['rendering', 'Rendering', 'eye']].forEach(function (s) {
       add('Settings', 'Settings: ' + s[1], s[2], 'muted', function () { modals.openSettingsModal(s[0]); });
@@ -1694,8 +1818,100 @@
         timelineSafeMaxFrame: tlSt.safeMaxFrame,
         paletteCommandsOk: true
       };
+
+      /* 11c. Phase 7 From-Scratch Visual Creation Studios (Worlds, HUD, Enemy, Weapon, FX) */
+      var camSelEl = byId('viewportCameraSelect');
+      var hasWalkOpt = !!(camSelEl && camSelEl.querySelector('option[value="walk"]'));
+      if (!hasWalkOpt) {
+        throw new Error('Missing Walk (83u Eye) option on #viewportCameraSelect');
+      }
+      var walkCamSt = await viewport.setCameraView('walk');
+      if (!walkCamSt || walkCamSt.camView !== 'walk') {
+        throw new Error('Walk (83u Eye) camera preset failed to activate');
+      }
+      await viewport.setCameraView('perspective');
+
+      byId('tabDomainWorlds').click();
+      await waitFrames(10);
+      var worldBrushCells = document.querySelectorAll('#workbenchMount [data-add-brush]').length;
+      var worldVolCells = document.querySelectorAll('#workbenchMount [data-add-vol]').length;
+      var worldViewMapBtn = byId('wbwd-view-map');
+      if (worldBrushCells < 6 || worldVolCells < 7 || !worldViewMapBtn) {
+        throw new Error('Phase 7 World Builder Blockout & Volumes missing creation controls');
+      }
+      var terrainTabBtn = document.querySelector('#workbenchMount [data-wmode="terrain"]');
+      if (!terrainTabBtn) throw new Error('Missing Terrain mode tab in World Builder');
+      terrainTabBtn.click();
+      await waitFrames(8);
+      var sculptToolCount = document.querySelectorAll('#workbenchMount [data-sculpt-op]').length;
+      if (sculptToolCount < 7) {
+        throw new Error('Expected 7 Terrain Sculpt & Paint tools, got ' + sculptToolCount);
+      }
+
+      byId('tabDomainHud').click();
+      await waitFrames(10);
+      var hudStageEl = byId('wbhudStageWrap');
+      var hudStageH = hudStageEl ? hudStageEl.getBoundingClientRect().height : 0;
+      var hudViewCodeBtn = byId('wbhudViewCodeBtn');
+      if (hudStageH < 300 || !hudViewCodeBtn) {
+        throw new Error('Phase 7 WYSIWYG HUD stage must be >= 300px tall with View HUD Code (got ' + hudStageH + 'px)');
+      }
+
+      byId('tabDomainActors').click();
+      await waitFrames(10);
+      var enemyCompBtn = document.querySelector('#workbenchMount [data-tab="composer"]');
+      var enemyViewDeclBtn = byId('wbmd6-view-decl');
+      if (!enemyCompBtn || !enemyViewDeclBtn) {
+        throw new Error('Phase 7 Enemy & Projectile Composer missing Composer sub-view or View Decl');
+      }
+
+      byId('tabDomainWeapons').click();
+      await waitFrames(10);
+      var spreadSvgEl = byId('wbwSpreadSvg');
+      var recoilSvgEl = byId('wbwRecoilSvg');
+      var wpnViewDeclBtn = byId('btnWbwViewDecl');
+      if (!spreadSvgEl || !recoilSvgEl || !wpnViewDeclBtn) {
+        throw new Error('Phase 7 Weapon Feel studio missing spread/recoil SVGs or View Decl');
+      }
+
+      byId('tabDomainMaterials').click();
+      byId('btnMatFxParticles').click();
+      await waitFrames(10);
+      var fxFieldSvg = byId('wbmfVectorFieldSvg');
+      var fxViewFgaBtn = byId('wbmfFxViewFgaBtn');
+      if (!fxFieldSvg || !fxViewFgaBtn) {
+        throw new Error('Phase 7 FX & Vector-Field Composer missing field visualizer or View .fga');
+      }
+      byId('btnMatFxMaterial').click();
+
+      var p7Items = paletteItems();
+      var hasP7World = p7Items.some(function (x) { return x.label === 'Open 3D World & Terrain Builder'; });
+      var hasP7Hud = p7Items.some(function (x) { return x.label === 'Open WYSIWYG HUD & 3D Screen Designer'; });
+      var hasP7Enemy = p7Items.some(function (x) { return x.label === 'Open Enemy & Projectile Composer'; });
+      var hasP7Wpn = p7Items.some(function (x) { return x.label === 'Open Weapon Spread & Recoil Studio'; });
+      var hasP7Fx = p7Items.some(function (x) { return x.label === 'Open Particle & Vector-Field FX Composer'; });
+      if (!hasP7World || !hasP7Hud || !hasP7Enemy || !hasP7Wpn || !hasP7Fx) {
+        throw new Error('Missing Phase 7 studio entries in Ctrl+K Command Palette');
+      }
+      receipt.phase7Studios = {
+        walkCamera83uOk: true,
+        worldBrushTools: worldBrushCells,
+        worldVolumeTools: worldVolCells,
+        terrainSculptTools: sculptToolCount,
+        hudStageHeightPx: Math.round(hudStageH),
+        enemyComposerOk: true,
+        weaponSpreadRecoilOk: true,
+        fxVectorFieldOk: true,
+        paletteStudiosOk: true
+      };
+
+      if (targetDecl && state.openRelPath !== targetDecl) {
+        var restDeclP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await restDeclP;
+      }
       byId('tabDomainFiles').click();
-      await waitFrames(15);
+      await waitFrames(10);
 
       /* 12. Shading passes, camera presets and gizmo overlays all render non-blank */
       var passSel = byId('viewportPassSelect');
@@ -1842,6 +2058,34 @@
         };
       } else {
         receipt.studioPipeSwitch = { tested: false, listening: state.studioPipeListening };
+      }
+
+      /* 17. Post-pipe Phase 7 1440x900 visual verification screenshots (after pipe_client finished) */
+      if (state.hasScreenshotDir) {
+        byId('tabDomainWorlds').click();
+        await waitFrames(8);
+        await captureNamedScreenshot(dark ? 'doomforge_phase7_world_dark.png' : 'doomforge_phase7_world_light.png');
+        if (!dark) {
+          var tBtn2 = document.querySelector('#workbenchMount [data-wmode="terrain"]');
+          if (tBtn2) { tBtn2.click(); await waitFrames(8); await captureNamedScreenshot('doomforge_phase7_terrain_light.png'); }
+        }
+        byId('tabDomainHud').click();
+        await waitFrames(8);
+        await captureNamedScreenshot(dark ? 'doomforge_phase7_hud_dark.png' : 'doomforge_phase7_hud_light.png');
+        if (dark) {
+          byId('tabDomainActors').click();
+          await waitFrames(8);
+          await captureNamedScreenshot('doomforge_phase7_enemy_dark.png');
+          byId('tabDomainWeapons').click();
+          await waitFrames(8);
+          await captureNamedScreenshot('doomforge_phase7_weapon_dark.png');
+          byId('tabDomainMaterials').click();
+          byId('btnMatFxParticles').click();
+          await waitFrames(8);
+          await captureNamedScreenshot('doomforge_phase7_fx_dark.png');
+          byId('btnMatFxMaterial').click();
+        }
+        byId('tabDomainFiles').click();
       }
 
       receipt.ok = true;
@@ -2046,6 +2290,18 @@
              msg.kind === 'vscriptInspectResult') {
       if (vscript) vscript.onHostMessage(msg);
       if (timeline) timeline.onHostMessage(msg);
+    }
+    else if (msg.kind === 'worldeditScene' || msg.kind === 'worldeditSculpted' ||
+             msg.kind === 'worldeditExportResult' || msg.kind === 'composerListResult' ||
+             msg.kind === 'composerDocLoaded' || msg.kind === 'composerPreviewResult' ||
+             msg.kind === 'composerCompileResult') {
+      if (msg.kind === 'worldeditExportResult' || msg.kind === 'composerCompileResult') {
+        logOutput((msg.domain || msg.roomName || 'composer') + ' compile: ' + (msg.ok ? 'done' : (msg.error || 'failed')), msg.ok ? 'ok' : 'warn');
+      }
+    }
+
+    if (typeof state.wbHostListener === 'function') {
+      try { state.wbHostListener(msg); } catch (e) {}
     }
 
     notifyWaiters(msg);

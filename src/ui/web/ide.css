@@ -3262,3 +3262,565 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+
+/* 8. Phase 7 From-Scratch Visual Creation Studios (Worlds, HUD, Enemy, Weapon, FX)
+ * Flush edge-to-edge 0px structural panes, 1px hairline divisions, two-column property
+ * grids, and strictly studio.css custom properties across Dark and Light themes.
+ */
+.p7-studio {
+  margin: -12px -14px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text);
+}
+
+.p7-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.p7-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.p7-toolbar .df-tool-select,
+.p7-toolbar select,
+.p7-toolbar input[type=text] {
+  height: 22px;
+  font-size: 11px;
+  min-width: 56px;
+}
+
+.p7-toolbar .btn.st-btn,
+.p7-toolbar .btn.st-btn.small,
+.p7-subbar .btn.st-btn.small {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.p7-modebar {
+  display: flex;
+  align-items: stretch;
+  height: 29px;
+  min-height: 29px;
+  padding: 0 6px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.p7-modebar::-webkit-scrollbar {
+  display: none;
+}
+
+.p7-modetab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-top: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.p7-modetab:hover {
+  color: var(--text);
+}
+
+.p7-modetab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.p7-modetab .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.p7-subbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 6px;
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 10.5px;
+}
+
+.p7-subbar::-webkit-scrollbar {
+  display: none;
+}
+
+.p7-subbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.p7-subbar select,
+.p7-subbar input[type=number],
+.p7-subbar input[type=text] {
+  height: 22px;
+  font-size: 11px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.p7-cat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 8px 0 10px;
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.p7-cat-head > .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.p7-cat-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.p7-cat-head .btn.st-btn.small {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 10.5px;
+}
+
+/* Flush hairline creation & sculpt tool grids (zero pill walls, zero rounded cards) */
+.p7-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.p7-tool-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.p7-tool-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.p7-tool-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.p7-tool-cell > .ui-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.p7-tool-cell > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.p7-tool-cell:hover {
+  background: var(--panel2);
+}
+
+.p7-tool-cell.active {
+  background: var(--sel);
+  color: var(--selText);
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
+}
+
+/* Flush scene outliner & layer stack rows */
+.p7-outliner {
+  display: flex;
+  flex-direction: column;
+  max-height: 172px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.p7-outliner-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 25px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.p7-outliner-row:last-child {
+  border-bottom: 0;
+}
+
+.p7-outliner-row:hover {
+  background: var(--panel2);
+}
+
+.p7-outliner-row.selected {
+  background: var(--sel);
+  color: var(--selText);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.p7-outliner-row.is-hidden {
+  opacity: 0.55;
+}
+
+.p7-outliner-row > .ui-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.p7-outliner-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.p7-outliner-meta {
+  flex: none;
+  color: var(--muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.p7-outliner-row.selected .p7-outliner-meta {
+  color: var(--selText);
+  opacity: 0.85;
+}
+
+.p7-mini-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.p7-mini-btn .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.p7-mini-btn:hover {
+  background: var(--panel2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.p7-mini-btn.on {
+  color: var(--accentStrongText);
+}
+
+/* Flush two-column desktop property grid for studio inspectors (38% / 62%) */
+.p7-pg {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+.p7-pg-row {
+  display: grid;
+  grid-template-columns: 38% 62%;
+  align-items: center;
+  min-height: 29px;
+  border-bottom: 1px solid var(--border);
+}
+
+.p7-pg-lbl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 8px 0 10px;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p7-pg-ctl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  min-width: 0;
+}
+
+.p7-pg-ctl input[type=text],
+.p7-pg-ctl input[type=number],
+.p7-pg-ctl select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 23px;
+  font-size: 11px;
+}
+
+.p7-pg-ctl input[type=range] {
+  flex: 1 1 auto;
+  min-width: 56px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.p7-pg-ctl input[type=color] {
+  width: 24px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  background: var(--field);
+  flex: none;
+  cursor: pointer;
+}
+
+.p7-unit {
+  flex: none;
+  color: var(--muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.p7-vec3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 6-face CSG push-pull nudger bar */
+.p7-nudge-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.p7-nudge-btn {
+  height: 21px;
+  padding: 0 6px;
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  background: var(--panel2);
+  color: var(--text);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.p7-nudge-btn:hover {
+  border-color: var(--accent);
+  background: var(--sel);
+  color: var(--selText);
+}
+
+/* Flush visual canvases & dual ballistic stages */
+.p7-stage {
+  position: relative;
+  width: 100%;
+  background: var(--field);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.p7-hud-stage {
+  height: 316px;
+  min-height: 316px;
+  user-select: none;
+  touch-action: none;
+}
+
+.p7-hud-svg,
+.p7-vis-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.p7-dual-stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--border);
+  background: var(--field);
+}
+
+.p7-dual-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.p7-dual-pane:last-child {
+  border-right: 0;
+}
+
+.p7-dual-cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 9-point responsive anchor pin matrix */
+.p7-pin-grid {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 15px);
+  grid-template-rows: repeat(3, 15px);
+  gap: 2px;
+  flex: none;
+}
+
+.p7-pin-btn {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 3px;
+  background: var(--field);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.p7-pin-btn::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.p7-pin-btn:hover {
+  border-color: var(--accent);
+}
+
+.p7-pin-btn.active {
+  border-color: var(--accent);
+  background: var(--sel);
+}
+
+.p7-pin-btn.active::after {
+  background: var(--accent);
+  width: 5px;
+  height: 5px;
+}
+
+.p7-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 25px;
+  padding: 2px 10px;
+  background: var(--chrome);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.p7-pad-body {
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
