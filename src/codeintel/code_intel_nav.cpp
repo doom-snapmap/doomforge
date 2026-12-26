@@ -1,0 +1,1615 @@
+/* code_intel_nav.cpp -- Ctrl+Click / F12 definition & bidirectional visual-node
+ * resolver (`mod_file`, `stock_asset`, `lua_symbol`, `visual_node`), `.md6.decl` /
+ * `.bmd6skl` / `.bmd6model` rig symbol extractor, and < 8 ms Tier-A in-memory fast
+ * structural, 263-decl schema, enum, list-count, anim-frame, and Lua co-op realm
+ * linter + atomic quick-fix engine.
+ * Pure 7-bit ASCII.
+ */
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include "code_intel_internal.h"
+
+extern "C" {
+#include "lua.h"
+#include "lauxlib.h"
+}
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace dfci {
+
+/* =========================================================================
+ * .md6 Rig Symbol Extractor (.md6.decl, .bmd6skl, .bmd6model -- Mod or Stock)
+ * ========================================================================= */
+
+static bool load_mod_or_stock_bytes_unlocked(const df_code_intel_ctx_t *ctx,
+                                             const std::string &logical_or_rel,
+                                             const std::vector<std::string> &prefixes,
+                                             const std::vector<std::string> &exts,
+                                             std::vector<uint8_t> &out_bytes,
+                                             std::string &out_resolved_path)
+{
+    out_bytes.clear();
+    out_resolved_path.clear();
+    if (logical_or_rel.empty()) return false;
+
+    std::string clean = ci_to_forward(logical_or_rel);
+    while (!clean.empty() && clean.front() == '/') clean.erase(0, 1);
+
+    std::vector<std::string> candidates;
+    candidates.push_back(clean);
+    for (const std::string &ext : exts) {
+        if (!ci_ends_with_ci(clean, ext)) candidates.push_back(clean + ext);
+    }
+    std::string stem_no_ext = ci_strip_ext(clean);
+    for (const std::string &ext : exts) {
+        candidates.push_back(stem_no_ext + ext);
+    }
+    for (const std::string &pfx : prefixes) {
+        if (!ci_starts_with_ci(clean, pfx)) {
+            candidates.push_back(pfx + clean);
+            for (const std::string &ext : exts) {
+                if (!ci_ends_with_ci(clean, ext)) candidates.push_back(pfx + clean + ext);
+                candidates.push_back(pfx + stem_no_ext + ext);
+            }
+        }
+    }
+
+    /* 1. Probe mod_dir first */
+    if (ctx && !ctx->mod_dir.empty()) {
+        for (const std::string &cand : candidates) {
+            std::string clow = ci_lower(cand);
+            auto it = ctx->mod_file_by_low.find(clow);
+            std::string rel_hit = (it != ctx->mod_file_by_low.end()) ? it->second : cand;
+            std::string abs_p = ci_path_join(ctx->mod_dir, rel_hit);
+            if (df_cli_file_exists(abs_p.c_str()) && ci_read_file_bytes(abs_p, out_bytes)) {
+                out_resolved_path = ci_to_forward(rel_hit);
+                return true;
+            }
+        }
+    }
+
+    /* 2. Probe DOOM 2016 stock archives if warm */
+    if (ctx && ctx->core && ctx->core->initialized && ctx->core->has_doom_install) {
+        for (const std::string &cand : candidates) {
+            unsigned char *sbytes = nullptr;
+            size_t slen = 0;
+            if (df_core_stock_read(ctx->core, cand.c_str(), &sbytes, &slen) && sbytes) {
+                out_bytes.assign(sbytes, sbytes + slen);
+                std::free(sbytes);
+                out_resolved_path = cand;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void parse_md6_decl_text(const std::string &txt,
+                                const df_code_intel_ctx_t *ctx,
+                                RigSymbolSet &out_set)
+{
+    int depth = 0;
+    int tag_depth = -1;
+    std::string cur_tag;
+    int cur_tag_line = 1;
+
+    int anim_depth = -1;
+    std::string cur_anim_alias;
+    std::string cur_anim_path;
+
+    size_t p = 0;
+    int line_no = 1;
+    while (p <= txt.size()) {
+        size_t e = txt.find('\n', p);
+        std::string raw_ln = txt.substr(p, e == std::string::npos ? std::string::npos : e - p);
+        size_t cmt = raw_ln.find("//");
+        if (cmt != std::string::npos) raw_ln.erase(cmt);
+        std::string s = ci_trim(raw_ln);
+
+        int opens = 0, closes = 0;
+        bool in_q = false;
+        for (char c : s) {
+            if (c == '"') in_q = !in_q;
+            else if (!in_q && c == '{') opens++;
+            else if (!in_q && c == '}') closes++;
+        }
+
+        auto first_quoted = [](const std::string &str, size_t from, size_t *after_q = nullptr) -> std::string {
+            size_t q1 = str.find('"', from);
+            size_t q2 = (q1 != std::string::npos) ? str.find('"', q1 + 1) : std::string::npos;
+            if (q1 != std::string::npos && q2 != std::string::npos) {
+                if (after_q) *after_q = q2 + 1;
+                return str.substr(q1 + 1, q2 - q1 - 1);
+            }
+            return std::string();
+        };
+
+        if (!s.empty()) {
+            if (out_set.mesh_path.empty() && ci_starts_with_ci(s, "mesh") &&
+                s.size() > 4 && (std::isspace((unsigned char)s[4]) || s[4] == '=' || s[4] == '"')) {
+                out_set.mesh_path = ci_to_forward(first_quoted(s, 4));
+            } else if (out_set.skel_path.empty() && ci_starts_with_ci(s, "skeleton") &&
+                       s.size() > 8 && (std::isspace((unsigned char)s[8]) || s[8] == '=' || s[8] == '"')) {
+                out_set.skel_path = ci_to_forward(first_quoted(s, 8));
+            } else if (ci_starts_with_ci(s, "tag") && s.size() > 3 &&
+                       (std::isspace((unsigned char)s[3]) || s[3] == '"') && opens > closes) {
+                std::string tname = first_quoted(s, 3);
+                if (!tname.empty()) {
+                    cur_tag = tname;
+                    cur_tag_line = line_no;
+                    tag_depth = depth + 1;
+                }
+            } else if (tag_depth > 0 && ci_starts_with_ci(s, "parent") && s.size() > 6 &&
+                       (std::isspace((unsigned char)s[6]) || s[6] == '=' || s[6] == '"')) {
+                std::string pj = first_quoted(s, 6);
+                if (!cur_tag.empty()) {
+                    out_set.tags.push_back({ cur_tag, pj, cur_tag_line });
+                    cur_tag.clear();
+                }
+            } else if (ci_starts_with_ci(s, "anim") && s.size() > 4 &&
+                       (std::isspace((unsigned char)s[4]) || s[4] == '"') && !ci_starts_with_ci(s, "animaliases") &&
+                       !ci_starts_with_ci(s, "animfile") && !ci_starts_with_ci(s, "animweb")) {
+                size_t after1 = 4;
+                std::string q1 = first_quoted(s, 4, &after1);
+                std::string q2 = first_quoted(s, after1);
+                if (!q1.empty() && !q2.empty()) {
+                    RigClipInfo cl;
+                    cl.alias = q1;
+                    cl.path = ci_to_forward(q2);
+                    if (ctx) {
+                        std::string k = ci_lower(ci_strip_ext(cl.path));
+                        auto fit = ctx->anim_frames_by_key.find(k);
+                        if (fit != ctx->anim_frames_by_key.end()) cl.num_frames = fit->second;
+                    }
+                    out_set.clips.push_back(std::move(cl));
+                } else if (!q1.empty() && opens > closes) {
+                    cur_anim_alias = q1;
+                    cur_anim_path.clear();
+                    anim_depth = depth + 1;
+                }
+            } else if (anim_depth > 0 && ci_starts_with_ci(s, "animFile") && s.size() > 8) {
+                cur_anim_path = ci_to_forward(first_quoted(s, 8));
+            } else if (out_set.mesh_path.empty()) {
+                /* If caller passed an entity `.decl` referencing `model "meshes/..."`, follow it */
+                for (const char *mk : { "model", "handsModelMD6", "thirdPersonMD6" }) {
+                    size_t kl = std::strlen(mk);
+                    if (ci_starts_with_ci(s, mk) && s.size() > kl &&
+                        (std::isspace((unsigned char)s[kl]) || s[kl] == '=' || s[kl] == '"')) {
+                        std::string mref = ci_to_forward(first_quoted(s, kl));
+                        if (!mref.empty()) {
+                            out_set.rig_path = mref;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        depth += opens - closes;
+        if (tag_depth > 0 && depth < tag_depth) {
+            if (!cur_tag.empty()) {
+                out_set.tags.push_back({ cur_tag, "", cur_tag_line });
+                cur_tag.clear();
+            }
+            tag_depth = -1;
+        }
+        if (anim_depth > 0 && depth < anim_depth) {
+            if (!cur_anim_alias.empty()) {
+                RigClipInfo cl;
+                cl.alias = cur_anim_alias;
+                cl.path = cur_anim_path.empty() ? cur_anim_alias : cur_anim_path;
+                if (ctx) {
+                    std::string k = ci_lower(ci_strip_ext(cl.path));
+                    auto fit = ctx->anim_frames_by_key.find(k);
+                    if (fit != ctx->anim_frames_by_key.end()) cl.num_frames = fit->second;
+                }
+                out_set.clips.push_back(std::move(cl));
+                cur_anim_alias.clear();
+                cur_anim_path.clear();
+            }
+            anim_depth = -1;
+        }
+
+        if (e == std::string::npos) break;
+        p = e + 1;
+        line_no++;
+    }
+}
+
+bool ci_extract_rig_symbols(df_code_intel_ctx_t *ctx,
+                            const std::string &rig_or_decl_rel_path,
+                            RigSymbolSet &out_set)
+{
+    out_set = RigSymbolSet();
+    std::string target = ci_trim(ci_to_forward(rig_or_decl_rel_path));
+    if (target.empty()) return false;
+    std::string key_low = ci_lower(target);
+
+    if (ctx) {
+        std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+        auto it = ctx->rig_cache.find(key_low);
+        if (it != ctx->rig_cache.end()) {
+            out_set = it->second;
+            return out_set.ok;
+        }
+    }
+
+    RigSymbolSet res;
+    res.rig_path = target;
+
+    std::shared_lock<std::shared_mutex> rlk;
+    if (ctx) rlk = std::shared_lock<std::shared_mutex>(ctx->mu);
+
+    auto load_decl_and_follow = [&](const std::string &decl_cand) {
+        std::vector<uint8_t> dbytes;
+        std::string resolved;
+        if (load_mod_or_stock_bytes_unlocked(ctx, decl_cand,
+                                             { "", "meshes/", "decls/md6def/", "generated/decls/md6def/", "entities/" },
+                                             { ".md6.decl", ".decl" }, dbytes, resolved)) {
+            std::string prev_rig = res.rig_path;
+            res.rig_path = resolved;
+            std::string txt(reinterpret_cast<const char *>(dbytes.data()), dbytes.size());
+            parse_md6_decl_text(txt, ctx, res);
+            /* If it was an entity `.decl` hopping to an `.md6` rig path, follow once */
+            if (res.mesh_path.empty() && res.skel_path.empty() &&
+                res.tags.empty() && res.rig_path != resolved && !res.rig_path.empty()) {
+                std::string hop = res.rig_path;
+                if (load_mod_or_stock_bytes_unlocked(ctx, hop,
+                                                     { "", "meshes/", "decls/md6def/", "generated/decls/md6def/" },
+                                                     { ".md6.decl", ".decl" }, dbytes, resolved)) {
+                    res.rig_path = resolved;
+                    std::string txt2(reinterpret_cast<const char *>(dbytes.data()), dbytes.size());
+                    parse_md6_decl_text(txt2, ctx, res);
+                }
+            }
+        }
+    };
+
+    if (ci_ends_with_ci(target, ".bmd6skl")) {
+        res.skel_path = target;
+    } else if (ci_ends_with_ci(target, ".bmd6model")) {
+        res.mesh_path = target;
+    } else {
+        load_decl_and_follow(target);
+        if (res.mesh_path.empty()) res.mesh_path = ci_strip_ext(target) + ".bmd6model";
+    }
+
+    /* Parse .bmd6model for submeshes and embedded skeleton_name */
+    if (!res.mesh_path.empty()) {
+        std::vector<uint8_t> mbytes;
+        std::string mres;
+        if (load_mod_or_stock_bytes_unlocked(ctx, res.mesh_path,
+                                             { "", "meshes/", "generated/model/md6/" },
+                                             { ".bmd6model" }, mbytes, mres)) {
+            res.mesh_path = mres;
+            df_md6mesh_parsed_t parsed_mesh;
+            std::memset(&parsed_mesh, 0, sizeof(parsed_mesh));
+            df_diag_list_t quiet;
+            df_diag_list_init(&quiet);
+            if (df_md6mesh_parse(mbytes.data(), mbytes.size(), &parsed_mesh, &quiet)) {
+                if (res.skel_path.empty() && parsed_mesh.skeleton_name[0]) {
+                    res.skel_path = ci_to_forward(parsed_mesh.skeleton_name);
+                }
+                for (uint32_t i = 0; i < parsed_mesh.mesh_count; i++) {
+                    RigSubmeshInfo sm;
+                    sm.name = parsed_mesh.meshes[i].name;
+                    sm.material = parsed_mesh.meshes[i].material;
+                    sm.verts = parsed_mesh.meshes[i].num_verts;
+                    sm.tris = parsed_mesh.meshes[i].num_tris;
+                    res.submeshes.push_back(std::move(sm));
+                }
+                df_md6mesh_free(&parsed_mesh);
+            }
+            df_diag_list_free(&quiet);
+        }
+    }
+
+    if (res.skel_path.empty()) {
+        std::string stem = ci_strip_ext(target);
+        if (ci_ends_with_ci(stem, ".md6")) stem = stem.substr(0, stem.size() - 4);
+        res.skel_path = stem + ".bmd6skl";
+    }
+
+    /* Parse .bmd6skl for exact joint names, indices, and parent hierarchy */
+    if (!res.skel_path.empty()) {
+        std::vector<uint8_t> sbytes;
+        std::string sres;
+        if (load_mod_or_stock_bytes_unlocked(ctx, res.skel_path,
+                                             { "", "meshes/", "generated/skeleton/md6/" },
+                                             { ".bmd6skl" }, sbytes, sres)) {
+            res.skel_path = sres;
+            df_md6skl_parsed_t parsed_skl;
+            std::memset(&parsed_skl, 0, sizeof(parsed_skl));
+            df_diag_list_t quiet;
+            df_diag_list_init(&quiet);
+            if (df_md6skl_parse(sbytes.data(), sbytes.size(), &parsed_skl, &quiet)) {
+                res.crc = parsed_skl.crc;
+                res.joints.reserve(parsed_skl.num_joints);
+                for (uint16_t j = 0; j < parsed_skl.num_joints; j++) {
+                    RigJointInfo ji;
+                    ji.name = parsed_skl.joints[j].name;
+                    ji.index = (int)j;
+                    ji.parent = (int)parsed_skl.joints[j].parent;
+                    if (ji.parent >= 0 && ji.parent < (int)parsed_skl.num_joints) {
+                        ji.parent_name = parsed_skl.joints[ji.parent].name;
+                    }
+                    res.joints.push_back(std::move(ji));
+                }
+                df_md6skl_free(&parsed_skl);
+            }
+            df_diag_list_free(&quiet);
+        }
+    }
+
+    /* Enrich clip numFrames if .bmd6anim exists on disk and wasn't pre-indexed */
+    for (auto &cl : res.clips) {
+        if (cl.num_frames <= 0 && !cl.path.empty()) {
+            std::vector<uint8_t> abytes;
+            std::string ares;
+            if (load_mod_or_stock_bytes_unlocked(ctx, cl.path,
+                                                 { "", "animations/", "meshes/", "generated/anim/md6/" },
+                                                 { ".bmd6anim" }, abytes, ares)) {
+                df_md6anim_info_t ainfo;
+                std::memset(&ainfo, 0, sizeof(ainfo));
+                df_diag_list_t quiet;
+                df_diag_list_init(&quiet);
+                if (df_md6anim_inspect(abytes.data(), abytes.size(), &ainfo, &quiet)) {
+                    cl.num_frames = (int)ainfo.num_frames;
+                    cl.fps = ainfo.frame_rate > 0 ? (int)ainfo.frame_rate : 30;
+                }
+                df_diag_list_free(&quiet);
+            }
+        }
+    }
+
+    res.ok = !res.joints.empty() || !res.tags.empty() || !res.submeshes.empty() || !res.clips.empty();
+    if (rlk.owns_lock()) rlk.unlock();
+
+    if (ctx && res.ok) {
+        std::unique_lock<std::shared_mutex> wlk(ctx->mu);
+        ctx->rig_cache[key_low] = res;
+    }
+    out_set = std::move(res);
+    return out_set.ok;
+}
+
+/* =========================================================================
+ * Tier-A (< 8 ms) In-Memory Fast Linter & Quick-Fix Builder
+ * ========================================================================= */
+
+static void lint_decl_fast(df_code_intel_ctx_t *ctx,
+                           const std::string &rel_path,
+                           const char *buf,
+                           size_t len,
+                           df_diag_list_t *out_diags)
+{
+    const GlobalSchema &gs = global_schema();
+    const CiDeclType *file_dt = resolve_decl_type_for_path(rel_path);
+
+    /* 1. Single-pass brace / string / block-comment balance + line table */
+    struct OpenBrace {
+        int line = 1;
+        std::string header_key;
+        int num_declared = -1;
+        int num_line = 0;
+        std::string num_raw_tok;
+        int item_count = 0;
+        int struct_id = -1;
+    };
+
+    std::string top_arch_name;
+    const CiArchetype *top_arch = nullptr;
+    std::string entity_class;
+    int root_struct_id = (file_dt && file_dt->struct_id >= 0) ? file_dt->struct_id : -1;
+    if (file_dt && file_dt->key == "entitydef") {
+        auto it = gs.struct_by_lower.find("idprop_coop");
+        if (it != gs.struct_by_lower.end()) root_struct_id = it->second;
+    }
+
+    std::vector<OpenBrace> bstack;
+    bool in_blk_cmt = false;
+    int blk_cmt_line = 1;
+
+    /* For md6Def / animWeb `frame <N>` checks */
+    std::string active_anim_clip;
+    int active_anim_depth = -1;
+
+    size_t pos = 0;
+    int line_no = 1;
+    while (pos <= len) {
+        const char *nl = (pos < len) ? static_cast<const char *>(std::memchr(buf + pos, '\n', len - pos)) : nullptr;
+        size_t e = nl ? (size_t)(nl - buf) : len;
+        size_t raw_e = (e > pos && buf[e - 1] == '\r') ? (e - 1) : e;
+        std::string raw_line(buf + pos, raw_e - pos);
+
+        /* Strip comments & check string quote closure on this line */
+        std::string clean_line;
+        clean_line.reserve(raw_line.size());
+        bool in_q = false;
+        for (size_t i = 0; i < raw_line.size(); i++) {
+            char c = raw_line[i];
+            if (in_blk_cmt) {
+                if (c == '*' && i + 1 < raw_line.size() && raw_line[i + 1] == '/') {
+                    in_blk_cmt = false;
+                    i++;
+                }
+                continue;
+            }
+            if (in_q) {
+                clean_line.push_back(c);
+                if (c == '\\' && i + 1 < raw_line.size()) {
+                    clean_line.push_back(raw_line[++i]);
+                    continue;
+                }
+                if (c == '"') in_q = false;
+                continue;
+            }
+            if (c == '/' && i + 1 < raw_line.size() && raw_line[i + 1] == '/') break;
+            if (c == '/' && i + 1 < raw_line.size() && raw_line[i + 1] == '*') {
+                in_blk_cmt = true;
+                blk_cmt_line = line_no;
+                i++;
+                continue;
+            }
+            if (c == '"') in_q = true;
+            clean_line.push_back(c);
+        }
+
+        if (in_q) {
+            df_diag_add_fix(out_diags, 1, DF_SEV_ERROR, "CI_UNCLOSED_STRING", rel_path.c_str(), line_no,
+                            "Unclosed string literal on line.",
+                            "append_line_quote", rel_path.c_str(), std::to_string(line_no).c_str(), "\"",
+                            "Close string literal with '\"'.");
+        }
+
+        std::string s = ci_trim(clean_line);
+        if (!s.empty()) {
+            /* Count braces outside quotes on `s` */
+            int opens = 0, closes = 0;
+            bool q = false;
+            for (char c : s) {
+                if (c == '"') q = !q;
+                else if (!q && c == '{') opens++;
+                else if (!q && c == '}') closes++;
+            }
+
+            /* Parse first key token on line if line doesn't start with `{` or `}` or `"` or digit */
+            std::string key_tok;
+            size_t ke = 0;
+            if (std::isalpha((unsigned char)s[0]) || s[0] == '_') {
+                while (ke < s.size() && (std::isalnum((unsigned char)s[ke]) || s[ke] == '_' ||
+                                         s[ke] == '[' || s[ke] == ']')) {
+                    ke++;
+                }
+                key_tok = s.substr(0, ke);
+            }
+
+            std::string rhs = ci_trim(s.substr(ke));
+            bool had_eq = false;
+            if (!rhs.empty() && rhs[0] == '=') {
+                had_eq = true;
+                rhs = ci_trim(rhs.substr(1));
+            }
+            if (!rhs.empty() && rhs.back() == ';') {
+                rhs.pop_back();
+                rhs = ci_trim(rhs);
+            }
+
+            auto unquote_rhs = [](const std::string &r, bool &was_quoted) -> std::string {
+                was_quoted = false;
+                if (r.size() >= 2 && r.front() == '"' && r.back() == '"') {
+                    was_quoted = true;
+                    return r.substr(1, r.size() - 2);
+                }
+                return r;
+            };
+
+            bool in_edit = false;
+            for (const auto &ob : bstack) {
+                if (_stricmp(ob.header_key.c_str(), "edit") == 0) { in_edit = true; break; }
+            }
+
+            /* Top-level `type <archetype>` check */
+            if (_stricmp(key_tok.c_str(), "type") == 0 && bstack.size() <= 1 && !in_edit && !had_eq) {
+                bool wq = false;
+                std::string aname = unquote_rhs(rhs, wq);
+                size_t sp = aname.find_first_of(" \t{");
+                if (sp != std::string::npos) aname = aname.substr(0, sp);
+                if (!aname.empty()) {
+                    top_arch = find_archetype(aname);
+                    if (top_arch) {
+                        top_arch_name = top_arch->name;
+                        if (!top_arch->lowered_class.empty()) {
+                            auto sit = gs.struct_by_lower.find(ci_lower(top_arch->lowered_class));
+                            if (sit != gs.struct_by_lower.end()) root_struct_id = sit->second;
+                        }
+                    } else {
+                        /* Find nearest archetype with Levenshtein <= 2 */
+                        std::string best;
+                        int best_d = 3;
+                        for (const auto &a : gs.archetypes) {
+                            int d = ci_levenshtein(aname, a.name, 2);
+                            if (d < best_d) { best_d = d; best = a.name; }
+                        }
+                        std::string msg = "Unknown Rule-46 / Frontier archetype '" + aname + "'" +
+                                          (best.empty() ? "." : ("; did you mean '" + best + "'?"));
+                        std::string sel = std::to_string(line_no) + ":" + aname;
+                        df_diag_add_fix(out_diags, 1, DF_SEV_ERROR, "CI_DECL_UNKNOWN_ARCHETYPE",
+                                        rel_path.c_str(), line_no, msg.c_str(),
+                                        best.empty() ? nullptr : "replace_line_token",
+                                        rel_path.c_str(), sel.c_str(), best.c_str(),
+                                        best.empty() ? nullptr : ("Replace '" + aname + "' with '" + best + "'.").c_str());
+                    }
+                }
+            } else if (_stricmp(key_tok.c_str(), "class") == 0 && bstack.size() <= 1) {
+                bool wq = false;
+                std::string cls = unquote_rhs(rhs, wq);
+                auto sit = gs.struct_by_lower.find(ci_lower(cls));
+                if (sit != gs.struct_by_lower.end()) {
+                    entity_class = cls;
+                    root_struct_id = sit->second;
+                } else if (!cls.empty()) {
+                    std::string best;
+                    int best_d = 3;
+                    for (int esid : gs.entity_struct_ids) {
+                        const char *ecn = rtti_struct_name(esid);
+                        int d = ci_levenshtein(cls, ecn, 2);
+                        if (d < best_d) { best_d = d; best = ecn; }
+                    }
+                    std::string msg = "Unknown DOOM 2016 C++ entity class '" + cls + "'" +
+                                      (best.empty() ? "." : ("; did you mean '" + best + "'?"));
+                    std::string sel = std::to_string(line_no) + ":" + cls;
+                    df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_UNKNOWN_ENTITY_CLASS",
+                                    rel_path.c_str(), line_no, msg.c_str(),
+                                    best.empty() ? nullptr : "replace_line_token",
+                                    rel_path.c_str(), sel.c_str(), best.c_str(),
+                                    best.empty() ? nullptr : ("Replace '" + cls + "' with '" + best + "'.").c_str());
+                }
+            } else if (!key_tok.empty() && _stricmp(key_tok.c_str(), "edit") != 0 &&
+                       _stricmp(key_tok.c_str(), "inherit") != 0) {
+                /* Track `num = K;` and `item[i]` inside any block for list-count validation */
+                if (!bstack.empty()) {
+                    OpenBrace &top_b = bstack.back();
+                    if (_stricmp(key_tok.c_str(), "num") == 0 && !rhs.empty()) {
+                        char *ep = nullptr;
+                        long nv = std::strtol(rhs.c_str(), &ep, 10);
+                        if (ep && ep != rhs.c_str() && nv >= 0) {
+                            top_b.num_declared = (int)nv;
+                            top_b.num_line = line_no;
+                            top_b.num_raw_tok = std::string(rhs.c_str(), (size_t)(ep - rhs.c_str()));
+                        }
+                    } else if (ci_starts_with_ci(key_tok, "item[")) {
+                        top_b.item_count++;
+                    }
+                }
+
+                /* Track md6Def `anim` clip and check `frame >= numFrames - 1` */
+                if (file_dt && (file_dt->custom_grammar == CI_CG_MD6DEF || file_dt->custom_grammar == CI_CG_ANIMWEB)) {
+                    if (ci_starts_with_ci(key_tok, "anim") && _stricmp(key_tok.c_str(), "anim") == 0 && opens > closes) {
+                        size_t q1 = rhs.find('"');
+                        size_t q2 = (q1 != std::string::npos) ? rhs.find('"', q1 + 1) : std::string::npos;
+                        size_t q3 = (q2 != std::string::npos) ? rhs.find('"', q2 + 1) : std::string::npos;
+                        size_t q4 = (q3 != std::string::npos) ? rhs.find('"', q3 + 1) : std::string::npos;
+                        if (q3 != std::string::npos && q4 != std::string::npos) {
+                            active_anim_clip = rhs.substr(q3 + 1, q4 - q3 - 1);
+                        } else if (q1 != std::string::npos && q2 != std::string::npos) {
+                            active_anim_clip = rhs.substr(q1 + 1, q2 - q1 - 1);
+                        }
+                        active_anim_depth = (int)bstack.size() + 1;
+                    } else if (active_anim_depth > 0 && _stricmp(key_tok.c_str(), "animFile") == 0) {
+                        bool wq = false;
+                        active_anim_clip = unquote_rhs(rhs, wq);
+                    } else if (_stricmp(key_tok.c_str(), "frame") == 0 && !rhs.empty()) {
+                        char *ep = nullptr;
+                        long fidx = std::strtol(rhs.c_str(), &ep, 10);
+                        if (ep && ep != rhs.c_str()) {
+                            std::string ftok(rhs.c_str(), (size_t)(ep - rhs.c_str()));
+                            int nframes = 0;
+                            if (ctx && !active_anim_clip.empty()) {
+                                std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+                                std::string k1 = ci_lower(ci_to_forward(active_anim_clip));
+                                std::string k2 = ci_strip_ext(k1);
+                                size_t sl = k2.rfind('/');
+                                std::string k3 = sl == std::string::npos ? k2 : k2.substr(sl + 1);
+                                if (ctx->anim_frames_by_key.count(k1)) nframes = ctx->anim_frames_by_key.at(k1);
+                                else if (ctx->anim_frames_by_key.count(k2)) nframes = ctx->anim_frames_by_key.at(k2);
+                                else if (ctx->anim_frames_by_key.count(k3)) nframes = ctx->anim_frames_by_key.at(k3);
+                            }
+                            if (nframes >= 2 && fidx >= (long)(nframes - 1)) {
+                                int clamped = std::max(0, nframes - 2);
+                                std::string cstr = std::to_string(clamped);
+                                std::string sel = std::to_string(line_no) + ":" + ftok;
+                                std::string msg = "Frame event at frame " + ftok + " >= numFrames - 1 (" +
+                                                  std::to_string(nframes - 1) + ") is skipped by DOOM 2016; clamp to " + cstr + ".";
+                                df_diag_add_fix(out_diags, 3, DF_SEV_ERROR, "CI_MD6_FRAME_OOB",
+                                                rel_path.c_str(), line_no, msg.c_str(),
+                                                "clamp_frame_event", rel_path.c_str(),
+                                                sel.c_str(), cstr.c_str(),
+                                                ("Clamp frame event index to " + cstr + ".").c_str());
+                            }
+                        }
+                    }
+                }
+
+                /* Validate Rule-46 / Frontier archetype field names & enum values */
+                if (top_arch && !in_edit && top_arch->tier != "graphics") {
+                    const std::vector<CiArchetypeField> *allowed = &top_arch->fields;
+                    bool freeform_pin_block = false;
+                    if (bstack.size() >= 2) {
+                        std::string inner_b = ci_lower(bstack.back().header_key);
+                        if (inner_b == "inputs" || inner_b == "outputs" || inner_b == "properties" ||
+                            inner_b == "pages" || inner_b == "waves" || inner_b == "abilities" ||
+                            inner_b == "entities" || inner_b == "wiring" || inner_b == "items" ||
+                            inner_b == "chapters" || inner_b == "languages" || inner_b == "mutators" ||
+                            inner_b == "restrict") {
+                            freeform_pin_block = true;
+                        }
+                        for (const auto &sb : top_arch->sub_blocks) {
+                            if (ci_lower(sb.name) == inner_b && !sb.fields.empty()) {
+                                allowed = &sb.fields;
+                                freeform_pin_block = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!freeform_pin_block) {
+                        const CiArchetypeField *hit_f = nullptr;
+                        for (const auto &f : *allowed) {
+                            if (_stricmp(f.name.c_str(), key_tok.c_str()) == 0) { hit_f = &f; break; }
+                        }
+                        if (!hit_f) {
+                            std::string best;
+                            int best_d = 3;
+                            for (const auto &f : *allowed) {
+                                int d = ci_levenshtein(key_tok, f.name, 2);
+                                if (d < best_d) { best_d = d; best = f.name; }
+                            }
+                            std::string msg = "Unknown field '" + key_tok + "' on `type " + top_arch->name + "`" +
+                                              (best.empty() ? "." : ("; did you mean '" + best + "'?"));
+                            std::string sel = std::to_string(line_no) + ":" + key_tok;
+                            df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_FIELD_TYPO",
+                                            rel_path.c_str(), line_no, msg.c_str(),
+                                            best.empty() ? nullptr : "replace_line_token",
+                                            rel_path.c_str(), sel.c_str(), best.c_str(),
+                                            best.empty() ? nullptr : ("Rename '" + key_tok + "' to '" + best + "'.").c_str());
+                        } else if (!hit_f->enum_values.empty() && !rhs.empty() && rhs[0] != '{') {
+                            bool wq = false;
+                            std::string val = unquote_rhs(rhs, wq);
+                            size_t sp = val.find_first_of(" \t");
+                            if (sp != std::string::npos) val = val.substr(0, sp);
+                            bool ok_ev = false;
+                            for (const std::string &ev : hit_f->enum_values) {
+                                if (_stricmp(ev.c_str(), val.c_str()) == 0) { ok_ev = true; break; }
+                            }
+                            if (!ok_ev && !val.empty()) {
+                                std::string best = hit_f->enum_values[0];
+                                int best_d = 999;
+                                for (const std::string &ev : hit_f->enum_values) {
+                                    int d = ci_levenshtein(val, ev, 16);
+                                    if (d < best_d) { best_d = d; best = ev; }
+                                }
+                                std::string msg = "Invalid value '" + val + "' for `" + hit_f->name + "`; expected '" + best + "'.";
+                                std::string sel = std::to_string(line_no) + ":" + val;
+                                df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_INVALID_ENUM",
+                                                rel_path.c_str(), line_no, msg.c_str(),
+                                                "replace_line_token", rel_path.c_str(),
+                                                sel.c_str(), best.c_str(),
+                                                ("Replace '" + val + "' with '" + best + "'.").c_str());
+                            }
+                        }
+                    }
+                } else if (in_edit || (!top_arch && file_dt && file_dt->custom_grammar == CI_CG_NONE && !bstack.empty())) {
+                    /* Validate DOOM 2016 C++ RTTI `DECL_SCHEMA_263` struct fields & enum constants! */
+                    int cur_sid = bstack.back().struct_id;
+                    std::string clean_key = key_tok;
+                    size_t br = clean_key.find('[');
+                    if (br != std::string::npos) clean_key = clean_key.substr(0, br);
+                    std::string ck_low = ci_lower(clean_key);
+
+                    if (cur_sid >= 0 && ck_low != "item" && !gs.decl_alias_keys_low.count(ck_low)) {
+                        CiStructFieldView fv;
+                        if (!rtti_lookup_struct_field(cur_sid, clean_key, fv)) {
+                            std::vector<CiStructFieldView> all_f;
+                            rtti_collect_struct_fields(cur_sid, all_f);
+                            std::string best;
+                            int best_d = 3;
+                            for (const auto &cand_f : all_f) {
+                                int d = ci_levenshtein(clean_key, cand_f.name, 2);
+                                if (d < best_d) { best_d = d; best = cand_f.name; }
+                            }
+                            std::string sname = rtti_struct_name(cur_sid);
+                            if (!best.empty()) {
+                                std::string msg = "Unknown field '" + clean_key + "' on `" + sname +
+                                                  "`; did you mean '" + best + "'?";
+                                std::string sel = std::to_string(line_no) + ":" + clean_key;
+                                df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_FIELD_TYPO",
+                                                rel_path.c_str(), line_no, msg.c_str(),
+                                                "replace_line_token", rel_path.c_str(),
+                                                sel.c_str(), best.c_str(),
+                                                ("Replace '" + clean_key + "' with '" + best + "'.").c_str());
+                            } else {
+                                std::string msg = "Unknown field '" + clean_key + "' on DOOM 2016 struct `" + sname + "`.";
+                                df_diag_add(out_diags, 2, DF_SEV_WARNING, "CI_DECL_UNKNOWN_FIELD",
+                                            rel_path.c_str(), line_no, msg.c_str());
+                            }
+                        } else if (fv.kind == CI_FK_ENUM && fv.target_id >= 0 && !rhs.empty() && rhs[0] != '{') {
+                            bool wq = false;
+                            std::string eval = unquote_rhs(rhs, wq);
+                            /* Bitmask enums can separate flags with whitespace or `|` */
+                            if (eval.find_first_of(" \t|") == std::string::npos &&
+                                !std::isdigit((unsigned char)eval[0]) && eval[0] != '-' &&
+                                !rtti_enum_has_value(fv.target_id, eval)) {
+                                std::vector<const char *> valid_vals;
+                                rtti_collect_enum_values(fv.target_id, valid_vals);
+                                std::string best = valid_vals.empty() ? "" : valid_vals[0];
+                                int best_d = 999;
+                                for (const char *vv : valid_vals) {
+                                    int d = ci_levenshtein(eval, vv, 24);
+                                    if (d < best_d) { best_d = d; best = vv; }
+                                }
+                                const char *ename = rtti_enum_name(fv.target_id);
+                                std::string msg = "Invalid `" + std::string(ename) + "` enum constant '" + eval + "'" +
+                                                  (best.empty() ? "." : ("; closest is '" + best + "'."));
+                                std::string sel = std::to_string(line_no) + ":" + eval;
+                                df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_INVALID_ENUM",
+                                                rel_path.c_str(), line_no, msg.c_str(),
+                                                best.empty() ? nullptr : "replace_line_token",
+                                                rel_path.c_str(), sel.c_str(), best.c_str(),
+                                                best.empty() ? nullptr : ("Replace '" + eval + "' with '" + best + "'.").c_str());
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* Update brace stack for `{` and `}` on this line */
+            q = false;
+            for (size_t i = 0; i < s.size(); i++) {
+                char c = s[i];
+                if (c == '"') { q = !q; continue; }
+                if (q) continue;
+                if (c == '{') {
+                    OpenBrace ob;
+                    ob.line = line_no;
+                    ob.header_key = key_tok;
+                    if (bstack.empty()) {
+                        ob.struct_id = root_struct_id;
+                    } else {
+                        int parent_sid = bstack.back().struct_id;
+                        if (_stricmp(key_tok.c_str(), "edit") == 0) {
+                            ob.struct_id = root_struct_id;
+                        } else if (parent_sid >= 0) {
+                            std::string ck = key_tok;
+                            size_t br = ck.find('[');
+                            if (br != std::string::npos) ck = ck.substr(0, br);
+                            if (ck.empty() || _stricmp(ck.c_str(), "item") == 0) {
+                                ob.struct_id = parent_sid;
+                            } else {
+                                CiStructFieldView fv;
+                                if (rtti_lookup_struct_field(parent_sid, ck, fv) &&
+                                    (fv.kind == CI_FK_STRUCT || fv.kind == CI_FK_VEC) && fv.target_id >= 0) {
+                                    ob.struct_id = fv.target_id;
+                                } else {
+                                    ob.struct_id = -1;
+                                }
+                            }
+                        }
+                    }
+                    bstack.push_back(std::move(ob));
+                } else if (c == '}') {
+                    if (bstack.empty()) {
+                        df_diag_add(out_diags, 1, DF_SEV_ERROR, "CI_UNMATCHED_CLOSE_BRACE",
+                                    rel_path.c_str(), line_no, "Unmatched closing '}' brace.");
+                    } else {
+                        OpenBrace closed = std::move(bstack.back());
+                        bstack.pop_back();
+                        if (active_anim_depth > 0 && (int)bstack.size() < active_anim_depth) {
+                            active_anim_clip.clear();
+                            active_anim_depth = -1;
+                        }
+                        /* Check `num = K` vs `item[0..N-1]` count mismatch! */
+                        if (closed.num_declared >= 0 && (closed.item_count > 0 || closed.num_declared > 0) &&
+                            closed.num_declared != closed.item_count &&
+                            (closed.item_count > 0 || s.find("item") != std::string::npos)) {
+                            std::string want = std::to_string(closed.item_count);
+                            std::string sel = std::to_string(closed.num_line) + ":" + closed.num_raw_tok;
+                            std::string msg = "idList `num = " + closed.num_raw_tok + "` does not match actual `" +
+                                              want + "` `item[...]` entries.";
+                            df_diag_add_fix(out_diags, 2, DF_SEV_ERROR, "CI_DECL_LIST_COUNT_MISMATCH",
+                                            rel_path.c_str(), closed.num_line, msg.c_str(),
+                                            "fix_list_count", rel_path.c_str(),
+                                            sel.c_str(), want.c_str(),
+                                            ("Update `num` to " + want + ".").c_str());
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!nl) break;
+        pos = e + 1;
+        line_no++;
+    }
+
+    if (in_blk_cmt) {
+        df_diag_add(out_diags, 1, DF_SEV_ERROR, "CI_UNCLOSED_COMMENT",
+                    rel_path.c_str(), blk_cmt_line, "Unclosed '/*' block comment.");
+    }
+    if (!bstack.empty()) {
+        std::string pad;
+        for (size_t i = 0; i < bstack.size(); i++) pad += "\n}";
+        df_diag_add_fix(out_diags, 1, DF_SEV_ERROR, "CI_UNCLOSED_BRACE",
+                        rel_path.c_str(), bstack.back().line,
+                        "Unclosed '{' block; missing closing '}'.",
+                        "append_text", rel_path.c_str(), "", pad.c_str(),
+                        "Append missing closing '}' brace.");
+    }
+}
+
+static void lint_lua_fast(df_code_intel_ctx_t *ctx,
+                          const std::string &rel_path,
+                          const char *buf,
+                          size_t len,
+                          df_diag_list_t *out_diags)
+{
+    const GlobalSchema &gs = global_schema();
+    std::string full_txt(buf, len);
+
+    /* 1. Embedded Lua 5.4 in-memory syntax check (< 0.25 ms) */
+    lua_State *L = luaL_newstate();
+    if (L) {
+        std::string chunk = "=" + rel_path;
+        int rc = luaL_loadbufferx(L, buf, len, chunk.c_str(), "t");
+        if (rc != LUA_OK) {
+            const char *m = lua_tostring(L, -1);
+            std::string err = m ? m : "Lua syntax error";
+            int err_line = 1;
+            size_t c1 = err.find(':');
+            if (c1 != std::string::npos) {
+                size_t c2 = err.find(':', c1 + 1);
+                if (c2 != std::string::npos) {
+                    err_line = std::max(1, std::atoi(err.substr(c1 + 1, c2 - c1 - 1).c_str()));
+                    err = ci_trim(err.substr(c2 + 1));
+                }
+            }
+            bool unclosed_str = (err.find("unfinished string") != std::string::npos);
+            df_diag_add(out_diags, 1, DF_SEV_ERROR,
+                        unclosed_str ? "CI_UNCLOSED_STRING" : "CI_LUA_SYNTAX_ERROR",
+                        rel_path.c_str(), err_line, err.c_str());
+        }
+        lua_close(L);
+    }
+
+    /* 2. Check `api = 1` header in `scripts/*.lua` (excluding `scripts/lib/*.lua` library modules) */
+    std::string rel_low = ci_lower(rel_path);
+    bool is_entry_script = (ci_starts_with(rel_low, "scripts/") && !ci_starts_with(rel_low, "scripts/lib/"));
+    bool found_api_1 = false;
+
+    /* 3. Single-pass line scan for `api = 1` and `CLIENT` hook -> `SERVER`-only call realm mismatches */
+    int block_depth = 0;
+    int client_hook_depth = -1;
+    std::string active_client_hook;
+    int host_guard_depth = -1;
+
+    auto count_lua_depth_delta = [](const std::string &code_line) -> int {
+        int delta = 0;
+        bool in_q = false;
+        char qc = '"';
+        for (size_t i = 0; i < code_line.size(); i++) {
+            char c = code_line[i];
+            if (in_q) {
+                if (c == '\\' && i + 1 < code_line.size()) { i++; continue; }
+                if (c == qc) in_q = false;
+                continue;
+            }
+            if (c == '-' && i + 1 < code_line.size() && code_line[i + 1] == '-') break;
+            if (c == '"' || c == '\'') { in_q = true; qc = c; continue; }
+            if (ci_is_lua_ident_ch(c)) {
+                size_t j = i;
+                while (j < code_line.size() && ci_is_lua_ident_ch(code_line[j])) j++;
+                std::string w = code_line.substr(i, j - i);
+                if (w == "function" || w == "if" || w == "for" || w == "while" || w == "repeat") {
+                    delta++;
+                } else if (w == "do") {
+                    /* Only count standalone `do`, not `while ... do` or `for ... do` on same line */
+                    std::string before = ci_trim(code_line.substr(0, i));
+                    if (!ci_starts_with(before, "for ") && !ci_starts_with(before, "while ") &&
+                        before.find(" for ") == std::string::npos && before.find(" while ") == std::string::npos) {
+                        delta++;
+                    }
+                } else if (w == "end" || w == "until") {
+                    delta--;
+                }
+                i = j - 1;
+            }
+        }
+        return delta;
+    };
+
+    size_t pos = 0;
+    int line_no = 1;
+    while (pos <= len) {
+        const char *nl = (pos < len) ? static_cast<const char *>(std::memchr(buf + pos, '\n', len - pos)) : nullptr;
+        size_t e = nl ? (size_t)(nl - buf) : len;
+        size_t raw_e = (e > pos && buf[e - 1] == '\r') ? (e - 1) : e;
+        std::string raw_line(buf + pos, raw_e - pos);
+
+        /* Strip trailing `--` comment outside quotes */
+        std::string code = raw_line;
+        {
+            bool q = false;
+            char qc = '"';
+            for (size_t i = 0; i < code.size(); i++) {
+                if (q) {
+                    if (code[i] == '\\' && i + 1 < code.size()) { i++; continue; }
+                    if (code[i] == qc) q = false;
+                } else {
+                    if (code[i] == '"' || code[i] == '\'') { q = true; qc = code[i]; }
+                    else if (code[i] == '-' && i + 1 < code.size() && code[i + 1] == '-') {
+                        code.erase(i);
+                        break;
+                    }
+                }
+            }
+        }
+        std::string t = ci_trim(code);
+
+        if (!found_api_1 && ci_starts_with(t, "api")) {
+            size_t eq = t.find('=');
+            if (eq != std::string::npos && ci_trim(t.substr(0, eq)) == "api") {
+                std::string rv = ci_trim(t.substr(eq + 1));
+                if (!rv.empty() && rv[0] == '1') found_api_1 = true;
+            }
+        }
+
+        /* Detect entering a `CLIENT` hook (`on.hud_paint`, `on.camera`, `on.hud_draw`, `on.client_tick`, etc.) */
+        if (client_hook_depth < 0) {
+            size_t on_p = t.find("on.");
+            if (on_p != std::string::npos && (on_p == 0 || !ci_is_lua_ident_ch(t[on_p - 1]))) {
+                size_t hs = on_p + 3, he = hs;
+                while (he < t.size() && ci_is_lua_ident_ch(t[he])) he++;
+                std::string hname = ci_lower(t.substr(hs, he - hs));
+                bool is_client_h = (hname == "hud_paint" || hname == "hud_draw" || hname == "camera" ||
+                                    hname == "client_tick" || ci_starts_with(hname, "ui_") ||
+                                    ci_starts_with(hname, "hud_"));
+                if (!is_client_h) {
+                    auto hit = gs.lua_hook_by_low.find(hname);
+                    if (hit != gs.lua_hook_by_low.end() && gs.lua_callables[hit->second].realm == "CLIENT") {
+                        is_client_h = true;
+                    }
+                }
+                if (is_client_h && t.find("function", he) != std::string::npos) {
+                    client_hook_depth = block_depth + 1;
+                    active_client_hook = "on." + hname;
+                }
+            }
+        }
+
+        /* Track `if net.is_host() then` guard */
+        if (host_guard_depth < 0 && t.find("net.is_host()") != std::string::npos && ci_starts_with(t, "if ")) {
+            if (t.find(" end") == std::string::npos) {
+                host_guard_depth = block_depth + 1;
+            }
+        }
+
+        /* Check calls on this line when inside a CLIENT hook and NOT guarded by `net.is_host()` */
+        if (client_hook_depth > 0 && host_guard_depth < 0 &&
+            t.find("net.is_host()") == std::string::npos && !t.empty()) {
+            for (size_t i = 0; i < t.size(); i++) {
+                if (t[i] == '(' && i > 0) {
+                    size_t ce = i;
+                    size_t cs = ce;
+                    while (cs > 0 && (ci_is_lua_ident_ch(t[cs - 1]) || t[cs - 1] == '.' || t[cs - 1] == ':')) cs--;
+                    std::string callee = t.substr(cs, ce - cs);
+                    if (callee.find_first_of(".:") != std::string::npos && !ci_starts_with(callee, "on.")) {
+                        std::string prefix_slice = full_txt.substr(0, pos);
+                        const CiLuaCallable *resolved = nullptr;
+                        std::string cl = ci_lower(callee);
+                        auto dit = gs.lua_callable_by_expr_low.find(cl);
+                        if (dit != gs.lua_callable_by_expr_low.end()) {
+                            resolved = &gs.lua_callables[dit->second];
+                        } else {
+                            size_t sep = callee.find_first_of(".:");
+                            std::string recv = callee.substr(0, sep);
+                            std::string mem = ci_lower(callee.substr(sep + 1));
+                            std::string rtype = ci_infer_lua_receiver_type(ctx, prefix_slice, prefix_slice.size(), recv, nullptr, callee[sep]);
+                            auto find_in = [&](const std::vector<size_t> &vec) -> const CiLuaCallable * {
+                                for (size_t ci : vec) {
+                                    if (ci_lower(gs.lua_callables[ci].name) == mem) return &gs.lua_callables[ci];
+                                }
+                                return nullptr;
+                            };
+                            if (ci_starts_with(rtype, "kind:")) {
+                                auto kit = gs.lua_kind_members.find(rtype.substr(5));
+                                if (kit != gs.lua_kind_members.end()) resolved = find_in(kit->second);
+                            } else if (ci_starts_with(rtype, "kit:")) {
+                                auto kit = gs.lua_kit_by_low.find(ci_lower(rtype.substr(4)));
+                                if (kit != gs.lua_kit_by_low.end()) resolved = find_in(gs.lua_kits[kit->second].root_callables);
+                            } else if (ci_starts_with(rtype, "ns:")) {
+                                auto nit = gs.lua_ns_members.find(ci_lower(rtype.substr(3)));
+                                if (nit != gs.lua_ns_members.end()) resolved = find_in(nit->second);
+                            }
+                        }
+                        if (resolved && resolved->is_server_only()) {
+                            std::string msg = "Host-authoritative `SERVER` API `" + callee +
+                                              "` called inside `CLIENT` hook `" + active_client_hook +
+                                              "`; guard with `if net.is_host() then ... end` or send an RPC.";
+                            std::string wrapped = "if net.is_host() then " + t + " end";
+                            df_diag_add_fix(out_diags, 6, DF_SEV_ERROR, "CI_LUA_REALM_MISMATCH",
+                                            rel_path.c_str(), line_no, msg.c_str(),
+                                            "wrap_host_guard", rel_path.c_str(),
+                                            std::to_string(line_no).c_str(), wrapped.c_str(),
+                                            "Guard host-only call with `if net.is_host() then ... end`.");
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        block_depth += count_lua_depth_delta(t);
+        if (block_depth < 0) block_depth = 0;
+        if (host_guard_depth > 0 && block_depth < host_guard_depth) host_guard_depth = -1;
+        if (client_hook_depth > 0 && block_depth < client_hook_depth) {
+            client_hook_depth = -1;
+            active_client_hook.clear();
+        }
+
+        if (!nl) break;
+        pos = e + 1;
+        line_no++;
+    }
+
+    if (is_entry_script && !found_api_1) {
+        df_diag_add_fix(out_diags, 5, DF_SEV_ERROR, "CI_LUA_MISSING_API_HEADER",
+                        rel_path.c_str(), 1,
+                        "Entry Lua script under `scripts/` is missing `api = 1` version header.",
+                        "prepend_text", rel_path.c_str(), "1", "api = 1\n",
+                        "Prepend `api = 1` header.");
+    }
+}
+
+static void lint_json_fast(const std::string &rel_path, const char *buf, size_t len, df_diag_list_t *out_diags)
+{
+    char err[256] = {0};
+    df_jval_t *root = df_json_parse(buf, len, err, sizeof(err));
+    if (!root) {
+        int err_line = 1;
+        const char *lp = std::strstr(err, "line ");
+        if (lp) err_line = std::max(1, std::atoi(lp + 5));
+        df_diag_add(out_diags, 1, DF_SEV_ERROR, "CI_JSON_SYNTAX_ERROR",
+                    rel_path.c_str(), err_line, err[0] ? err : "Invalid JSON syntax.");
+        return;
+    }
+    df_json_free(root);
+}
+
+} /* namespace dfci */
+
+/* =========================================================================
+ * Public C Entry Points (ResolveDef, RigSymbols, LintFast, ApplyFix)
+ * ========================================================================= */
+
+extern "C" char *df_code_intel_rig_symbols_json(df_code_intel_ctx_t *ctx,
+                                                const char *rig_or_decl_rel_path)
+{
+    dfci::RigSymbolSet set;
+    bool ok = dfci::ci_extract_rig_symbols(ctx, rig_or_decl_rel_path ? rig_or_decl_rel_path : "", set);
+
+    df_jbuf_t b;
+    df_jbuf_init(&b);
+    df_jbuf_raw(&b, "{\"ok\":"); df_jbuf_bool(&b, ok ? 1 : 0);
+    df_jbuf_raw(&b, ",\"rigPath\":"); df_jbuf_str(&b, set.rig_path.c_str());
+    df_jbuf_raw(&b, ",\"meshPath\":"); df_jbuf_str(&b, set.mesh_path.c_str());
+    df_jbuf_raw(&b, ",\"skeletonPath\":"); df_jbuf_str(&b, set.skel_path.c_str());
+    df_jbuf_printf(&b, ",\"crc\":%u,\"joints\":[", (unsigned)set.crc);
+    for (size_t i = 0; i < set.joints.size(); i++) {
+        const auto &j = set.joints[i];
+        if (i) df_jbuf_raw(&b, ",");
+        df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, j.name.c_str());
+        df_jbuf_printf(&b, ",\"index\":%d,\"parent\":%d,\"parentName\":", j.index, j.parent);
+        df_jbuf_str(&b, j.parent_name.c_str());
+        df_jbuf_raw(&b, "}");
+    }
+    df_jbuf_raw(&b, "],\"tags\":[");
+    for (size_t i = 0; i < set.tags.size(); i++) {
+        const auto &t = set.tags[i];
+        if (i) df_jbuf_raw(&b, ",");
+        df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, t.name.c_str());
+        df_jbuf_raw(&b, ",\"parent\":"); df_jbuf_str(&b, t.parent.c_str());
+        df_jbuf_printf(&b, ",\"line\":%d}", t.line);
+    }
+    df_jbuf_raw(&b, "],\"submeshes\":[");
+    for (size_t i = 0; i < set.submeshes.size(); i++) {
+        const auto &sm = set.submeshes[i];
+        if (i) df_jbuf_raw(&b, ",");
+        df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, sm.name.c_str());
+        df_jbuf_raw(&b, ",\"material\":"); df_jbuf_str(&b, sm.material.c_str());
+        df_jbuf_printf(&b, ",\"verts\":%u,\"tris\":%u}", sm.verts, sm.tris);
+    }
+    df_jbuf_raw(&b, "],\"clips\":[");
+    for (size_t i = 0; i < set.clips.size(); i++) {
+        const auto &cl = set.clips[i];
+        if (i) df_jbuf_raw(&b, ",");
+        df_jbuf_raw(&b, "{\"alias\":"); df_jbuf_str(&b, cl.alias.c_str());
+        df_jbuf_raw(&b, ",\"path\":"); df_jbuf_str(&b, cl.path.c_str());
+        df_jbuf_printf(&b, ",\"numFrames\":%d,\"fps\":%d}", cl.num_frames, cl.fps);
+    }
+    df_jbuf_raw(&b, "]}");
+    return b.p ? b.p : dfci::ci_strdup("{\"ok\":false,\"joints\":[],\"tags\":[],\"submeshes\":[],\"clips\":[]}");
+}
+
+extern "C" char *df_code_intel_resolve_def_json(df_code_intel_ctx_t *ctx,
+                                                const char *rel_path,
+                                                const char *buffer_text,
+                                                int line_1based,
+                                                int col_1based)
+{
+    const dfci::GlobalSchema &gs = dfci::global_schema();
+    std::string rel = rel_path ? dfci::ci_to_forward(rel_path) : "";
+    std::string ext = dfci::ci_file_ext_low(rel);
+    const char *buf = buffer_text ? buffer_text : "";
+    size_t len = std::strlen(buf);
+
+    if (line_1based < 1) line_1based = 1;
+    if (col_1based < 1) col_1based = 1;
+
+    /* Locate current line */
+    size_t pos = 0;
+    int cur_l = 1;
+    while (cur_l < line_1based && pos < len) {
+        const char *nl = static_cast<const char *>(std::memchr(buf + pos, '\n', len - pos));
+        if (!nl) { pos = len; break; }
+        pos = (size_t)(nl - buf) + 1;
+        cur_l++;
+    }
+    const char *nl = (pos < len) ? static_cast<const char *>(std::memchr(buf + pos, '\n', len - pos)) : nullptr;
+    size_t le = nl ? (size_t)(nl - buf) : len;
+    if (le > pos && buf[le - 1] == '\r') le--;
+    std::string ln(buf + pos, le - pos);
+    size_t col0 = std::min<size_t>((size_t)(col_1based - 1), ln.size());
+
+    auto make_def_json = [](const char *kind, const std::string &rpath, const std::string &spath,
+                            const std::string &nid, const std::string &vsk,
+                            int target_line, int target_col, bool can_override) -> char * {
+        df_jbuf_t b;
+        df_jbuf_init(&b);
+        df_jbuf_raw(&b, "{\"ok\":true,\"targetKind\":"); df_jbuf_str(&b, kind);
+        df_jbuf_raw(&b, ",\"relPath\":"); df_jbuf_str(&b, rpath.c_str());
+        df_jbuf_raw(&b, ",\"stockPath\":"); df_jbuf_str(&b, spath.c_str());
+        df_jbuf_raw(&b, ",\"nodeId\":"); df_jbuf_str(&b, nid.c_str());
+        df_jbuf_raw(&b, ",\"vscriptKind\":"); df_jbuf_str(&b, vsk.c_str());
+        df_jbuf_printf(&b, ",\"line\":%d,\"col\":%d,\"canOverride\":", target_line, target_col);
+        df_jbuf_bool(&b, can_override ? 1 : 0);
+        df_jbuf_raw(&b, "}");
+        return b.p;
+    };
+
+    /* 1. Visual-Node marker (`-- @df:node <id>`, `// @df:section <id>`, `// @df:brush <id>`) */
+    for (const char *marker : { "@df:node ", "@df:section ", "@df:brush " }) {
+        size_t mp = ln.find(marker);
+        if (mp != std::string::npos) {
+            std::string nid = dfci::ci_trim(ln.substr(mp + std::strlen(marker)));
+            size_t sp = nid.find_first_of(" \t\r\n");
+            if (sp != std::string::npos) nid = nid.substr(0, sp);
+            if (!nid.empty()) {
+                std::string sidecar_rel;
+                std::string vsk = "logic";
+                if (ctx) {
+                    std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+                    std::string rlow = dfci::ci_lower(rel);
+                    for (const auto &sm : ctx->sourcemaps) {
+                        if (sm.output_rel == rlow || sm.node_ranges.count(nid)) {
+                            sidecar_rel = sm.sidecar_rel;
+                            vsk = sm.kind;
+                            break;
+                        }
+                    }
+                }
+                return make_def_json("visual_node", sidecar_rel, "", nid, vsk, line_1based, 1, true);
+            }
+        }
+    }
+
+    /* 2. Quoted asset / decl / `require("...")` path */
+    bool in_q = false;
+    std::string quoted;
+    for (size_t i = 0; i < ln.size(); i++) {
+        if (ln[i] == '"' || ln[i] == '\'') {
+            char qc = ln[i];
+            size_t j = i + 1;
+            while (j < ln.size()) {
+                if (ln[j] == '\\' && j + 1 < ln.size()) { j += 2; continue; }
+                if (ln[j] == qc) break;
+                j++;
+            }
+            if (col0 >= i && col0 <= j && j > i + 1) {
+                in_q = true;
+                quoted = dfci::ci_to_forward(ln.substr(i + 1, j - i - 1));
+                break;
+            }
+            i = j;
+        }
+    }
+
+    /* Also support unquoted `materials/...` on Valve-220 `.map` brush lines */
+    if (!in_q && ext == ".map") {
+        size_t ws = col0, we = col0;
+        while (ws > 0 && !std::isspace((unsigned char)ln[ws - 1])) ws--;
+        while (we < ln.size() && !std::isspace((unsigned char)ln[we])) we++;
+        std::string tok = ln.substr(ws, we - ws);
+        if (dfci::ci_starts_with_ci(tok, "materials/")) {
+            in_q = true;
+            quoted = dfci::ci_to_forward(tok);
+        }
+    }
+
+    if (in_q && !quoted.empty()) {
+        while (!quoted.empty() && quoted.front() == '/') quoted.erase(0, 1);
+        std::string qlow = dfci::ci_lower(quoted);
+
+        /* 2A. Mod-local file or Rule-46 shorthand match (`targetKind: "mod_file"`) */
+        if (ctx && !ctx->mod_dir.empty()) {
+            std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+            std::vector<std::string> cands = {
+                qlow,
+                qlow + ".decl",
+                qlow + ".md6.decl",
+                qlow + ".lua",
+                "scripts/" + qlow + ".lua",
+                "scripts/lib/" + qlow + ".lua",
+                "entities/" + qlow + ".decl",
+                "weapons/" + qlow + ".decl",
+                "materials/" + qlow + ".decl",
+                "meshes/" + qlow + ".md6.decl",
+                "meshes/" + qlow + ".bmd6model",
+                "meshes/" + qlow + ".bmodel",
+                "sounds/" + qlow + ".decl",
+                "effects/" + qlow + ".decl",
+                "environments/" + qlow + ".decl",
+                "wounds/" + qlow + ".decl",
+                "decls/entitydef/" + qlow + ".decl",
+                "decls/weapon/" + qlow + ".decl",
+                "decls/projectile/" + qlow + ".decl",
+                "decls/damage/" + qlow + ".decl",
+                "decls/statuseffect/" + qlow + ".decl",
+                "decls/propstatuseffect/" + qlow + ".decl",
+                "decls/throwable/" + qlow + ".decl",
+                "decls/perks/" + qlow + ".decl",
+                "decls/perk/" + qlow + ".decl",
+                "decls/lootdrop/" + qlow + ".decl",
+                "decls/animweb/" + qlow + ".decl",
+                "decls/articulatedfigure/" + qlow + ".decl",
+                "decls/material2/" + qlow + ".decl"
+            };
+            if (dfci::ci_starts_with(qlow, "weapons/")) {
+                cands.push_back("decls/weapon/" + qlow.substr(8) + ".decl");
+            } else if (dfci::ci_starts_with(qlow, "projectiles/")) {
+                cands.push_back("decls/projectile/" + qlow.substr(12) + ".decl");
+            } else if (dfci::ci_starts_with(qlow, "materials/")) {
+                cands.push_back("decls/material2/" + qlow.substr(10) + ".decl");
+            }
+            for (const std::string &cand : cands) {
+                auto mit = ctx->mod_file_by_low.find(cand);
+                if (mit != ctx->mod_file_by_low.end()) {
+                    return make_def_json("mod_file", mit->second, "", "", "", 1, 1, true);
+                }
+            }
+        }
+
+        /* 2B. Built-in Lua SDK kit (`require("playable")`) */
+        if (ext == ".lua" && gs.lua_kit_by_low.count(qlow)) {
+            return make_def_json("stock_asset", "", "sdk/lua/" + qlow + ".lua", "", "", 1, 1, false);
+        }
+
+        /* 2C. Stock DOOM 2016 archive match (`targetKind: "stock_asset"`, `canOverride` from core.json policy) */
+        const dfci::CiDeclType *dt = dfci::resolve_decl_type_for_path(quoted);
+        if (!dt) {
+            size_t sl = qlow.find('/');
+            if (sl != std::string::npos) dt = dfci::find_decl_type(qlow.substr(0, sl));
+            if (!dt && (dfci::ci_starts_with(qlow, "ai/") || dfci::ci_starts_with(qlow, "prop/") ||
+                        dfci::ci_starts_with(qlow, "snapmaps/"))) {
+                dt = dfci::find_decl_type("entitydef");
+            }
+        }
+        bool can_ovr = dt ? dt->can_override() : true;
+
+        bool stock_hit = false;
+        std::string stock_path = quoted;
+        if (ctx && ctx->core && ctx->core->initialized && ctx->core->has_doom_install) {
+            const std::string probes[] = {
+                quoted,
+                "generated/decls/entitydef/" + quoted + ".decl",
+                "generated/decls/weapon/" + quoted + ".decl",
+                "generated/decls/material2/" + quoted + ".decl",
+                "generated/decls/projectile/" + quoted + ".decl",
+                "generated/decls/damage/" + quoted + ".decl",
+                "generated/decls/statuseffect/" + quoted + ".decl",
+                "generated/" + quoted
+            };
+            for (const std::string &pr : probes) {
+                if (df_core_stock_exists(ctx->core, pr.c_str())) {
+                    stock_hit = true;
+                    stock_path = pr;
+                    break;
+                }
+            }
+        }
+        if (!stock_hit) {
+            for (const std::string &bp : gs.builtin_stock_paths) {
+                if (_stricmp(bp.c_str(), quoted.c_str()) == 0) {
+                    stock_hit = true;
+                    stock_path = bp;
+                    break;
+                }
+            }
+            /* Standard stock DOOM 2016 decl prefixes (e.g. `decls/accolade/...`, `weapon/player/...`, `prop/coop/...`) */
+            if (!stock_hit && dt && (dfci::ci_starts_with(qlow, "decls/") ||
+                                     dfci::ci_starts_with(qlow, "weapon/") ||
+                                     dfci::ci_starts_with(qlow, "prop/") ||
+                                     dfci::ci_starts_with(qlow, "ai/") ||
+                                     dfci::ci_starts_with(qlow, "snapmaps/") ||
+                                     dfci::ci_starts_with(qlow, "throwable/") ||
+                                     dfci::ci_starts_with(qlow, "textures/") ||
+                                     dfci::ci_starts_with(qlow, "materials/"))) {
+                stock_hit = true;
+                stock_path = quoted;
+            }
+        }
+
+        if (stock_hit) {
+            return make_def_json("stock_asset", "", stock_path, "", "", 1, 1, can_ovr);
+        }
+    }
+
+    /* 3. Lua local / required workspace module symbol definition (`targetKind: "lua_symbol"`) */
+    if (ext == ".lua") {
+        auto is_lch = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+        size_t ws = col0, we = col0;
+        while (ws > 0 && is_lch(ln[ws - 1])) ws--;
+        while (we < ln.size() && is_lch(ln[we])) we++;
+        std::string sym = ln.substr(ws, we - ws);
+
+        if (!sym.empty()) {
+            /* Check `<recv>.<sym>` or `<recv>:<sym>` against required workspace Lua module */
+            if (ws > 0 && (ln[ws - 1] == '.' || ln[ws - 1] == ':') && ctx) {
+                size_t re = ws - 1, rs = re;
+                while (rs > 0 && is_lch(ln[rs - 1])) rs--;
+                std::string recv = ln.substr(rs, re - rs);
+                std::string req_mod;
+                std::string full_s(buf, pos + rs);
+                std::string rtype = dfci::ci_infer_lua_receiver_type(ctx, full_s, full_s.size(), recv, &req_mod, ln[ws - 1]);
+                if (dfci::ci_starts_with(rtype, "modlua:")) {
+                    std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+                    auto mit = ctx->lua_modules_by_req.find(rtype.substr(7));
+                    if (mit != ctx->lua_modules_by_req.end()) {
+                        for (const auto &ex : mit->second.exports) {
+                            if (ex.name == sym) {
+                                return make_def_json("lua_symbol", mit->second.rel_path, "", "", "", ex.line, 1, true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* Scan current file for `local function <sym>`, `function [M.]<sym>`, or `local <sym> =` */
+            size_t sp = 0;
+            int sl_no = 1;
+            while (sp <= len) {
+                const char *snl = (sp < len) ? static_cast<const char *>(std::memchr(buf + sp, '\n', len - sp)) : nullptr;
+                size_t se = snl ? (size_t)(snl - buf) : len;
+                std::string sln = dfci::ci_trim(std::string(buf + sp, se - sp));
+                if (dfci::ci_starts_with(sln, "local function " + sym) &&
+                    (sln.size() == 15 + sym.size() || !is_lch(sln[15 + sym.size()]))) {
+                    return make_def_json("lua_symbol", rel, "", "", "", sl_no, 1, true);
+                }
+                if (dfci::ci_starts_with(sln, "function ")) {
+                    std::string rest = dfci::ci_trim(sln.substr(9));
+                    size_t lp = rest.find('(');
+                    std::string head = dfci::ci_trim(lp == std::string::npos ? rest : rest.substr(0, lp));
+                    size_t sep = head.find_first_of(".:");
+                    std::string fn = sep == std::string::npos ? head : head.substr(sep + 1);
+                    if (fn == sym) {
+                        return make_def_json("lua_symbol", rel, "", "", "", sl_no, 1, true);
+                    }
+                }
+                if (dfci::ci_starts_with(sln, "local " + sym) &&
+                    (sln.size() > 6 + sym.size() && (std::isspace((unsigned char)sln[6 + sym.size()]) ||
+                                                     sln[6 + sym.size()] == '=' || sln[6 + sym.size()] == ','))) {
+                    return make_def_json("lua_symbol", rel, "", "", "", sl_no, 1, true);
+                }
+                if (!snl) break;
+                sp = se + 1;
+                sl_no++;
+            }
+        }
+    }
+
+    /* 4. Sourcemap line fallback (`visual_node`) */
+    if (ctx && !rel.empty()) {
+        std::shared_lock<std::shared_mutex> rlk(ctx->mu);
+        std::string rlow = dfci::ci_lower(rel);
+        for (const auto &sm : ctx->sourcemaps) {
+            if (sm.output_rel == rlow) {
+                auto lit = sm.line_to_node.find(line_1based);
+                if (lit != sm.line_to_node.end()) {
+                    return make_def_json("visual_node", sm.sidecar_rel, "", lit->second, sm.kind, line_1based, 1, true);
+                }
+            }
+        }
+    }
+
+    return dfci::ci_strdup("{\"ok\":false,\"targetKind\":\"none\"}");
+}
+
+extern "C" int df_code_intel_lint_fast(df_code_intel_ctx_t *ctx,
+                                       const char *rel_path,
+                                       const char *buffer_text,
+                                       df_diag_list_t *out_diags)
+{
+    if (!out_diags) return 0;
+    std::string rel = rel_path ? dfci::ci_to_forward(rel_path) : "untitled.decl";
+    const char *buf = buffer_text ? buffer_text : "";
+    size_t len = std::strlen(buf);
+    std::string ext = dfci::ci_file_ext_low(rel);
+
+    if (ext == ".lua") {
+        dfci::lint_lua_fast(ctx, rel, buf, len, out_diags);
+    } else if (ext == ".json") {
+        dfci::lint_json_fast(rel, buf, len, out_diags);
+    } else if (ext == ".decl" || ext.empty()) {
+        dfci::lint_decl_fast(ctx, rel, buf, len, out_diags);
+    }
+    return out_diags->error_count == 0 ? 1 : 0;
+}
+
+extern "C" char *df_code_intel_apply_fix_json(df_code_intel_ctx_t *ctx,
+                                              const char *rel_path,
+                                              const char *buffer_text,
+                                              const char *fix_json,
+                                              df_diag_list_t *diags)
+{
+    (void)ctx;
+    (void)rel_path;
+    if (!buffer_text || !fix_json) return nullptr;
+
+    char err[256] = {0};
+    df_jval_t *root = df_json_parse(fix_json, std::strlen(fix_json), err, sizeof(err));
+    if (!root || root->type != DF_JSON_OBJECT) {
+        if (root) df_json_free(root);
+        if (diags) df_diag_add(diags, 0, DF_SEV_ERROR, "CI_INVALID_FIX_JSON", "", 0, "Invalid quick-fix JSON.");
+        return nullptr;
+    }
+
+    const df_jval_t *fobj = root;
+    if (const df_jval_t *sub = df_json_get(root, "suggested_fix")) fobj = sub;
+    else if (const df_jval_t *sub2 = df_json_get(root, "fix")) fobj = sub2;
+
+    std::string kind = df_json_str(fobj, "kind", "");
+    std::string selector = df_json_str(fobj, "selector", "");
+    std::string replacement = df_json_str(fobj, "replacement", "");
+    df_json_free(root);
+
+    if (kind.empty()) return nullptr;
+    std::string src(buffer_text);
+
+    if (kind == "prepend_text") {
+        if (dfci::ci_starts_with(src, replacement)) return dfci::ci_strdup(src);
+        return dfci::ci_strdup(replacement + src);
+    }
+
+    if (kind == "append_text") {
+        return dfci::ci_strdup(src + replacement);
+    }
+
+    if (kind == "replace_substring" && !selector.empty()) {
+        size_t hit = src.find(selector);
+        if (hit == std::string::npos) return nullptr;
+        src.replace(hit, selector.size(), replacement);
+        return dfci::ci_strdup(src);
+    }
+
+    /* Line-addressed fixes: split preserving LF/CRLF */
+    bool crlf = (src.find("\r\n") != std::string::npos);
+    std::vector<std::string> lines;
+    bool trailing_nl = (!src.empty() && src.back() == '\n');
+    {
+        size_t p = 0;
+        while (p <= src.size()) {
+            size_t e = src.find('\n', p);
+            if (e == std::string::npos) {
+                if (p < src.size()) lines.push_back(src.substr(p));
+                break;
+            }
+            std::string l = src.substr(p, e - p);
+            if (!l.empty() && l.back() == '\r') l.pop_back();
+            lines.push_back(std::move(l));
+            p = e + 1;
+        }
+    }
+
+    auto join_lines = [&]() -> char * {
+        std::string eol = crlf ? "\r\n" : "\n";
+        std::string out;
+        out.reserve(src.size() + replacement.size() + 32);
+        for (size_t i = 0; i < lines.size(); i++) {
+            if (i) out += eol;
+            out += lines[i];
+        }
+        if (trailing_nl) out += eol;
+        return dfci::ci_strdup(out);
+    };
+
+    if (kind == "append_line_quote") {
+        int ln1 = std::atoi(selector.c_str());
+        if (ln1 >= 1 && (size_t)ln1 <= lines.size()) {
+            lines[(size_t)(ln1 - 1)] += "\"";
+            return join_lines();
+        }
+        return nullptr;
+    }
+
+    if (kind == "wrap_host_guard") {
+        int ln1 = std::atoi(selector.c_str());
+        if (ln1 >= 1 && (size_t)ln1 <= lines.size()) {
+            std::string &ln = lines[(size_t)(ln1 - 1)];
+            size_t indent_n = 0;
+            while (indent_n < ln.size() && (ln[indent_n] == ' ' || ln[indent_n] == '\t')) indent_n++;
+            std::string indent = ln.substr(0, indent_n);
+            std::string body = dfci::ci_trim(ln);
+            ln = indent + (replacement.empty() ? ("if net.is_host() then " + body + " end") : replacement);
+            return join_lines();
+        }
+        return nullptr;
+    }
+
+    if (kind == "replace_line_token" || kind == "fix_list_count" || kind == "clamp_frame_event") {
+        size_t col = selector.find(':');
+        if (col == std::string::npos) return nullptr;
+        int ln1 = std::atoi(selector.substr(0, col).c_str());
+        std::string old_tok = selector.substr(col + 1);
+        if (old_tok.empty()) return nullptr;
+
+        auto patch_line = [&](std::string &ln) -> bool {
+            size_t pos = 0;
+            while ((pos = ln.find(old_tok, pos)) != std::string::npos) {
+                bool left_ok = (pos == 0 || !std::isalnum((unsigned char)ln[pos - 1]) || ln[pos - 1] == '"');
+                size_t after = pos + old_tok.size();
+                bool right_ok = (after >= ln.size() || !std::isalnum((unsigned char)ln[after]) || ln[after] == '"');
+                if (left_ok && right_ok) {
+                    ln.replace(pos, old_tok.size(), replacement);
+                    return true;
+                }
+                pos += old_tok.size();
+            }
+            return false;
+        };
+
+        if (ln1 >= 1 && (size_t)ln1 <= lines.size() && patch_line(lines[(size_t)(ln1 - 1)])) {
+            return join_lines();
+        }
+        for (auto &ln : lines) {
+            if (patch_line(ln)) return join_lines();
+        }
+        return nullptr;
+    }
+
+    if (kind == "cst_set" && !selector.empty()) {
+        df_cst_doc_t *doc = nullptr;
+        if (df_cst_parse(src.c_str(), &doc, diags) && doc) {
+            int ok = df_cst_set_value(doc, selector.c_str(), replacement.c_str(), diags);
+            char *res = ok ? df_cst_serialize(doc, nullptr) : nullptr;
+            df_cst_free(doc);
+            return res;
+        }
+    }
+
+    return nullptr;
+}
