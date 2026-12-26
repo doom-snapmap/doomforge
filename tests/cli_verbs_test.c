@@ -520,6 +520,40 @@ int main(int argc, char **argv)
             }
             if (prev_cwd[0]) SetCurrentDirectoryA(prev_cwd);
         }
+
+        /* Phase 6 `doomforge vscript <catalog|init|compile|inspect> --json` */
+        CHECK(run_exe_capture(exe_path, "vscript catalog --query spawn --module entity --json", &r) && r.exit_code == 0,
+              "vscript catalog --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              df_json_i64(doc, "engine_api_nodes", 0) >= 784 &&
+              df_json_i64(doc, "sdk_kits", 0) == 16,
+              "vscript catalog reports >= 784 API nodes and 16 SDK kits");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "vscript init \"%s\" --kind logic --name cli_proc --template weapon-proc --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "vscript init --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1, "vscript init ok=true");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "vscript compile \"%s\" --all --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "vscript compile --all --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_i64(doc, "docs_compiled", 0) == 1,
+              "vscript compile --all compiled 1 visual document and passed 2-peer verification");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "vscript inspect \"%s\" scripts/cli_proc.lua --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "vscript inspect --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_bool(doc, "has_visual_sidecar", 0) == 1,
+              "vscript inspect detected visual sidecar on generated Lua");
+        df_json_free(doc);
+        proc_res_free(&r);
     }
 
     remove_tree_ascii(root_tmp);

@@ -261,7 +261,7 @@ static void wrap_mcp_tool_result(df_jbuf_t *rpc_out, const df_jval_t *id_val,
     df_jbuf_raw(rpc_out, "}}");
 }
 
-/* ---------------- All 13 MCP Tool Schemas (`tools/list`) ---------------- */
+/* ---------------- All 16 MCP Tool Schemas (`tools/list`) ---------------- */
 
 static const char k_mcp_tools_list_json[] =
     "["
@@ -453,6 +453,44 @@ static const char k_mcp_tools_list_json[] =
           "\"preserve_state\":{\"type\":\"boolean\",\"description\":\"Preserve Lua store and entity.state across hot-swap (default true).\"},"
           "\"domains\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Optional list of edited asset domains (materials, textures, md6, fx, audio, hud, scripts).\"},"
           "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_vscript_catalog\","
+      "\"description\":\"Query Doomforge's 784+ Snapmap+ Lua Engine API + 16 SDK Kits + Structural Event/Branch/Math/Vec3/Co-op/SnapMap/CustomLua visual node catalog with typed pins, realms, and semantic tones.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"query\":{\"type\":\"string\",\"description\":\"Optional fuzzy search query across node IDs, titles, categories, and docs.\"},"
+          "\"module\":{\"type\":\"string\",\"description\":\"Optional category or SDK kit filter (e.g. entity, weapon, ai, event, flow, combat, enemy).\"},"
+          "\"realm\":{\"type\":\"string\",\"enum\":[\"all\",\"server\",\"client\",\"shared\"],\"description\":\"Optional execution realm filter.\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_vscript_compile\","
+      "\"description\":\"Validate and compile a Doomforge visual authoring document (.studio/logic/*.graph.json, .studio/fsm/*.state.json, or .studio/timelines/*.timeline.json) or an entire mod's visual documents into idiomatic Lua 5.4.9 + sourcemaps and comment-preserving 3-way CST-merged .decl files.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"path\":{\"type\":\"string\",\"description\":\"Path to a .graph.json, .state.json, .timeline.json document, or a mod directory to compile all visual docs.\"},"
+          "\"doc_path\":{\"type\":\"string\",\"description\":\"Alias for path when compiling a single visual document.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Mod workspace directory (optional when path is inside <mod_dir>/.studio/).\"},"
+          "\"all\":{\"type\":\"boolean\",\"description\":\"Compile all .studio/{logic,fsm,timelines} documents in mod_dir and run 2-peer co-op verification.\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_vscript_inspect\","
+      "\"description\":\"Read-only structural inspection of any hand-authored or generated .lua script, extracting requires, enemies, weapons, on.* events, functions, engine/kit API calls, co-op realm summary, visual sidecar status, and -- @df:node line maps without mutating disk.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"lua_path\":{\"type\":\"string\",\"description\":\"Absolute or mod-relative path to the .lua script to inspect.\"},"
+          "\"path\":{\"type\":\"string\",\"description\":\"Alias for lua_path.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod workspace directory.\"},"
+          "\"rel_path\":{\"type\":\"string\",\"description\":\"Optional mod-relative .lua path when mod_dir is supplied.\"}"
         "}"
       "}"
     "}"
@@ -670,6 +708,39 @@ static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
         ok = df_cli_do_sandbox(core, &sreq, &srep, &payload, &diags);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
+    else if (strcmp(tool_name, "doomforge_vscript_catalog") == 0) {
+        char *cat_json = df_vscript_catalog_query_json(
+            core,
+            df_json_str(args, "query", NULL),
+            df_json_str(args, "module", NULL),
+            df_json_str(args, "realm", NULL),
+            &diags);
+        ok = (cat_json != NULL);
+        wrap_mcp_tool_result(rpc_out, id_val, cat_json ? cat_json : "{\"ok\":false}", !ok);
+        free(cat_json);
+    }
+    else if (strcmp(tool_name, "doomforge_vscript_compile") == 0) {
+        const char *p_doc = df_json_str(args, "doc_path", NULL);
+        const char *p_path = df_json_str(args, "path", NULL);
+        const char *p_mod = df_json_str(args, "mod_dir", NULL);
+        int all_flag = df_json_bool(args, "all", 0);
+        const char *eff_target = (p_doc && p_doc[0]) ? p_doc : p_path;
+        ok = df_cli_do_vscript_compile(core, p_mod, eff_target, all_flag, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_vscript_inspect") == 0) {
+        const char *p_lua = df_json_str(args, "lua_path", NULL);
+        const char *p_path = df_json_str(args, "path", NULL);
+        const char *p_rel = df_json_str(args, "rel_path", NULL);
+        const char *p_mod = df_json_str(args, "mod_dir", NULL);
+        const char *eff_lua = (p_lua && p_lua[0]) ? p_lua : ((p_rel && p_rel[0]) ? p_rel : (p_path ? p_path : ""));
+        char *ins_json = df_vscript_inspect_lua_json(core, p_mod, eff_lua, &diags);
+        df_jval_t *parsed = ins_json ? df_json_parse(ins_json, strlen(ins_json), NULL, 0) : NULL;
+        ok = (parsed && df_json_bool(parsed, "ok", 0)) ? 1 : 0;
+        df_json_free(parsed);
+        wrap_mcp_tool_result(rpc_out, id_val, ins_json ? ins_json : "{\"ok\":false}", !ok);
+        free(ins_json);
+    }
     else {
         build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
     }
@@ -712,7 +783,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":13}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":16}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {

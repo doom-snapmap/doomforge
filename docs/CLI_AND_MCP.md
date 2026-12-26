@@ -121,6 +121,19 @@ doomforge episode audit <episode-dir> [--doom <root>] [--mods <root>] [--json]
 
 ---
 
+### `doomforge vscript`
+
+Query the 784+ Snapmap+ Engine API + 16 SDK Kit visual node catalog, scaffold starter `.studio/{logic,fsm,timelines}/` visual documents, compile visual graphs/state-machines/timelines into idiomatic Lua 5.4.9 + `.sourcemap.json` and comment-preserving 3-way CST-merged `.decl` files, and inspect any hand-authored or generated `.lua` script without modifying disk:
+
+```powershell
+doomforge vscript catalog [--query <text>] [--module <name>] [--realm <server|client|shared>] [--json]
+doomforge vscript init <mod-dir> --kind <logic|fsm|timeline> --name <slug> [--template <id>] [--target <decl-rel>] [--json]
+doomforge vscript compile <doc-json-or-mod-dir> [--mod <mod-dir>] [--all] [--json]
+doomforge vscript inspect <lua-path-or-mod-dir> [<rel-lua-path>] [--mod <mod-dir>] [--json]
+```
+
+---
+
 ### `doomforge sandbox`
 
 Synthesize a deterministic 1-click ephemeral SnapMap test `.rawmap` (`ind_totally_blank_room_4x` or custom room module) in `%TEMP%\doomforge-sandbox\` (or `--out <path>`) with embedded format-3 Rule-46 mod dependency headers and zero user-folder side effects:
@@ -188,7 +201,7 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 
 `doomforge mcp [--doom <root>] [--mods <root>]` runs a resident JSON-RPC 2.0 MCP server (`protocolVersion: "2024-11-05"`) over binary `stdin`/`stdout`. It automatically detects and replies in the caller's framing mode (`Content-Length: <N>\r\n\r\n` or newline-delimited JSON-RPC 2.0).
 
-### Exposed MCP Tools (`13` Tools in `tools/list`)
+### Exposed MCP Tools (`16` Tools in `tools/list`)
 
 | Tool Name | Required Arguments | Optional Arguments | Purpose |
 |---|---|---|---|
@@ -205,10 +218,13 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 | `doomforge_episode_audit` | `episode_dir` | -- | Run the multi-map `episode.json` continuity, reachability, `.rawmap`, and unit-dedup auditor. |
 | `doomforge_sandbox` | -- | `mod_dir`, `preset`, `target_def`, `out_rawmap_path`, `seed` | Synthesize a 1-click ephemeral SnapMap test `.rawmap` in `%TEMP%\doomforge-sandbox\`. |
 | `doomforge_live_reload` | -- | `mod_dir`, `pid`, `pipe`, `preserve_state`, `domains`, `timeout_ms` | Pre-gate a mod workspace and push a `< 50 ms` `EndFrame` reload batch over `\\.\pipe\snapmap-plus-livelink.<pid>`. |
+| `doomforge_vscript_catalog` | -- | `query`, `module`, `realm` | Query the 784+ Snapmap+ Engine API + 16 SDK Kit + Structural visual node catalog. |
+| `doomforge_vscript_compile` | *(one of `path`, `doc_path`, `mod_dir`)* | `mod_dir`, `all` | Validate and compile `.graph.json`, `.state.json`, or `.timeline.json` visual documents into Lua 5.4.9 + sourcemaps and CST-merged `.decl` files. |
+| `doomforge_vscript_inspect` | *(one of `lua_path`, `path`, `rel_path`)* | `mod_dir`, `rel_path` | Read-only structural inspection of any `.lua` script (`requires`, `enemies`, `weapons`, `events`, `api_calls`, `realm_summary`, `node_line_map`). |
 
 ### Exposed MCP Resources (`resources/list` & `resources/read`)
 
-- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`13`).
+- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`16`).
 - `doomforge://catalog/converters` -- Full catalog of all 17 converter verbs, inputs, outputs, and examples.
 - `doomforge://catalog/templates` -- Catalog of all 7 Rule-46 project starter templates.
 - `doomforge://stock/<resource_path>` -- Query existence and byte size of any stock resource inside DOOM 2016's `gameresources` / `snap_gameresources` archives.

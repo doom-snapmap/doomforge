@@ -13,6 +13,7 @@
 #include "../cook/df_cook.h"
 #include "../audit/df_audit.h"
 #include "../sim/df_sim.h"
+#include "../vscript/df_vscript.h"
 #include "df_cli.h"
 
 #ifdef __cplusplus
@@ -169,6 +170,15 @@ int df_cli_do_sandbox(df_core_ctx_t *core_opt, const df_sandbox_req_t *req,
 
 int df_cli_do_debug(const df_dap_req_t *req, df_dap_report_t *out_rep,
                     df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_vscript_init(df_core_ctx_t *core_opt, const char *mod_dir,
+                           const char *kind, const char *name,
+                           const char *template_id, const char *target_decl_opt,
+                           df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_vscript_compile(df_core_ctx_t *core_opt, const char *mod_dir_opt,
+                              const char *doc_or_dir_path, int compile_all_mod,
+                              df_jbuf_t *out_json, df_diag_list_t *diags);
 
 int df_cli_cook_from_json(const df_jval_t *args, df_jbuf_t *out_json, df_diag_list_t *diags);
 int df_cli_convert_from_json(const df_jval_t *args, df_jbuf_t *out_json);

@@ -276,21 +276,22 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 13 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 16 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[13] = {
+        static const char *const k_expected_tools[16] = {
             "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
             "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
-            "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload"
+            "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload",
+            "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 13, "tools/list exposes all 13 tools");
-        for (kj = 0; kj < 13; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 16, "tools/list exposes all 16 tools");
+        for (kj = 0; kj < 16; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {
@@ -511,6 +512,62 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
         CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_episode_audit isError == false");
         df_json_free(resp);
         remove_tree_ascii(ep_dir);
+    }
+
+    /* 10c. tools/call: doomforge_vscript_catalog, doomforge_vscript_compile, doomforge_vscript_inspect */
+    {
+        char vs_doc_path[1200] = "";
+        df_diag_list_t vs_diags;
+        df_diag_list_init(&vs_diags);
+        CHECK(df_vscript_init_doc(NULL, mod_dir, "logic", "mcp_proc", "weapon-proc", NULL,
+                                  vs_doc_path, sizeof(vs_doc_path), &vs_diags) == 1,
+              "scaffolded logic graph for MCP vscript compile test");
+        df_diag_list_free(&vs_diags);
+
+        CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":24,\"method\":\"tools/call\","
+                              "\"params\":{\"name\":\"doomforge_vscript_catalog\","
+                              "\"arguments\":{\"query\":\"spawn\",\"module\":\"entity\"}}}") == 1,
+              "sent tools/call doomforge_vscript_catalog");
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_vscript_catalog isError == false");
+        {
+            const df_jval_t *sc = df_json_get(res, "structuredContent");
+            CHECK(sc && df_json_i64(sc, "engine_api_nodes", 0) >= 784 && df_json_i64(sc, "sdk_kits", 0) == 16,
+                  "doomforge_vscript_catalog reports >= 784 API nodes and 16 SDK kits");
+        }
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":25,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_vscript_compile\",\"arguments\":{\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"doc_path\":");
+        df_jbuf_str(&req, vs_doc_path);
+        df_jbuf_raw(&req, "}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_vscript_compile");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_vscript_compile isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":26,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_vscript_inspect\",\"arguments\":{\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"rel_path\":\"scripts/mcp_proc.lua\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_vscript_inspect");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_vscript_inspect isError == false");
+        {
+            const df_jval_t *sc = df_json_get(res, "structuredContent");
+            CHECK(sc && df_json_bool(sc, "has_visual_sidecar", 0) == 1,
+                  "doomforge_vscript_inspect linked compiled Lua to its visual sidecar");
+        }
+        df_json_free(resp);
     }
 
     /* 11. tools/call: asset_cook + string id + unknown method (-32601) */

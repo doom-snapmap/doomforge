@@ -1478,6 +1478,90 @@ static int run_cook_cli(int argc, char **argv, int json_out)
     return ok ? 0 : 1;
 }
 
+/* ---------------- Phase 6 `vscript` Shared Operations ---------------- */
+
+int df_cli_do_vscript_init(df_core_ctx_t *core_opt, const char *mod_dir,
+                           const char *kind, const char *name,
+                           const char *template_id, const char *target_decl_opt,
+                           df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    char out_path[1200] = "";
+    int ok = df_vscript_init_doc(core_opt, mod_dir, kind, name, template_id,
+                                 target_decl_opt, out_path, sizeof(out_path), diags);
+    if (out_json) {
+        char fwd_path[1200];
+        snprintf(fwd_path, sizeof(fwd_path), "%s", out_path);
+        df_cli_normalize_slashes(fwd_path, '/');
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"vscript\",\"subcommand\":\"init\",\"mod_dir\":");
+        df_jbuf_str(out_json, mod_dir ? mod_dir : "");
+        df_jbuf_raw(out_json, ",\"kind\":");
+        df_jbuf_str(out_json, kind ? kind : "");
+        df_jbuf_raw(out_json, ",\"name\":");
+        df_jbuf_str(out_json, name ? name : "");
+        df_jbuf_raw(out_json, ",\"template\":");
+        df_jbuf_str(out_json, template_id ? template_id : "");
+        df_jbuf_raw(out_json, ",\"doc_path\":");
+        df_jbuf_str(out_json, fwd_path);
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    return ok;
+}
+
+int df_cli_do_vscript_compile(df_core_ctx_t *core_opt, const char *mod_dir_opt,
+                              const char *doc_or_dir_path, int compile_all_mod,
+                              df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *target = (doc_or_dir_path && doc_or_dir_path[0]) ? doc_or_dir_path : mod_dir_opt;
+    int is_dir = (target && target[0] && df_cli_dir_exists(target));
+
+    if (compile_all_mod || is_dir) {
+        const char *mdir = (is_dir && target) ? target : mod_dir_opt;
+        int docs_compiled = 0;
+        int ok = df_vscript_compile_mod(core_opt, mdir, &docs_compiled, diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"vscript\",\"subcommand\":\"compile\",\"mode\":\"mod\",\"mod_dir\":");
+            df_jbuf_str(out_json, mdir ? mdir : "");
+            df_jbuf_printf(out_json, ",\"docs_compiled\":%d", docs_compiled);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    } else {
+        df_vscript_compile_report_t rep;
+        int ok = df_vscript_compile_file(core_opt, mod_dir_opt, target, &rep, diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"vscript\",\"subcommand\":\"compile\",\"mode\":\"file\",\"kind\":");
+            df_jbuf_str(out_json, rep.kind);
+            df_jbuf_raw(out_json, ",\"input_path\":");
+            df_jbuf_str(out_json, rep.input_path);
+            df_jbuf_raw(out_json, ",\"out_primary_path\":");
+            df_jbuf_str(out_json, rep.out_primary_path);
+            df_jbuf_raw(out_json, ",\"out_sourcemap_path\":");
+            df_jbuf_str(out_json, rep.out_sourcemap_path);
+            df_jbuf_raw(out_json, ",\"out_tile_decl_path\":");
+            df_jbuf_str(out_json, rep.out_tile_decl_path);
+            df_jbuf_printf(out_json,
+                           ",\"node_count\":%d,\"wire_count\":%d,\"state_count\":%d,\"transition_count\":%d,"
+                           "\"track_count\":%d,\"marker_count\":%d,\"clamped_frame_events\":%d,"
+                           "\"generated_lines\":%d,\"coop_sim_passed\":%s,\"elapsed_ms\":",
+                           rep.node_count, rep.wire_count, rep.state_count, rep.transition_count,
+                           rep.track_count, rep.marker_count, rep.clamped_frame_events,
+                           rep.generated_lines, rep.coop_sim_passed ? "true" : "false");
+            df_jbuf_f64(out_json, rep.elapsed_ms);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+}
+
 /* ---------------- Usage & Top-Level `df_cli_run` ---------------- */
 
 static void print_usage(void)
@@ -1494,6 +1578,7 @@ static void print_usage(void)
            "  doomforge audit <mod-dir> [--coop] [--all-installed] [--fix] [--max-layer <1..7>] [--doom <root>] [--json]\n"
            "  doomforge sim <mod-dir> [--coop] [--ticks <n>] [--loss <pct>] [--reorder <pct>] [--seed <u32>] [--doom <root>] [--json]\n"
            "  doomforge episode <init|audit> <episode-dir> [--id <slug>] [--name <title>] [--author <author>] [--json]\n"
+           "  doomforge vscript <catalog|init|compile|inspect> [options] [--json]\n"
            "  doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--json]\n"
            "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--json]\n"
            "  doomforge debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json]\n"
@@ -1985,6 +2070,182 @@ int df_cli_run(int argc, char **argv)
         df_jbuf_free(&jb);
         df_diag_list_free(&diags);
         return ok ? 0 : 1;
+    }
+
+    /* 8a1b. vscript <catalog|init|compile|inspect> [options] [--json] */
+    if (strcmp(cmd, "vscript") == 0) {
+        const char *sub = (argc >= 3 && argv[2][0] != '-') ? argv[2] : "";
+        if (!sub[0] || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0 ||
+            _stricmp(sub, "help") == 0) {
+            printf("Usage:\n"
+                   "  doomforge vscript catalog [--query <text>] [--module <name>] [--realm <server|client|shared>] [--json]\n"
+                   "  doomforge vscript init <mod-dir> --kind <logic|fsm|timeline> --name <slug> [--template <id>] [--target <decl-rel>] [--json]\n"
+                   "  doomforge vscript compile <doc-json-or-mod-dir> [--mod <mod-dir>] [--all] [--json]\n"
+                   "  doomforge vscript inspect <lua-path-or-mod-dir> [<rel-lua-path>] [--mod <mod-dir>] [--json]\n");
+            df_diag_list_free(&diags);
+            return (!sub[0] && argc < 3) ? 2 : 0;
+        }
+
+        if (_stricmp(sub, "catalog") == 0) {
+            const char *q = NULL;
+            const char *mod_f = NULL;
+            const char *realm_f = NULL;
+            char *cat_json = NULL;
+            for (i = 3; i < argc; i++) {
+                if (strcmp(argv[i], "--json") == 0) continue;
+                else if ((strcmp(argv[i], "--query") == 0 || strcmp(argv[i], "-q") == 0) && i + 1 < argc) q = argv[++i];
+                else if (strcmp(argv[i], "--module") == 0 && i + 1 < argc) mod_f = argv[++i];
+                else if (strcmp(argv[i], "--realm") == 0 && i + 1 < argc) realm_f = argv[++i];
+                else if (argv[i][0] != '-' && !q) q = argv[i];
+            }
+            cat_json = df_vscript_catalog_query_json(NULL, q, mod_f, realm_f, &diags);
+            if (json_out) {
+                printf("%s\n", cat_json ? cat_json : "{\"ok\":false}");
+            } else if (cat_json) {
+                df_jval_t *cd = df_json_parse(cat_json, strlen(cat_json), NULL, 0);
+                printf("vscript catalog (%s): %lld matched / %lld total (%lld API + %lld kits + %lld structural)\n",
+                       df_json_str(cd, "source", "third_party"),
+                       (long long)df_json_i64(cd, "matched", 0),
+                       (long long)df_json_i64(cd, "total_nodes", 0),
+                       (long long)df_json_i64(cd, "engine_api_nodes", 0),
+                       (long long)df_json_i64(cd, "sdk_kits", 0),
+                       (long long)df_json_i64(cd, "structural_nodes", 0));
+                df_json_free(cd);
+            }
+            free(cat_json);
+            df_diag_list_free(&diags);
+            return 0;
+        }
+
+        if (_stricmp(sub, "init") == 0) {
+            const char *mdir = NULL;
+            const char *vkind = NULL;
+            const char *vname = NULL;
+            const char *vtpl = NULL;
+            const char *vtgt = NULL;
+            const char *pos[3] = { NULL, NULL, NULL };
+            int pcnt = 0;
+            df_jbuf_t jb;
+            int ok;
+
+            for (i = 3; i < argc; i++) {
+                if (strcmp(argv[i], "--json") == 0) continue;
+                else if ((strcmp(argv[i], "--mod") == 0 || strcmp(argv[i], "--into") == 0) && i + 1 < argc) mdir = argv[++i];
+                else if (strcmp(argv[i], "--kind") == 0 && i + 1 < argc) vkind = argv[++i];
+                else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) vname = argv[++i];
+                else if (strcmp(argv[i], "--template") == 0 && i + 1 < argc) vtpl = argv[++i];
+                else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) vtgt = argv[++i];
+                else if (argv[i][0] != '-' && pcnt < 3) pos[pcnt++] = argv[i];
+            }
+            if (!mdir && pcnt >= 1) mdir = pos[0];
+            if (!vkind && pcnt >= 2) vkind = pos[1];
+            if (!vname && pcnt >= 3) vname = pos[2];
+            if (!vkind) vkind = "logic";
+
+            df_jbuf_init(&jb);
+            ok = df_cli_do_vscript_init(NULL, mdir, vkind, vname, vtpl, vtgt, json_out ? &jb : NULL, &diags);
+            if (json_out) {
+                printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+            } else if (ok) {
+                printf("initialized vscript %s document '%s' in %s\n", vkind, vname ? vname : "", mdir ? mdir : "");
+            } else if (diags.count > 0) {
+                fprintf(stderr, "vscript init failed: %s\n", diags.items[0].message);
+            }
+            df_jbuf_free(&jb);
+            df_diag_list_free(&diags);
+            return ok ? 0 : 1;
+        }
+
+        if (_stricmp(sub, "compile") == 0) {
+            const char *target = NULL;
+            const char *mdir = NULL;
+            int all_mod = 0;
+            df_jbuf_t jb;
+            int ok;
+
+            for (i = 3; i < argc; i++) {
+                if (strcmp(argv[i], "--json") == 0) continue;
+                else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+                else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) mdir = argv[++i];
+                else if ((strcmp(argv[i], "--file") == 0 || strcmp(argv[i], "--doc") == 0) && i + 1 < argc) target = argv[++i];
+                else if (strcmp(argv[i], "--all") == 0) all_mod = 1;
+                else if (argv[i][0] != '-' && !target) target = argv[i];
+            }
+
+            df_jbuf_init(&jb);
+            if (doom_root) {
+                df_core_ctx_t core;
+                df_core_init(&core, doom_root, mods_root, &diags);
+                ok = df_cli_do_vscript_compile(&core, mdir, target, all_mod, json_out ? &jb : NULL, &diags);
+                df_core_shutdown(&core);
+            } else {
+                ok = df_cli_do_vscript_compile(NULL, mdir, target, all_mod, json_out ? &jb : NULL, &diags);
+            }
+            if (json_out) {
+                printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+            } else if (ok) {
+                printf("vscript compile succeeded (%s)\n", target ? target : (mdir ? mdir : ""));
+            } else if (diags.count > 0) {
+                fprintf(stderr, "vscript compile failed: [%s] %s\n",
+                        diags.items[0].code, diags.items[0].message);
+            }
+            df_jbuf_free(&jb);
+            df_diag_list_free(&diags);
+            return ok ? 0 : 1;
+        }
+
+        if (_stricmp(sub, "inspect") == 0) {
+            const char *pos_a = NULL;
+            const char *pos_b = NULL;
+            const char *mdir = NULL;
+            const char *lua_p = NULL;
+            char *ins_json = NULL;
+            int ok = 0;
+
+            for (i = 3; i < argc; i++) {
+                if (strcmp(argv[i], "--json") == 0) continue;
+                else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) mdir = argv[++i];
+                else if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) lua_p = argv[++i];
+                else if (argv[i][0] != '-') {
+                    if (!pos_a) pos_a = argv[i];
+                    else if (!pos_b) pos_b = argv[i];
+                }
+            }
+            if (!lua_p) {
+                if (pos_a && pos_b) { mdir = pos_a; lua_p = pos_b; }
+                else lua_p = pos_a;
+            }
+            ins_json = df_vscript_inspect_lua_json(NULL, mdir, lua_p ? lua_p : "", &diags);
+            if (ins_json) {
+                df_jval_t *id = df_json_parse(ins_json, strlen(ins_json), NULL, 0);
+                ok = (id && df_json_bool(id, "ok", 0)) ? 1 : 0;
+                if (json_out) {
+                    printf("%s\n", ins_json);
+                } else if (ok) {
+                    printf("vscript inspect %s: api=%lld, lines=%lld, sidecar=%s\n",
+                           df_json_str(id, "path", ""),
+                           (long long)df_json_i64(id, "api_version", 0),
+                           (long long)df_json_i64(id, "line_count", 0),
+                           df_json_bool(id, "has_visual_sidecar", 0) ? "yes" : "no");
+                } else if (diags.count > 0) {
+                    fprintf(stderr, "vscript inspect failed: %s\n", diags.items[0].message);
+                }
+                df_json_free(id);
+                free(ins_json);
+            }
+            df_diag_list_free(&diags);
+            return ok ? 0 : 1;
+        }
+
+        if (json_out) {
+            printf("{\"ok\":false,\"command\":\"vscript\",\"errors\":1,\"warnings\":0,"
+                   "\"diagnostics\":[{\"layer\":0,\"severity\":\"error\",\"code\":\"VS_UNKNOWN_SUBCOMMAND\","
+                   "\"file\":\"\",\"line\":0,\"message\":\"Expected catalog, init, compile, or inspect.\"}]}\n");
+        } else {
+            fprintf(stderr, "error: unknown vscript subcommand '%s' (expected catalog, init, compile, or inspect)\n", sub);
+        }
+        df_diag_list_free(&diags);
+        return 2;
     }
 
     /* 8a2. sandbox [<mod-dir>] [--preset <mode>] [--target <def>] [--out <rawmap>] [--seed <u32>] [--json] */
