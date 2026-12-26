@@ -344,7 +344,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
       <div class="df-splitter df-splitter-col" id="splitRight" data-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0"></div>
 
-      <!-- Right inspector dock: breadcrumbs + Visual | Code | Properties -->
+      <!-- Right inspector dock: breadcrumbs + Visual | Logic | Timeline | Code | Properties -->
       <div class="df-dock df-editor-panel" id="editorPanel">
         <div class="df-dock-head df-editor-head">
           <nav class="df-breadcrumb" id="editorBreadcrumb" aria-label="Breadcrumb"></nav>
@@ -359,6 +359,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="df-subtabs-bar" id="editorSubtabsBar">
           <div class="df-subtabs" role="tablist" aria-label="Inspector views">
             <button type="button" class="df-subtab" id="subTabVisual" role="tab" data-subtab="visual" aria-selected="false" aria-controls="paneVisual">Visual</button>
+            <button type="button" class="df-subtab" id="subTabLogic" role="tab" data-subtab="logic" aria-selected="false" aria-controls="paneLogic">Logic</button>
+            <button type="button" class="df-subtab" id="subTabTimeline" role="tab" data-subtab="timeline" aria-selected="false" aria-controls="paneTimeline">Timeline</button>
             <button type="button" class="df-subtab active" id="subTabCode" role="tab" data-subtab="code" aria-selected="true" aria-controls="paneCode">Code</button>
             <button type="button" class="df-subtab" id="subTabProps" role="tab" data-subtab="properties" aria-selected="false" aria-controls="paneProps">Properties<span class="df-count" id="cstFieldCountBadge" hidden>0</span></button>
           </div>
@@ -373,6 +375,59 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             </div>
           </div>
           <div class="df-visual-scroll" id="workbenchMount"></div>
+        </div>
+
+        <div class="df-tab-pane" id="paneLogic" role="tabpanel" aria-labelledby="subTabLogic" hidden>
+          <div class="vs-toolbar" id="vsToolbar">
+            <select id="vsDocSelect" class="df-tool-select vs-doc-select" aria-label="Logic document" title="Select visual logic graph or AI state machine"></select>
+            <div class="ti-segmented vs-mode-seg" role="tablist" aria-label="Visual scripting mode">
+              <button type="button" class="ti-seg-btn active" id="vsModeLogic" role="tab" aria-selected="true">Logic Graph</button>
+              <button type="button" class="ti-seg-btn" id="vsModeFsm" role="tab" aria-selected="false">State Machine</button>
+            </div>
+            <button type="button" class="btn st-btn small" id="vsBtnAdd" aria-haspopup="dialog" aria-expanded="false" title="Add node or state (Shift+A)">+ <span id="vsBtnAddLabel">Add Node</span></button>
+            <button type="button" class="btn st-btn small" id="vsBtnLayout" title="Auto-layout nodes on 20px snap grid">Auto-Layout</button>
+            <button type="button" class="btn st-btn small" id="vsBtnFit" title="Fit graph in view (F)">Fit</button>
+            <button type="button" class="vs-zoom-btn mono" id="vsZoomText" title="Reset zoom to 100%">100%</button>
+            <div class="spacer"></div>
+            <button type="button" class="btn st-btn small primary" id="vsBtnCompile" title="Save sidecar and compile idiomatic Lua 5.4.9">Compile Lua</button>
+          </div>
+          <div class="vs-stage" id="vsStage">
+            <div class="vs-canvas" id="vsCanvas" tabindex="0" aria-label="Visual logic and state machine canvas">
+              <div class="vs-world" id="vsWorld"></div>
+              <div class="vs-marquee" id="vsMarquee" hidden></div>
+            </div>
+            <div class="vs-hint" id="vsHint" hidden></div>
+            <div class="vs-overview" id="vsOverview" hidden></div>
+            <div class="menu-popup vs-add-pop" id="vsAddPop" role="dialog" aria-label="Add visual node" hidden></div>
+            <div class="menu-popup vs-new-pop" id="vsNewPop" role="dialog" aria-label="New visual document" hidden></div>
+          </div>
+          <div class="vs-strip" id="vsStrip"></div>
+        </div>
+
+        <div class="df-tab-pane" id="paneTimeline" role="tabpanel" aria-labelledby="subTabTimeline" hidden>
+          <div class="dft-toolbar" id="dftToolbar">
+            <select id="dftDocSelect" class="df-tool-select dft-doc-select" aria-label="Timeline document" title="Select frame timeline or starter template"></select>
+            <button type="button" class="df-icon-btn" id="dftBtnPlay" aria-pressed="false" title="Play / Pause preview (Space)" aria-label="Play or pause timeline"><svg class="ui-icon"><use href="#icon-play"></use></svg></button>
+            <span class="dft-frame-readout mono" id="dftFrameReadout">Frame 12 / 60</span>
+            <label class="dft-ctl-lbl">FPS<select id="dftFpsSelect" class="df-tool-select dft-fps-select" aria-label="Timeline FPS"><option value="30">30</option><option value="60" selected>60</option></select></label>
+            <label class="dft-ctl-lbl">Frames<input type="number" id="dftFramesInput" class="dft-frames-input mono" min="4" max="600" value="60" aria-label="Total animation frames"></label>
+            <div class="df-menu-anchor">
+              <button type="button" class="btn st-btn small" id="dftBtnAdd" aria-haspopup="menu" aria-expanded="false" title="Add frame event at playhead">+ Add Event</button>
+              <div class="menu-popup df-menu-popup dft-add-menu" id="dftAddMenu" role="menu" hidden></div>
+            </div>
+            <div class="spacer"></div>
+            <button type="button" class="btn st-btn small primary" id="dftBtnApply" title="Save timeline and merge frame-clamped events into target declaration">Apply to Decl</button>
+          </div>
+          <div class="dft-body" id="dftBody" tabindex="0" aria-label="Multi-track frame and curve dope-sheet timeline">
+            <div class="dft-ruler-row">
+              <div class="dft-ruler-hdr">Track / Channel</div>
+              <div class="dft-ruler-lane" id="dftRulerLane"></div>
+            </div>
+            <div class="dft-tracks-wrap">
+              <div class="dft-tracks" id="dftTracks"></div>
+            </div>
+          </div>
+          <div class="vs-strip dft-strip" id="dftStrip"></div>
         </div>
 
         <div class="df-tab-pane" id="paneCode" role="tabpanel" aria-labelledby="subTabCode">
@@ -986,6 +1041,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <script src="/ide_viewport.js"></script>
 <script src="/ide_modals.js"></script>
 <script src="/ide_workspace.js"></script>
+<script src="/ide_vscript.js"></script>
+<script src="/ide_timeline.js"></script>
 <script src="/ide_app.js"></script>
 </body>
 </html>

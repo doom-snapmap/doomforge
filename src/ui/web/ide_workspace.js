@@ -5,7 +5,8 @@
  *  3. Ctrl+K / Ctrl+P command palette with fuzzy ranking and keyboard navigation.
  *  4. Two-column property grid (filter, modified-only, category accordions, smart typed
  *     controls, drag-to-scrub numbers, color swatches, enums, toggles, path jump, reset,
- *     inline validation).
+ *     inline validation). Fields may carry explicit `kind`, `options`, `cat`, `label`,
+ *     and `hint` overrides so visual editors (Logic, Timeline) can reuse the same grid.
  * Pure 7-bit ASCII.
  */
 var DfIdeWorkspace = (function () {
@@ -462,6 +463,10 @@ var DfIdeWorkspace = (function () {
   function classifyField(f) {
     var k = leafKey(f.key).toLowerCase();
     var v = String(f.value == null ? '' : f.value);
+    if (f.kind || f.options || f.cat) {
+      var ek = f.kind || (f.options ? 'enum' : (f.type === 'bool' ? 'bool' : (f.type === 'number' ? 'number' : 'string')));
+      return { kind: ek, cat: f.cat || 'other' };
+    }
     var isColor = /colou?r|tint/.test(k) && COLOR_RE.test(v);
     var isPath = !isColor && f.type !== 'number' && f.type !== 'bool' && (PATH_EXT_RE.test(v) || (v.indexOf('/') > 0 && !/\s/.test(v)) || /(^|_)(model|mesh|script|sound|icon|image|texture|anim|path|file)$/.test(k));
     var kind = f.type === 'bool' ? 'bool' : (f.type === 'number' ? 'number' : (isColor ? 'color' : (ENUMS[k] ? 'enum' : (isPath ? 'path' : 'string'))));
@@ -511,6 +516,7 @@ var DfIdeWorkspace = (function () {
     var baseline = o.baseline || {};
     var filter = String(o.filter || '').toLowerCase().trim();
     var collapsed = o.collapsed || {};
+    var cats = (o.categories && o.categories.length) ? o.categories : CATS;
     var stats = { rows: 0, visibleRows: 0, enumSelects: 0, boolToggles: 0, colorSwatches: 0, scrubLabels: 0, categories: 0, modified: 0 };
     host.innerHTML = '';
 
@@ -531,7 +537,14 @@ var DfIdeWorkspace = (function () {
       (byCat[cls.cat] = byCat[cls.cat] || []).push({ f: f, cls: cls, base: base, modified: modified });
     });
 
-    CATS.forEach(function (cat) {
+    var knownCats = {};
+    cats.forEach(function (c) { knownCats[c.id] = true; });
+    Object.keys(byCat).forEach(function (cid) {
+      if (!knownCats[cid]) { (byCat.other = byCat.other || []).push.apply(byCat.other, byCat[cid]); delete byCat[cid]; }
+    });
+    if (byCat.other && !knownCats.other) cats = cats.concat([{ id: 'other', label: 'Other', icon: 'circle-dot', tone: 'muted' }]);
+
+    cats.forEach(function (cat) {
       var rows = byCat[cat.id];
       if (!rows || !rows.length) return;
       stats.categories++;
@@ -576,8 +589,8 @@ var DfIdeWorkspace = (function () {
 
       var label = document.createElement('div');
       label.className = 'df-pg-label' + (r.cls.kind === 'number' ? ' scrub' : '');
-      label.title = f.key + (r.cls.kind === 'number' ? ' (drag to scrub; Shift fine, Alt coarse)' : '');
-      label.innerHTML = '<span>' + escapeHtml(f.key) + '</span>';
+      label.title = (f.hint ? f.hint + ' - ' : '') + f.key + (r.cls.kind === 'number' ? ' (drag to scrub; Shift fine, Alt coarse)' : '');
+      label.innerHTML = '<span>' + escapeHtml(f.label || f.key) + '</span>';
       row.appendChild(label);
 
       var ctl = document.createElement('div');
@@ -605,13 +618,33 @@ var DfIdeWorkspace = (function () {
         });
         ctl.appendChild(lab);
         stats.boolToggles++;
+      } else if (kind === 'readonly') {
+        var ro = document.createElement('span');
+        ro.className = 'df-pg-readonly';
+        ro.textContent = String(f.value == null ? '' : f.value);
+        ro.title = ro.textContent;
+        ctl.appendChild(ro);
+      } else if (kind === 'text') {
+        var tx = document.createElement('textarea');
+        tx.className = 'df-pg-textarea';
+        tx.spellcheck = false;
+        tx.rows = Math.max(3, Math.min(10, String(f.value || '').split('\n').length + 1));
+        tx.value = String(f.value == null ? '' : f.value);
+        tx.setAttribute('aria-label', f.label || f.key);
+        tx.addEventListener('change', function () { commit(tx.value); });
+        tx.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') { tx.value = String(f.value == null ? '' : f.value); tx.blur(); }
+        });
+        ctl.appendChild(tx);
+        row.classList.add('df-pg-row-tall');
       } else if (kind === 'enum') {
-        var opts = ENUMS[leafKey(f.key).toLowerCase()].slice();
-        var curV = String(f.value).replace(/^"|"$/g, '');
-        if (opts.indexOf(curV) === -1) opts.unshift(curV);
+        var srcOpts = f.options || ENUMS[leafKey(f.key).toLowerCase()] || [];
+        var opts = srcOpts.map(function (x) { return (x && typeof x === 'object') ? x : { value: String(x), label: String(x) }; });
+        var curV = String(f.value == null ? '' : f.value).replace(/^"|"$/g, '');
+        if (!opts.some(function (x) { return x.value === curV; })) opts.unshift({ value: curV, label: curV });
         var sel = document.createElement('select');
-        sel.setAttribute('aria-label', f.key);
-        sel.innerHTML = opts.map(function (x) { return '<option value="' + escapeHtml(x) + '"' + (x === curV ? ' selected' : '') + '>' + escapeHtml(x) + '</option>'; }).join('');
+        sel.setAttribute('aria-label', f.label || f.key);
+        sel.innerHTML = opts.map(function (x) { return '<option value="' + escapeHtml(x.value) + '"' + (x.value === curV ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('');
         sel.addEventListener('change', function () { commit(sel.value); });
         ctl.appendChild(sel);
         stats.enumSelects++;

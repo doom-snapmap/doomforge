@@ -43,6 +43,11 @@
     : null;
 
   var viewport = DfIdeViewport.create({ canvas: byId('viewportCanvas') });
+  if (typeof window.DoomforgeViewport === 'undefined' && viewport) {
+    window.DoomforgeViewport = {
+      setPreviewFrame: function () { return viewport.requestFrame(); }
+    };
+  }
   var ws = DfIdeWorkspace;
 
   var DOMAIN_VISUALS = {
@@ -110,6 +115,7 @@
     propGridStats: null,
     crumbParts: [],
     breakpoints: {},
+    visualInspector: null,
     eventWaiters: {}
   };
 
@@ -125,6 +131,74 @@
       state.autoExpandProblems = prefs.autoExpandProblems !== false;
     }
   });
+
+  function selectCodeLines(relPath, startLine, endLine) {
+    var rel = String(relPath || '').replace(/\\/g, '/');
+    if (!rel) return;
+    var sLn = Math.max(1, parseInt(startLine, 10) || 1);
+    var eLn = Math.max(sLn, parseInt(endLine, 10) || sLn);
+    function applySel() {
+      var ta = byId('codeTextarea');
+      if (!ta) return;
+      var lines = (ta.value || '').split('\n');
+      var off0 = 0;
+      for (var i = 0; i < Math.min(sLn - 1, lines.length); i++) off0 += lines[i].length + 1;
+      var off1 = off0;
+      for (var j = sLn - 1; j < Math.min(eLn, lines.length); j++) {
+        off1 += lines[j].length + (j + 1 < Math.min(eLn, lines.length) ? 1 : 0);
+      }
+      ta.focus();
+      ta.setSelectionRange(off0, off1);
+      var lineH = 18;
+      ta.scrollTop = Math.max(0, (sLn - 4) * lineH);
+      if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + sLn + ', Col 1';
+    }
+    switchSubTab('code');
+    if (state.openRelPath === rel) {
+      applySel();
+    } else {
+      waitForKind('fileLoaded', 4000).then(applySel).catch(function () {});
+      post({ cmd: 'readFile', relPath: rel });
+    }
+  }
+
+  var visualHost = {
+    byId: byId,
+    post: post,
+    toast: toast,
+    logOutput: function (t, tone) { logOutput(t, tone); },
+    escapeHtml: escapeHtml,
+    iconSvg: ws.iconSvg,
+    toneIcon: ws.toneIcon,
+    fuzzyMatch: ws.fuzzyMatch,
+    getOpenRelPath: function () { return state.openRelPath; },
+    getOpenContent: function () { var ta = byId('codeTextarea'); return ta ? ta.value : state.savedContent; },
+    getDeclFiles: function () {
+      return state.files.filter(function (f) { return /\.decl$/i.test(f.path); }).map(function (f) { return f.path; });
+    },
+    hasFile: function (rel) {
+      return state.files.some(function (f) { return f.path === rel; });
+    },
+    showSubTab: function (st) { switchSubTab(st, true); },
+    showOutput: function () { setDockTab('output', true); },
+    setInspector: function (spec) {
+      state.visualInspector = spec || null;
+      syncInspectorBadge();
+      if (state.activeSubTab === 'properties') renderPropertyGridNow();
+    },
+    isInspectorOwner: function (owner) {
+      return !!(state.visualInspector && state.visualInspector.owner === owner);
+    },
+    onModeChanged: function () {
+      syncEditorHeader();
+    },
+    selectCodeLines: selectCodeLines
+  };
+
+  var vscript = (typeof DfVscript !== 'undefined' && DfVscript.create) ? DfVscript.create(visualHost) : null;
+  var timeline = (typeof DfTimeline !== 'undefined' && DfTimeline.create) ? DfTimeline.create(visualHost) : null;
+  window.DfIdeVscript = vscript;
+  window.DfIdeTimeline = timeline;
 
   /* Event promise helpers for deterministic UI actions & headless_smoke */
   function waitForKind(kind, timeoutMs) {
@@ -428,6 +502,14 @@
     if (state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
       var dv = DOMAIN_VISUALS[state.activeDomain] || { icon: 'layers', tone: 'muted' };
       parts.push({ label: DOMAIN_TITLES[state.activeDomain] || 'Visual', icon: dv.icon, tone: dv.tone, action: 'domain', current: true });
+    } else if (state.activeSubTab === 'logic') {
+      var vStats = vscript ? vscript.getStats() : null;
+      var lTitle = vStats && vStats.mode === 'fsm' ? 'AI State Machine' : 'Visual Logic Graph';
+      var lIcon = vStats && vStats.mode === 'fsm' ? 'brain' : 'workflow';
+      var lTone = vStats && vStats.mode === 'fsm' ? 'rust' : 'gold';
+      parts.push({ label: lTitle, icon: lIcon, tone: lTone, action: 'none', current: true });
+    } else if (state.activeSubTab === 'timeline') {
+      parts.push({ label: 'Frame & Curve Timeline', icon: 'clock', tone: 'teal', action: 'none', current: true });
     } else if (state.openRelPath) {
       var segs = state.openRelPath.split('/');
       for (var i = 0; i < segs.length - 1; i++) {
@@ -478,14 +560,25 @@
     }
   }
 
-  function switchSubTab(subTab) {
-    var target = (subTab === 'visual' || subTab === 'properties') ? subTab : 'code';
+  function switchSubTab(subTab, preserveVisualInspector) {
+    var allowed = { visual: 1, logic: 1, timeline: 1, code: 1, properties: 1 };
+    var target = allowed[subTab] ? subTab : 'code';
+    var prev = state.activeSubTab;
     state.activeSubTab = target;
 
+    if (prev === 'logic' && target !== 'logic' && vscript) vscript.deactivate();
+    if (prev === 'timeline' && target !== 'timeline' && timeline) timeline.deactivate();
+    if ((target === 'code' || target === 'visual') && !preserveVisualInspector) {
+      state.visualInspector = null;
+      syncInspectorBadge();
+    }
+
     var tabMap = [
-      ['subTabVisual', 'paneVisual', 'visual'],
-      ['subTabCode',   'paneCode',   'code'],
-      ['subTabProps',  'paneProps',  'properties']
+      ['subTabVisual',   'paneVisual',   'visual'],
+      ['subTabLogic',    'paneLogic',    'logic'],
+      ['subTabTimeline', 'paneTimeline', 'timeline'],
+      ['subTabCode',     'paneCode',     'code'],
+      ['subTabProps',    'paneProps',    'properties']
     ];
     for (var i = 0; i < tabMap.length; i++) {
       var btn = byId(tabMap[i][0]);
@@ -501,6 +594,12 @@
     syncEditorHeader();
     if (target === 'visual') {
       mountActiveWorkbench();
+    } else if (target === 'logic' && vscript) {
+      vscript.activate();
+    } else if (target === 'timeline' && timeline) {
+      timeline.activate();
+    } else if (target === 'properties') {
+      renderPropertyGridNow();
     }
   }
 
@@ -557,17 +656,20 @@
   /* -------------------------------------------------------------------------
    * Two-Column Property Grid (CST comment-preserving edits)
    * ------------------------------------------------------------------------- */
+  function syncInspectorBadge() {
+    var badge = byId('cstFieldCountBadge');
+    if (!badge) return;
+    var count = state.visualInspector ? (state.visualInspector.fields || []).length : state.cstFields.length;
+    badge.textContent = String(count);
+    badge.hidden = (count === 0);
+  }
+
   function mountCstTypedInspector(fields) {
     state.cstFields = Array.isArray(fields) ? fields : [];
-    var badge = byId('cstFieldCountBadge');
-    var count = state.cstFields.length;
-    if (badge) {
-      badge.textContent = String(count);
-      badge.hidden = (count === 0);
-    }
-    if (state.openRelPath && !state.propBaseline[state.openRelPath] && count > 0) {
+    syncInspectorBadge();
+    if (state.openRelPath && !state.propBaseline[state.openRelPath] && state.cstFields.length > 0) {
       var base = {};
-      for (var i = 0; i < count; i++) base[state.cstFields[i].key] = state.cstFields[i].value;
+      for (var i = 0; i < state.cstFields.length; i++) base[state.cstFields[i].key] = state.cstFields[i].value;
       state.propBaseline[state.openRelPath] = base;
     }
     renderPropertyGridNow();
@@ -576,6 +678,44 @@
   function renderPropertyGridNow() {
     var host = byId('cstInspectorHost');
     if (!host) return;
+    var disc = byId('cstCustomPatchDisclosure');
+    if (state.visualInspector) {
+      if (disc) disc.hidden = true;
+      var vi = state.visualInspector;
+      state.propGridStats = ws.renderPropertyGrid(host, {
+        fields: vi.fields || [],
+        categories: vi.categories,
+        filter: state.propFilter,
+        modifiedOnly: state.propModifiedOnly,
+        collapsed: state.propCollapsed,
+        emptyText: 'Select a visual node, state, or timeline event to inspect its parameters.',
+        onCommit: function (key, value) {
+          if (vi.onCommit) vi.onCommit(key, value);
+        },
+        onToggleCategory: function (cat, isCollapsed) {
+          state.propCollapsed[cat] = isCollapsed;
+        },
+        onJump: jumpToReferencedPath
+      });
+      if (state.openRelPath && state.cstFields.length > 0) {
+        var ctxBar = document.createElement('div');
+        ctxBar.className = 'df-pg-ctx-bar';
+        ctxBar.innerHTML = ws.toneIcon(vi.icon || 'sliders', vi.tone || 'gold') +
+          '<span class="df-pg-ctx-title">' + escapeHtml(vi.title || 'Visual selection') + '</span>' +
+          '<button type="button" class="btn st-btn small" id="btnShowFileProps">File Properties</button>';
+        host.insertBefore(ctxBar, host.firstChild);
+        var backBtn = byId('btnShowFileProps');
+        if (backBtn) {
+          backBtn.addEventListener('click', function () {
+            state.visualInspector = null;
+            syncInspectorBadge();
+            renderPropertyGridNow();
+          });
+        }
+      }
+      return;
+    }
+    if (disc) disc.hidden = false;
     state.propGridStats = ws.renderPropertyGrid(host, {
       fields: state.cstFields,
       baseline: state.propBaseline[state.openRelPath] || {},
@@ -997,6 +1137,17 @@
       var dv = DOMAIN_VISUALS[d];
       add('Views', 'Go to ' + DOMAIN_TITLES[d], dv.icon, dv.tone, function () { switchDomainWorkbench(d); }, { keywords: DOMAIN_TITLES[d] + ' tab' });
     });
+    add('Views', 'Open Visual Logic Graph', 'workflow', 'gold', function () {
+      if (vscript) vscript.setMode('logic');
+      switchSubTab('logic');
+    }, { suggested: true, keywords: 'vscript node graph lua branch plug' });
+    add('Views', 'Open AI State Machine', 'brain', 'rust', function () {
+      if (vscript) vscript.setMode('fsm');
+      switchSubTab('logic');
+    }, { keywords: 'fsm boss phase enemy behavior' });
+    add('Views', 'Open Frame Timeline', 'clock', 'teal', function () {
+      switchSubTab('timeline');
+    }, { keywords: 'dope sheet keyframe curve animation events' });
     add('Views', 'Toggle Explorer', 'panel-left', 'muted', function () { layout.toggleExplorer(); }, { hint: 'Ctrl+B', keywords: 'sidebar files' });
     add('Views', 'Toggle Bottom Dock', 'panel-bottom', 'muted', toggleBottomDock, { hint: 'Ctrl+J', keywords: 'panel problems output' });
     add('Views', 'Toggle 3D Viewport', 'box', 'muted', function () { layout.toggleViewport(); });
@@ -1167,7 +1318,7 @@
       }
 
       /* 3. Flush docked layout: structural panes have 0px radius and no outer gutters */
-      var flushIds = ['leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer'];
+      var flushIds = ['leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer', 'paneLogic', 'paneTimeline'];
       receipt.flushLayout = {
         radii: {},
         mainPadding: cssPx(byId('mainWorkspace'), 'paddingTop'),
@@ -1484,6 +1635,68 @@
       }
       receipt.subTabsChecked = true;
 
+      /* 11b. Phase 6 Visual Logic, AI State Machine & Frame Timeline sub-tabs */
+      var subTabLogicEl = byId('subTabLogic');
+      var subTabTimelineEl = byId('subTabTimeline');
+      if (!subTabLogicEl || !subTabTimelineEl) {
+        throw new Error('Missing #subTabLogic or #subTabTimeline in #editorSubtabsBar');
+      }
+      subTabLogicEl.click();
+      await waitFrames(30);
+      var paneLogicEl = byId('paneLogic');
+      var paneLogicR = cssPx(paneLogicEl, 'borderTopLeftRadius');
+      var logicSt = vscript ? vscript.getStats() : null;
+      if (!paneLogicEl || paneLogicEl.hidden || paneLogicR !== '0px' || !logicSt || logicSt.renderedItems < 3) {
+        throw new Error('Logic Graph sub-tab verification failed: ' + JSON.stringify({ radius: paneLogicR, stats: logicSt }));
+      }
+      if (state.hasScreenshotDir) {
+        await captureNamedScreenshot(dark ? 'doomforge_phase6_logic_dark.png' : 'doomforge_phase6_logic_light.png');
+      }
+      byId('vsModeFsm').click();
+      await waitFrames(30);
+      var fsmSt = vscript ? vscript.getStats() : null;
+      if (!fsmSt || fsmSt.mode !== 'fsm' || fsmSt.states < 3) {
+        throw new Error('State Machine mode verification failed: ' + JSON.stringify(fsmSt));
+      }
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_phase6_fsm_dark.png');
+      }
+      byId('vsModeLogic').click();
+
+      subTabTimelineEl.click();
+      await waitFrames(30);
+      var paneTlEl = byId('paneTimeline');
+      var paneTlR = cssPx(paneTlEl, 'borderTopLeftRadius');
+      var tlSt = timeline ? timeline.getStats() : null;
+      if (!paneTlEl || paneTlEl.hidden || paneTlR !== '0px' || !tlSt || tlSt.tracks !== 5 || tlSt.safeMaxFrame !== tlSt.numFrames - 2) {
+        throw new Error('Timeline sub-tab verification failed: ' + JSON.stringify({ radius: paneTlR, stats: tlSt }));
+      }
+      if (state.hasScreenshotDir) {
+        await captureNamedScreenshot(dark ? 'doomforge_phase6_timeline_dark.png' : 'doomforge_phase6_timeline_light.png');
+      }
+
+      var pItems = paletteItems();
+      var hasPalLogic = pItems.some(function (x) { return x.label === 'Open Visual Logic Graph'; });
+      var hasPalFsm = pItems.some(function (x) { return x.label === 'Open AI State Machine'; });
+      var hasPalTl = pItems.some(function (x) { return x.label === 'Open Frame Timeline'; });
+      if (!hasPalLogic || !hasPalFsm || !hasPalTl) {
+        throw new Error('Missing Phase 6 Visual Logic / FSM / Timeline entries in Command Palette');
+      }
+      receipt.phase6LogicTimeline = {
+        paneLogicRadius: paneLogicR,
+        paneTimelineRadius: paneTlR,
+        logicNodes: logicSt.renderedItems,
+        logicWires: logicSt.renderedWires,
+        catalogNodes: logicSt.catalogNodes,
+        fsmStates: fsmSt.states,
+        fsmTransitions: fsmSt.transitions,
+        timelineTracks: tlSt.tracks,
+        timelineSafeMaxFrame: tlSt.safeMaxFrame,
+        paletteCommandsOk: true
+      };
+      byId('tabDomainFiles').click();
+      await waitFrames(15);
+
       /* 12. Shading passes, camera presets and gizmo overlays all render non-blank */
       var passSel = byId('viewportPassSelect');
       var modesToTest = [0, 1, 5, 6, 7, 9];
@@ -1679,6 +1892,8 @@
         mountActiveWorkbench();
       }
       if (msg.kind === 'projectOpened') {
+        if (vscript) vscript.onProjectOpened();
+        if (timeline) timeline.onProjectOpened();
         logOutput('Opened workspace ' + (state.modName || '') + ' (' + state.modDir + ')', '');
       }
       viewport.requestFrame();
@@ -1707,6 +1922,7 @@
       state.openEditable = !!msg.editable;
       state.savedContent = msg.content || '';
       state.cstFields = msg.cstFields || [];
+      state.visualInspector = null;
 
       var ta = byId('codeTextarea');
       if (ta) {
@@ -1719,6 +1935,9 @@
       mountCstTypedInspector(state.cstFields);
       renderProjectTree();
       viewport.setTargetAsset(state.openRelPath);
+      if (vscript && /\.lua$/i.test(state.openRelPath)) {
+        vscript.onLuaOpened(state.openRelPath);
+      }
     }
     else if (msg.kind === 'fileSaved' || msg.kind === 'cstPatchResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
@@ -1822,6 +2041,12 @@
     else if (msg.kind === 'toast') {
       toast(msg.message, msg.tone || 'info');
     }
+    else if (msg.kind === 'vscriptCatalogResult' || msg.kind === 'vscriptDocsList' ||
+             msg.kind === 'vscriptDocLoaded' || msg.kind === 'vscriptCompileResult' ||
+             msg.kind === 'vscriptInspectResult') {
+      if (vscript) vscript.onHostMessage(msg);
+      if (timeline) timeline.onHostMessage(msg);
+    }
 
     notifyWaiters(msg);
   }
@@ -1833,8 +2058,16 @@
     }
     if (palette.isOpen()) return;
     if (name === 'Ctrl+S') saveOpenFile();
-    else if (name === 'Ctrl+Z') post({ cmd: 'undo' });
-    else if (name === 'Ctrl+Y') post({ cmd: 'redo' });
+    else if (name === 'Ctrl+Z') {
+      if (state.activeSubTab === 'logic' && vscript && vscript.undo()) return;
+      if (state.activeSubTab === 'timeline' && timeline && timeline.undo()) return;
+      post({ cmd: 'undo' });
+    }
+    else if (name === 'Ctrl+Y') {
+      if (state.activeSubTab === 'logic' && vscript && vscript.redo()) return;
+      if (state.activeSubTab === 'timeline' && timeline && timeline.redo()) return;
+      post({ cmd: 'redo' });
+    }
     else if (name === 'Ctrl+Shift+B') runVerify();
     else if (name === 'Ctrl+B') layout.toggleExplorer();
     else if (name === 'Ctrl+J') toggleBottomDock();
@@ -1949,8 +2182,8 @@
       var cb = e.target && e.target.closest ? e.target.closest('[data-crumb]') : null;
       if (cb) onBreadcrumbClick(parseInt(cb.getAttribute('data-crumb'), 10));
     });
-    byId('btnEditorUndo').addEventListener('click', function () { post({ cmd: 'undo' }); });
-    byId('btnEditorRedo').addEventListener('click', function () { post({ cmd: 'redo' }); });
+    byId('btnEditorUndo').addEventListener('click', function () { handleShortcutName('Ctrl+Z'); });
+    byId('btnEditorRedo').addEventListener('click', function () { handleShortcutName('Ctrl+Y'); });
 
     /* Property grid filter + modified-only */
     byId('propFilterInput').addEventListener('input', function () {
@@ -1983,8 +2216,8 @@
         post({ cmd: 'dapSetBreakpoints', relPath: rel, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
         return;
       }
-      switchSubTab('code');
-      post({ cmd: 'readFile', relPath: rel });
+      if (vscript) vscript.highlightLuaLine(rel, ln);
+      selectCodeLines(rel, ln, ln);
     });
     byId('menuViewResetCam').addEventListener('click', function () { closeMenus(); viewport.resetCamera(); });
     byId('menuViewTurntable').addEventListener('click', function () { closeMenus(); viewport.toggleTurntable(); });
@@ -2071,6 +2304,9 @@
       var ln = lines.length;
       var col = lines[lines.length - 1].length + 1;
       if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col;
+      if (vscript && state.openRelPath && /\.lua$/i.test(state.openRelPath)) {
+        vscript.highlightLuaLine(state.openRelPath, ln);
+      }
     }
     ta.addEventListener('keyup', syncCursorReadout);
     ta.addEventListener('click', syncCursorReadout);
@@ -2178,11 +2414,11 @@
       } else if (ctrl && !e.altKey && key === 'z' && !e.shiftKey) {
         if (typeof pageKeys !== 'undefined' && pageKeys.belongsToControl(e.target)) return;
         e.preventDefault();
-        post({ cmd: 'undo' });
+        handleShortcutName('Ctrl+Z');
       } else if (ctrl && !e.altKey && (key === 'y' || (key === 'z' && e.shiftKey))) {
         if (typeof pageKeys !== 'undefined' && pageKeys.belongsToControl(e.target)) return;
         e.preventDefault();
-        post({ cmd: 'redo' });
+        handleShortcutName('Ctrl+Y');
       }
     });
 
