@@ -158,12 +158,16 @@
     }
   });
 
-  function selectCodeLines(relPath, startLine, endLine) {
+  function selectCodeLines(relPath, startLine, endLine, colOpt) {
     var rel = String(relPath || '').replace(/\\/g, '/');
     if (!rel) return;
     var sLn = Math.max(1, parseInt(startLine, 10) || 1);
     var eLn = Math.max(sLn, parseInt(endLine, 10) || sLn);
     function applySel() {
+      if (codeIntel) {
+        codeIntel.revealRange(sLn, eLn, { unfold: true, flash: true, col1Based: colOpt || 0 });
+        return;
+      }
       var ta = byId('codeTextarea');
       if (!ta) return;
       var lines = (ta.value || '').split('\n');
@@ -175,7 +179,7 @@
       }
       ta.focus();
       ta.setSelectionRange(off0, off1);
-      var lineH = 18;
+      var lineH = 19;
       ta.scrollTop = Math.max(0, (sLn - 4) * lineH);
       if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + sLn + ', Col 1';
     }
@@ -198,7 +202,11 @@
     toneIcon: ws.toneIcon,
     fuzzyMatch: ws.fuzzyMatch,
     getOpenRelPath: function () { return state.openRelPath; },
-    getOpenContent: function () { var ta = byId('codeTextarea'); return ta ? ta.value : state.savedContent; },
+    getOpenContent: function () {
+      if (codeIntel) return codeIntel.getCanonicalText();
+      var ta = byId('codeTextarea');
+      return ta ? ta.value : state.savedContent;
+    },
     getDeclFiles: function () {
       return state.files.filter(function (f) { return /\.decl$/i.test(f.path); }).map(function (f) { return f.path; });
     },
@@ -225,6 +233,106 @@
   var timeline = (typeof DfTimeline !== 'undefined' && DfTimeline.create) ? DfTimeline.create(visualHost) : null;
   window.DfIdeVscript = vscript;
   window.DfIdeTimeline = timeline;
+
+  var codeIntel = (typeof window.DoomforgeCodeIntel !== 'undefined' && window.DoomforgeCodeIntel && window.DoomforgeCodeIntel.create)
+    ? window.DoomforgeCodeIntel.create({
+        byId: byId,
+        post: post,
+        toast: toast,
+        ws: ws,
+        getState: function () {
+          return {
+            openRelPath: state.openRelPath,
+            openCategory: state.openCategory,
+            openEditable: state.openEditable,
+            modDir: state.modDir,
+            files: state.files,
+            stockItems: state.stockItems,
+            breakpoints: state.breakpoints,
+            lastVerify: state.lastVerify,
+            theme: state.theme
+          };
+        },
+        onDirtyChange: function () {
+          var cur = codeIntel ? codeIntel.getCanonicalText() : (byId('codeTextarea') ? byId('codeTextarea').value : '');
+          setDirtyState(state.openEditable && cur !== state.savedContent);
+        },
+        onCursorChange: function (ln, col) {
+          if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col;
+          if (vscript && state.openRelPath && /\.lua$/i.test(state.openRelPath)) {
+            vscript.highlightLuaLine(state.openRelPath, ln);
+          }
+        },
+        onToggleBreakpoint: function (ln) {
+          if (!state.openRelPath || !/\.lua$/i.test(state.openRelPath)) return;
+          var arr = state.breakpoints[state.openRelPath] || [];
+          var at = arr.indexOf(ln);
+          if (at >= 0) arr.splice(at, 1); else arr.push(ln);
+          if (arr.length) state.breakpoints[state.openRelPath] = arr; else delete state.breakpoints[state.openRelPath];
+          logOutput((at >= 0 ? 'Removed' : 'Set') + ' breakpoint ' + state.openRelPath + ':' + ln, '');
+          renderBreakpoints();
+          post({ cmd: 'dapSetBreakpoints', relPath: state.openRelPath, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
+        },
+        onJumpToVisualNode: function (nodeId, kindHint) {
+          if (kindHint === 'section' || kindHint === 'brush' || kindHint === 'visual') {
+            if (state.activeDomain === 'scene') switchDomainWorkbench('md6');
+            else switchSubTab('visual');
+            toast('Jumped to visual section ' + nodeId, 'info');
+            return;
+          }
+          if (vscript) {
+            vscript.setMode(kindHint === 'state' || kindHint === 'fsm' ? 'fsm' : 'logic');
+          }
+          switchSubTab('logic');
+          if (vscript && vscript.selectItems) vscript.selectItems([nodeId]);
+        },
+        onOpenModFile: function (relPath, line, col) {
+          selectCodeLines(relPath, line || 1, line || 1, col || 1);
+        },
+        onOpenStockInspect: function (stockMsg) {
+          var sp = stockMsg.stockPath || stockMsg.resourcePath || '';
+          state.openRelPath = sp;
+          state.openCategory = 'decl';
+          state.openEditable = false;
+          state.savedContent = stockMsg.preview || '';
+          state.visualInspector = null;
+          setDirtyState(false);
+          switchSubTab('code');
+          syncEditorHeader();
+          mountCstTypedInspector([]);
+          if (codeIntel) {
+            codeIntel.setDocument(sp, state.savedContent, {
+              category: 'decl',
+              editable: false,
+              stockMeta: {
+                stockPath: sp,
+                overrideRelPath: stockMsg.overrideRelPath || '',
+                canOverride: !!stockMsg.canOverride,
+                policy: stockMsg.policy || 'read',
+                container: stockMsg.container || 'gameresources',
+                sha256: stockMsg.sha256 || '',
+                size: stockMsg.size || 0
+              }
+            });
+          }
+        },
+        onStockOverridden: function (msg) {
+          var rp = msg.relPath;
+          if (!rp) return;
+          if (!state.files.some(function (f) { return f.path.toLowerCase() === rp.toLowerCase(); })) {
+            state.files.push({ path: rp, size: (msg.content || '').length, category: 'decl' });
+            state.files.sort(function (a, b) { return a.path.toLowerCase() < b.path.toLowerCase() ? -1 : 1; });
+            renderProjectTree();
+          }
+          switchSubTab('code');
+          post({ cmd: 'readFile', relPath: rp });
+        },
+        onApplyVerifyQuickFix: function (diagIndex) {
+          post({ cmd: 'applyQuickFix', diagIndex: diagIndex, fixAll: false });
+        }
+      })
+    : null;
+  window.DfIdeCodeIntel = codeIntel;
 
   /* Event promise helpers for deterministic UI actions & headless_smoke */
   function waitForKind(kind, timeoutMs) {
@@ -592,6 +700,7 @@
     var prev = state.activeSubTab;
     state.activeSubTab = target;
 
+    if (prev === 'code' && target !== 'code' && codeIntel) codeIntel.dismissOverlays();
     if (prev === 'logic' && target !== 'logic' && vscript) vscript.deactivate();
     if (prev === 'timeline' && target !== 'timeline' && timeline) timeline.deactivate();
     if ((target === 'code' || target === 'visual') && !preserveVisualInspector) {
@@ -626,49 +735,31 @@
       timeline.activate();
     } else if (target === 'properties') {
       renderPropertyGridNow();
+    } else if (target === 'code' && codeIntel) {
+      codeIntel.refresh();
     }
   }
 
   /* -------------------------------------------------------------------------
-   * Comment-Preserving Code Editor & CST Typed Property Inspector
+   * Viewport-Virtualized Smart Code Editor & CST Typed Property Inspector
    * ------------------------------------------------------------------------- */
-  function syncEditorHighlightAndGutter() {
+  function syncEditorHighlightAndGutter(stockMetaOpt) {
     var ta = byId('codeTextarea');
+    if (codeIntel) {
+      codeIntel.setDocument(state.openRelPath, ta ? ta.value : state.savedContent, {
+        category: state.openCategory,
+        editable: state.openEditable,
+        stockMeta: stockMetaOpt || null
+      });
+      if (state.lastVerify && Array.isArray(state.lastVerify.diagnostics)) {
+        codeIntel.setVerifyDiagnostics(state.lastVerify.diagnostics);
+      }
+      return;
+    }
     var pre = byId('codeHighlight');
     var gut = byId('codeGutter');
     if (!ta || !pre || !gut) return;
-
-    var val = ta.value || '';
-    var lines = val.split('\n');
-    var nums = [];
-    for (var i = 1; i <= lines.length; i++) nums.push(i);
-    gut.textContent = nums.join('\n');
-
-    var digits = String(lines.length).length;
-    var gw = Math.max(30, 14 + digits * 8);
-    var wrap = byId('codeEditorWrap');
-    if (wrap) wrap.style.setProperty('--ceGutterW', gw + 'px');
-
-    if (declSvc && (state.openCategory === 'decl' || state.openCategory === 'json')) {
-      var toks = declSvc.tokenize(val);
-      for (var ti = 0; ti < toks.length; ti++) {
-        var tk = toks[ti];
-        var nx = toks[ti + 1];
-        if (tk.type === 'ident') {
-          if (tk.text === 'true' || tk.text === 'false' || tk.text === 'yes' || tk.text === 'no') {
-            tk.isBool = true;
-          } else if ((nx && (nx.text === '=' || nx.text === '{')) ||
-                     (ti === 0 || toks[ti - 1].line < tk.line || toks[ti - 1].text === '{')) {
-            tk.isKey = true;
-          }
-        } else if (tk.type === 'str' && nx && (nx.text === ':' || nx.text === '=' || nx.text === '{')) {
-          tk.isKey = true;
-        }
-      }
-      pre.innerHTML = declSvc.highlight(val, toks, []) + '\n';
-    } else {
-      pre.innerHTML = escapeHtml(val) + '\n';
-    }
+    pre.innerHTML = escapeHtml(ta.value || '') + '\n';
   }
 
   function setDirtyState(isDirty) {
@@ -779,7 +870,8 @@
       switchSubTab('code');
       post({ cmd: 'readFile', relPath: hit });
     } else {
-      toast('"' + p + '" is not a file in this mod. It may reference a stock game asset.', 'info');
+      switchSubTab('code');
+      post({ cmd: 'codeIntelInspectStock', stockPath: p });
     }
   }
 
@@ -879,13 +971,15 @@
       return;
     }
     var ta = byId('codeTextarea');
-    var ln = ta ? ta.value.slice(0, ta.selectionStart || 0).split('\n').length : 1;
+    var canon = codeIntel ? codeIntel.getCanonicalText() : (ta ? ta.value : '');
+    var ln = ta ? canon.slice(0, ta.selectionStart || 0).split('\n').length : 1;
     var arr = state.breakpoints[state.openRelPath] || [];
     var at = arr.indexOf(ln);
     if (at >= 0) arr.splice(at, 1); else arr.push(ln);
     if (arr.length) state.breakpoints[state.openRelPath] = arr; else delete state.breakpoints[state.openRelPath];
     logOutput((at >= 0 ? 'Removed' : 'Set') + ' breakpoint ' + state.openRelPath + ':' + ln, '');
     renderBreakpoints();
+    if (codeIntel) codeIntel.refresh();
     post({ cmd: 'dapSetBreakpoints', relPath: state.openRelPath, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
   }
 
@@ -895,6 +989,7 @@
     modals.setLastVerify(res);
 
     var diags = res.diagnostics || [];
+    if (codeIntel) codeIntel.setVerifyDiagnostics(diags);
     var ms = (typeof res.warmMs === 'number' && res.warmMs > 0) ? res.warmMs : res.coldMs;
     logOutput('Verify: ' + (res.layersExecuted || 0) + ' layers, ' + (res.errorCount || 0) + ' errors, ' +
       (res.warningCount || 0) + ' warnings' + (typeof ms === 'number' ? ' in ' + ms.toFixed(1) + ' ms' : ''),
@@ -1185,10 +1280,11 @@
     if (!state.openEditable || !state.openRelPath) return;
     var ta = byId('codeTextarea');
     if (!ta) return;
+    var canonContent = codeIntel ? codeIntel.getCanonicalText() : ta.value;
     post({
       cmd: 'saveFile',
       relPath: state.openRelPath,
-      content: ta.value
+      content: canonContent
     });
   }
 
@@ -1240,6 +1336,14 @@
     add('Commands', 'Export Contact Sheet', 'layout-grid', 'green', function () { post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: Math.min(5, viewport.getStats().debugMode) }); });
     add('Commands', 'DCC Integrations...', 'external-link', 'blue', function () { modals.openDccModal(); }, { keywords: 'blender trenchbroom' });
     add('Commands', 'Toggle Breakpoint at Cursor', 'circle-dot', 'rust', toggleBreakpointAtCursor, { hint: 'F9', keywords: 'lua debug' });
+    add('Commands', 'Trigger Code Autocomplete', 'sparkles', 'blue', function () {
+      switchSubTab('code');
+      if (codeIntel) codeIntel.triggerAutocomplete(true);
+    }, { hint: 'Ctrl+Space', keywords: 'intellisense complete decl lua schema' });
+    add('Commands', 'Go to Definition', 'link', 'blue', function () {
+      switchSubTab('code');
+      if (codeIntel) codeIntel.triggerGoToDefinition();
+    }, { hint: 'F12', keywords: 'jump definition stock override @df:node' });
 
     Object.keys(DOMAIN_TITLES).forEach(function (d) {
       var dv = DOMAIN_VISUALS[d];
@@ -1281,6 +1385,44 @@
       state.pendingStudioView = 'composer';
       switchDomainWorkbench('material');
     }, { keywords: 'emitter ribbon fga vortex curl particle effect' });
+    add('Views', 'Open Playable Demon & Turret Studio', 'skull', 'rust', function () {
+      state.pendingStudioView = 'playable';
+      switchDomainWorkbench('md6');
+    }, { suggested: true, keywords: 'playable demon vehicle possession turret boom camera' });
+    add('Views', 'Open Equipment, Powerups & Loot Studio', 'bomb', 'rust', function () {
+      state.pendingStudioView = 'items';
+      switchDomainWorkbench('weapons');
+    }, { keywords: 'throwable grenade status effect perk rune pinata loot' });
+    add('Views', 'Open 3D Terminals & Prefab Kits', 'monitor', 'violet', function () {
+      state.pendingStudioView = 'kiosk';
+      switchDomainWorkbench('hud');
+    }, { keywords: 'touchscreen kiosk zero flash cursor bink2 video prefab kit mystery box' });
+    add('Views', 'Open Music, Subtitles & Codex Studio', 'volume-2', 'teal', function () {
+      state.pendingStudioView = 'narrative';
+      switchDomainWorkbench('audio');
+    }, { keywords: 'multi stem combat music dialogue 11 language subtitles datapad codex' });
+    add('Views', 'Open Atmosphere & Reverb Studio', 'cloud-fog', 'teal', function () {
+      state.matFxMode = 'material';
+      state.pendingStudioView = 'atmosphere';
+      switchDomainWorkbench('material');
+    }, { keywords: 'post process color grade fog degamma skybox weather soundenv reverb' });
+    add('Views', 'Open Squadmates & Wave Director', 'swords', 'gold', function () {
+      state.pendingStudioView = 'director';
+      switchDomainWorkbench('gameplay');
+    }, { keywords: 'friendly ai botdef marine squadmate horde roguelike wave director 12 ai' });
+    add('Views', 'Open 4-Layer Material & Mask Painter', 'swatch-book', 'violet', function () {
+      state.matFxMode = 'material';
+      state.pendingStudioView = 'mixer_paint';
+      switchDomainWorkbench('material');
+    }, { keywords: 'layered pbr height blend recolourable armor mask paint mega2' });
+    add('Views', 'Open Glory-Kill & Scene Choreographer', 'clapperboard', 'rust', function () {
+      state.pendingStudioView = 'choreo';
+      switchDomainWorkbench('md6');
+    }, { keywords: 'glory kill chainsaw sync interaction 91 joint pip camera pose preview' });
+    add('Views', 'Open Player Skin Weapon Matrix', 'shirt', 'violet', function () {
+      state.pendingStudioView = 'skin_matrix';
+      switchDomainWorkbench('weapons');
+    }, { keywords: 'player skin fp_hands tp_body 91 joint weapon matrix fov clip' });
     add('Views', 'Toggle Explorer', 'panel-left', 'muted', function () { layout.toggleExplorer(); }, { hint: 'Ctrl+B', keywords: 'sidebar files' });
     add('Views', 'Toggle Bottom Dock', 'panel-bottom', 'muted', toggleBottomDock, { hint: 'Ctrl+J', keywords: 'panel problems output' });
     add('Views', 'Toggle 3D Viewport', 'box', 'muted', function () { layout.toggleViewport(); });
@@ -2098,6 +2240,147 @@
         byId('tabDomainFiles').click();
       }
 
+      /* 18. Phase 8 Smart Code / Decl / Lua / Map / JSON Editor UI & Intelligence Gate */
+      if (!codeIntel) {
+        throw new Error('window.DoomforgeCodeIntel failed to initialize');
+      }
+      var p8Pal = paletteItems();
+      var requiredP8Labels = [
+        'Trigger Code Autocomplete',
+        'Go to Definition',
+        'Open Playable Demon & Turret Studio',
+        'Open Equipment, Powerups & Loot Studio',
+        'Open 3D Terminals & Prefab Kits',
+        'Open Music, Subtitles & Codex Studio',
+        'Open Atmosphere & Reverb Studio',
+        'Open Squadmates & Wave Director',
+        'Open 4-Layer Material & Mask Painter',
+        'Open Glory-Kill & Scene Choreographer',
+        'Open Player Skin Weapon Matrix'
+      ];
+      for (var p8i = 0; p8i < requiredP8Labels.length; p8i++) {
+        if (!p8Pal.some(function (it) { return it.label === requiredP8Labels[p8i]; })) {
+          throw new Error('Missing Phase 8 Command Palette entry: ' + requiredP8Labels[p8i]);
+        }
+      }
+
+      byId('tabDomainFiles').click();
+      byId('subTabCode').click();
+      await waitFrames(10);
+
+      var prevOpenRel = state.openRelPath;
+      var prevOpenCat = state.openCategory;
+      var prevOpenEdit = state.openEditable;
+      var prevSavedTxt = state.savedContent;
+
+      var vBench = codeIntel.runVirtualBenchmark();
+      if (!vBench || vBench.domLineCount > 140 || !vBench.foldedOk || !vBench.foldRoundtripIdentical || !vBench.multiLangLexOk) {
+        throw new Error('Phase 8 15k virtualization / FoldProjection benchmark failed: ' + JSON.stringify(vBench));
+      }
+
+      var showcaseRel = 'scripts/playable_sentinel.lua';
+      var showcaseLua = [
+        'api = 1',
+        '-- @df:node node_playable_possess',
+        'local playable = require("playable")',
+        'local function tick_demon_boom(ply, targetAi)',
+        '  player.third_person_camera(ply, { dist = 165.0, fov = 95.0 })',
+        '  playable.possess(ply, targetAi, { maxDurationSec = 30.0 })',
+        'end',
+        'on.hud_draw(function(dt)',
+        '  entity.spawn("entities/sentinel_striker", { x = 0, y = 0, z = 24 })',
+        '  hud.set_meter("possession_energy", 0.82)',
+        'end)',
+        'playable.'
+      ].join('\n');
+
+      state.breakpoints[showcaseRel] = [4];
+      state.openRelPath = showcaseRel;
+      state.openCategory = 'lua';
+      state.openEditable = true;
+      renderBreadcrumb();
+      codeIntel.setDocument(showcaseRel, showcaseLua, { category: 'lua', editable: true });
+
+      /* First verify dwell hover card on line 9 (co-op diagnostic + API docstring) */
+      codeIntel.showHoverAtLineCol(9, 4);
+      await waitFrames(12);
+      var hoverEl = byId('ciHoverCard');
+      var hovRad = cssPx(hoverEl, 'borderTopLeftRadius');
+      var hovOpen = !!codeIntel.getStats().hoverOpen;
+
+      /* Then trigger Ctrl+Space autocomplete at `playable.` (cleanly dismissing hover so overlays never overlap) */
+      var cta = byId('codeTextarea');
+      cta.focus();
+      cta.setSelectionRange(showcaseLua.length, showcaseLua.length);
+      codeIntel.triggerAutocomplete(true);
+      await waitFrames(18);
+
+      var gutBoxEl = document.querySelector('#codeEditorWrap .ce-gutter');
+      var popupEl = byId('ciPopup');
+      var detailEl = byId('ciPopupDetail');
+      var gutW = gutBoxEl ? Math.round(gutBoxEl.getBoundingClientRect().width) : 0;
+      var gutRad = cssPx(gutBoxEl, 'borderTopLeftRadius');
+      var popRad = cssPx(popupEl, 'borderTopLeftRadius');
+      var taFontSz = cssPx(cta, 'fontSize');
+      var taLineH = cssPx(cta, 'lineHeight');
+      var hlFontSz = cssPx(byId('codeHighlight'), 'fontSize');
+      var hlLineH = cssPx(byId('codeHighlight'), 'lineHeight');
+      var sqCount = document.querySelectorAll('#codeHighlight .ci-squiggle-warn, #codeHighlight .ci-squiggle-err').length;
+      var nodeBadgeCount = document.querySelectorAll('#codeGutter [data-df-node]').length;
+      var foldChevCount = document.querySelectorAll('#codeGutter .ci-can-fold').length;
+      var bpDotCount = document.querySelectorAll('#codeGutter .ci-bp-dot').length;
+      var realmPillCount = document.querySelectorAll('#ciPopup .ci-pill').length;
+      var detailW = detailEl ? Math.round(detailEl.getBoundingClientRect().width) : 0;
+      var ciSt = codeIntel.getStats();
+
+      if (gutW !== 56 || gutRad !== '0px' || popRad !== '5px' || hovRad !== '5px' ||
+          taFontSz !== '12.5px' || taLineH !== '19px' || hlFontSz !== '12.5px' || hlLineH !== '19px' ||
+          !ciSt.popupOpen || ciSt.popupCount < 5 || realmPillCount < 3 || detailW !== 280 ||
+          !hovOpen || sqCount < 1 || nodeBadgeCount < 1 || foldChevCount < 2 || bpDotCount < 1) {
+        throw new Error('Phase 8 Smart Code Editor UI audit failed: ' + JSON.stringify({
+          gutW: gutW, gutRad: gutRad, popRad: popRad, hovRad: hovRad, hovOpen: hovOpen,
+          taFontSz: taFontSz, taLineH: taLineH, sqCount: sqCount,
+          nodeBadgeCount: nodeBadgeCount, foldChevCount: foldChevCount, bpDotCount: bpDotCount,
+          realmPillCount: realmPillCount, detailW: detailW, stats: ciSt
+        }));
+      }
+
+      if (state.hasScreenshotDir) {
+        var p8ShotName = dark ? 'doomforge_phase8_code_intel_dark.png' : 'doomforge_phase8_code_intel_light.png';
+        await captureNamedScreenshot(p8ShotName);
+        receipt.screenshotsCaptured.push(p8ShotName);
+      }
+
+      /* Restore clean pre-showcase buffer, breadcrumb, & dismiss floating overlays */
+      delete state.breakpoints[showcaseRel];
+      codeIntel.dismissOverlays();
+      state.openRelPath = prevOpenRel;
+      state.openCategory = prevOpenCat;
+      state.openEditable = prevOpenEdit;
+      state.savedContent = prevSavedTxt;
+      renderBreadcrumb();
+      codeIntel.setDocument(prevOpenRel, prevSavedTxt, { category: prevOpenCat, editable: prevOpenEdit });
+      setDirtyState(false);
+
+      receipt.phase8CodeIntel = {
+        codeIntelMounted: true,
+        gutterWidthPx: gutW,
+        gutterRadius: gutRad,
+        popupRadius: popRad,
+        hoverRadius: hovRad,
+        fontSize: taFontSz,
+        lineHeight: taLineH,
+        popupCount: ciSt.popupCount,
+        detailFlyoutWidthPx: detailW,
+        realmPillCount: realmPillCount,
+        squiggleCount: sqCount,
+        nodeBadgeCount: nodeBadgeCount,
+        foldChevronCount: foldChevCount,
+        bpDotCount: bpDotCount,
+        phase8PaletteOk: true,
+        virtualBench: vBench
+      };
+
       receipt.ok = true;
     } catch (err) {
       receipt.ok = false;
@@ -2131,6 +2414,7 @@
         byId('livelinkStatusText').textContent = msg.livelinkOnline ? 'DOOM connected' : '';
       }
       renderActiveModHeader();
+      post({ cmd: 'codeIntelBootstrap' });
       viewport.requestFrame();
     }
     else if (msg.kind === 'projectOpened' || msg.kind === 'projectTreeUpdated') {
@@ -2230,14 +2514,23 @@
       state.openRelPath = msg.resourcePath || '';
       state.openCategory = 'decl';
       state.openEditable = false;
+      var stockText = (msg.sha256 ? '// Archive: ' + msg.container + ' | SHA-256: ' + msg.sha256 + ' | Bytes: ' + msg.size + '\n' : '') + (msg.preview || '');
+      state.savedContent = stockText;
       var sta = byId('codeTextarea');
       if (sta) {
-        sta.value = (msg.sha256 ? '// Archive: ' + msg.container + ' | SHA-256: ' + msg.sha256 + ' | Bytes: ' + msg.size + '\n' : '') + (msg.preview || '');
+        sta.value = stockText;
         sta.readOnly = true;
       }
       setDirtyState(false);
       syncEditorHeader();
-      syncEditorHighlightAndGutter();
+      syncEditorHighlightAndGutter({
+        stockPath: msg.resourcePath || '',
+        canOverride: /\.decl$/i.test(msg.resourcePath || ''),
+        policy: /\.decl$/i.test(msg.resourcePath || '') ? 'edit' : 'read',
+        container: msg.container || 'gameresources',
+        sha256: msg.sha256 || '',
+        size: msg.size || 0
+      });
       mountCstTypedInspector([]);
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
@@ -2308,6 +2601,14 @@
       if (msg.kind === 'worldeditExportResult' || msg.kind === 'composerCompileResult') {
         logOutput((msg.domain || msg.roomName || 'composer') + ' compile: ' + (msg.ok ? 'done' : (msg.error || 'failed')), msg.ok ? 'ok' : 'warn');
       }
+    }
+
+    else if (msg.kind === 'codeIntelBootstrapResult' || msg.kind === 'codeIntelCompleteResult' ||
+             msg.kind === 'codeIntelSigHelpResult' || msg.kind === 'codeIntelHoverResult' ||
+             msg.kind === 'codeIntelDefResolved' || msg.kind === 'codeIntelStockLoaded' ||
+             msg.kind === 'codeIntelStockOverridden' || msg.kind === 'codeIntelRigSymbolsResult' ||
+             msg.kind === 'codeIntelFastDiags' || msg.kind === 'codeIntelFixApplied') {
+      if (codeIntel) codeIntel.onHostMessage(msg);
     }
 
     if (typeof state.wbHostListener === 'function') {
@@ -2550,33 +2851,7 @@
       else post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
     });
 
-    /* Code editor input, scroll sync & cursor line/col */
-    var ta = byId('codeTextarea');
-    var pre = byId('codeHighlight');
-    var gut = byId('codeGutter');
-    ta.addEventListener('input', function () {
-      setDirtyState(ta.value !== state.savedContent);
-      syncEditorHighlightAndGutter();
-    });
-    ta.addEventListener('scroll', function () {
-      pre.scrollTop = ta.scrollTop;
-      pre.scrollLeft = ta.scrollLeft;
-      gut.parentNode.scrollTop = ta.scrollTop;
-    });
-    function syncCursorReadout() {
-      var pos = ta.selectionStart || 0;
-      var head = ta.value.slice(0, pos);
-      var lines = head.split('\n');
-      var ln = lines.length;
-      var col = lines[lines.length - 1].length + 1;
-      if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col;
-      if (vscript && state.openRelPath && /\.lua$/i.test(state.openRelPath)) {
-        vscript.highlightLuaLine(state.openRelPath, ln);
-      }
-    }
-    ta.addEventListener('keyup', syncCursorReadout);
-    ta.addEventListener('click', syncCursorReadout);
-
+    /* Code editor is managed by window.DoomforgeCodeIntel (ide_code_intel.js) */
     byId('btnSaveFile').addEventListener('click', saveOpenFile);
 
     /* Properties custom key-path disclosure setter */
@@ -2610,16 +2885,7 @@
         var f = locBtn.getAttribute('data-open-file');
         var ln = parseInt(locBtn.getAttribute('data-open-line') || '1', 10);
         if (f) {
-          switchSubTab('code');
-          waitForKind('fileLoaded', 3000).then(function () {
-            var lines = ta.value.split('\n');
-            var off = 0;
-            for (var i = 0; i < Math.min(ln - 1, lines.length); i++) off += lines[i].length + 1;
-            ta.focus();
-            ta.setSelectionRange(off, off + (lines[ln - 1] ? lines[ln - 1].length : 0));
-            syncCursorReadout();
-          }).catch(function () {});
-          post({ cmd: 'readFile', relPath: f });
+          selectCodeLines(f, ln, ln);
         }
       }
     });

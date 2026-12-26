@@ -1,1 +1,770 @@
-/* ide_code_intel.css -- Phase 8 Smart Code / Decl / Lua / Map / JSON Editor styles (Lane 2). */
+/* ide_code_intel.css -- Phase 8 Viewport-Virtualized Smart Code / Decl / Lua / Map / JSON Editor.
+ * Layered strictly over /shared/studio.css custom properties across Dark (:root.dark) and Light (:root).
+ * Spatial contract (web-studio-ui-team/SKILL.md):
+ *   - Structural panes, banners, and the 56px 4-slot gutter sit flush edge-to-edge (border-radius: 0).
+ *   - 5px corner radius is reserved strictly for floating intelligence overlays (#ciPopup, #ciSigHelp,
+ *     #ciHoverCard, #ciQuickFixMenu) and atomic controls.
+ *   - Strict typography & metric lock (Consolas, 12.5px, line-height: 19px, tab-size: 2) across
+ *     #codeTextarea, #codeHighlight, and #codeMeasure with zero inline horizontal padding/borders.
+ * Pure 7-bit ASCII. Zero hardcoded hex colors.
+ */
+
+/* 1. Flush Editor Host & Optional Read-Only Stock Archive Banner */
+#codeEditorWrap {
+  --ceGutterW: 56px;
+  --ciBannerH: 0px;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--field);
+  overflow: hidden;
+}
+
+#codeEditorWrap.ci-has-banner {
+  --ciBannerH: 30px;
+}
+
+.ci-stock-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--chrome);
+  color: var(--text);
+  font-size: 11.5px;
+  z-index: 6;
+}
+
+.ci-stock-banner .ui-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.ci-stock-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ci-stock-meta strong {
+  color: var(--text);
+  font-weight: 600;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+}
+
+/* 2. Strict Typography & Metric Lock (Zero Caret Drift) */
+#codeEditorWrap #codeTextarea,
+#codeEditorWrap #codeHighlight,
+.ci-measure-ruler {
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12.5px;
+  line-height: 19px;
+  tab-size: 2;
+  -moz-tab-size: 2;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  white-space: pre;
+  word-wrap: normal;
+  overflow-wrap: normal;
+  box-sizing: border-box;
+}
+
+#codeEditorWrap #codeTextarea {
+  position: absolute;
+  top: var(--ciBannerH, 0px);
+  left: var(--ceGutterW, 56px);
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  z-index: 3;
+}
+
+#codeEditorWrap #codeTextarea::selection {
+  background: var(--sel);
+  color: transparent;
+}
+
+#codeEditorWrap.ci-ctrl-navigable #codeTextarea {
+  cursor: pointer;
+}
+
+#codeEditorWrap #codeHighlight {
+  position: absolute;
+  top: var(--ciBannerH, 0px);
+  left: var(--ceGutterW, 56px);
+  right: var(--ce-scroll-width, 0px);
+  bottom: var(--ce-scroll-height, 0px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  z-index: 2;
+}
+
+.ci-hl-slice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  will-change: transform;
+}
+
+.ci-line {
+  position: relative;
+  height: 19px;
+  line-height: 19px;
+  margin: 0;
+  padding: 0;
+  white-space: pre;
+}
+
+.ci-line.ci-active-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  width: 4000px;
+  background: color-mix(in srgb, var(--panel2) 72%, transparent);
+  z-index: -1;
+  pointer-events: none;
+}
+
+@keyframes ciFlashPulse {
+  0%   { background: var(--accentBg); }
+  100% { background: transparent; }
+}
+
+.ci-line.ci-flash-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  width: 4000px;
+  background: var(--accentBg);
+  animation: ciFlashPulse 0.7s ease-out forwards;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ci-measure-ruler {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 3. 4-Slot Interactive Flush Gutter (56px, border-radius: 0) */
+#codeEditorWrap .ce-gutter {
+  position: absolute;
+  top: var(--ciBannerH, 0px);
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--chrome);
+  overflow: hidden;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 4;
+}
+
+#codeEditorWrap .ce-gutter > #codeGutter {
+  position: relative;
+  width: 56px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 11px;
+  line-height: 19px;
+  color: var(--muted);
+}
+
+.ci-gut-slice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 56px;
+  will-change: transform;
+}
+
+.ci-gut-row {
+  display: flex;
+  align-items: center;
+  width: 55px;
+  height: 19px;
+  line-height: 19px;
+  padding: 0 1px 0 1px;
+  margin: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+  color: var(--muted);
+}
+
+.ci-gut-row.ci-gut-active {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+/* Slot A (12px): F9 Lua DAP breakpoint dot + diagnostic / quick-fix icon */
+.ci-slot-a {
+  width: 12px;
+  height: 19px;
+  flex: 0 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ci-slot-a .ui-icon {
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+}
+
+.ci-slot-a.ci-diag-err { color: var(--dangerText); }
+.ci-slot-a.ci-diag-warn { color: var(--warnText); }
+.ci-slot-a.ci-diag-info { color: var(--link); }
+.ci-slot-a.ci-diag-fix { color: var(--accentStrongText); }
+
+.ci-bp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  display: inline-block;
+}
+
+.ci-gut-row.ci-lua-row .ci-slot-a:hover:empty::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+/* Slot B (21px): tabular-nums physical line numbers */
+.ci-slot-b {
+  width: 21px;
+  flex: 0 0 21px;
+  text-align: right;
+  padding-right: 2px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  overflow: hidden;
+}
+
+/* Slot C (10px): clickable -- @df:node <id> visual-node jump badge */
+.ci-slot-c {
+  width: 10px;
+  height: 19px;
+  flex: 0 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--asset-blue);
+}
+
+.ci-slot-c.ci-has-node {
+  cursor: pointer;
+}
+
+.ci-slot-c.ci-has-node:hover {
+  color: var(--accentStrongText);
+}
+
+.ci-slot-c .ui-icon {
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+/* Slot D (10px): collapsible { ... } / function ... end block fold chevron */
+.ci-slot-d {
+  width: 10px;
+  height: 19px;
+  flex: 0 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.ci-slot-d.ci-can-fold {
+  cursor: pointer;
+}
+
+.ci-slot-d.ci-can-fold:hover {
+  color: var(--text);
+}
+
+.ci-slot-d.ci-is-folded {
+  color: var(--accentStrongText);
+}
+
+.ci-slot-d .ui-icon {
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+/* 4. Multi-Language Syntax Highlighting Palette (studio.css semantic bindings, 0px layout shift) */
+.hl-cmt   { color: var(--muted); font-style: italic; }
+.hl-annot { color: var(--asset-blue); font-weight: 600; }
+.hl-kw    { color: var(--asset-violet); font-weight: 600; }
+.hl-arch  { color: var(--asset-rust); font-weight: 600; }
+.hl-ns    { color: var(--asset-teal); }
+.hl-key   { color: var(--text); }
+.hl-str   { color: var(--asset-green); }
+.hl-asset { color: var(--link); text-decoration: underline dotted var(--link); text-underline-offset: 2px; }
+.hl-num   { color: var(--asset-gold); }
+.hl-enum  { color: var(--accentStrongText); }
+
+/* Zero-width-shift inline decorations (inset box-shadow preserves exact glyph x-coordinates) */
+.ci-match-box {
+  background: var(--accentBg);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ci-fold-token {
+  background: var(--accentBg);
+  color: var(--accentStrongText);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border2));
+}
+
+.ci-ctrl-link {
+  color: var(--link) !important;
+  text-decoration: underline solid var(--link) !important;
+  text-underline-offset: 2px;
+}
+
+/* Dual-Tier Inline Diagnostic Wavy Squiggles */
+.ci-squiggle-err {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+}
+
+.ci-squiggle-warn {
+  text-decoration: underline wavy var(--warnText);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+}
+
+.ci-squiggle-info {
+  text-decoration: underline wavy var(--link);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+}
+
+/* 5. Floating Intelligence Overlays (5px corner radius ONLY on true floating overlays) */
+.ci-popup-shell {
+  position: fixed;
+  z-index: 2120;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+#ciPopup {
+  width: 340px;
+  max-height: 236px;
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  overflow-y: auto;
+}
+
+.ci-ac-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 23px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.ci-ac-row:hover {
+  background: var(--panel2);
+}
+
+.ci-ac-row.active {
+  background: var(--sel);
+  color: var(--selText);
+}
+
+.ci-ac-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ci-ac-icon .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.ci-ac-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ci-ac-detail {
+  flex: 0 1 110px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ci-ac-row.active .ci-ac-detail {
+  color: var(--selText);
+  opacity: 0.85;
+}
+
+/* Co-op Realm & Asset Source Pills */
+.ci-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ci-pill-server {
+  color: var(--asset-rust);
+  background: color-mix(in srgb, var(--asset-rust) 12%, var(--panel2));
+  border-color: color-mix(in srgb, var(--asset-rust) 32%, var(--border));
+}
+
+.ci-pill-client {
+  color: var(--asset-blue);
+  background: color-mix(in srgb, var(--asset-blue) 12%, var(--panel2));
+  border-color: color-mix(in srgb, var(--asset-blue) 32%, var(--border));
+}
+
+.ci-pill-shared {
+  color: var(--asset-teal);
+  background: color-mix(in srgb, var(--asset-teal) 12%, var(--panel2));
+  border-color: color-mix(in srgb, var(--asset-teal) 32%, var(--border));
+}
+
+.ci-pill-cheatkeep,
+.ci-pill-hostwarn {
+  color: var(--warnText);
+  background: var(--warnBg);
+  border-color: transparent;
+}
+
+.ci-pill-mod {
+  color: var(--okText);
+  background: var(--okBg);
+  border-color: transparent;
+}
+
+.ci-pill-stock {
+  color: var(--muted);
+  background: var(--panel2);
+  border-color: var(--border);
+}
+
+/* 280px Attached Autocomplete Detail Docstring Flyout */
+#ciPopupDetail {
+  width: 280px;
+  max-height: 236px;
+  padding: 9px 11px;
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ci-doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ci-doc-title {
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ci-doc-type {
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 10.5px;
+  color: var(--accentStrongText);
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.ci-doc-body {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ci-doc-warn {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: var(--warnBg);
+  color: var(--warnText);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* Parameter Signature Help (#ciSigHelp) */
+#ciSigHelp {
+  position: fixed;
+  z-index: 2130;
+  max-width: 480px;
+  padding: 7px 10px;
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  font-size: 11.5px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.ci-sig-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 11.5px;
+}
+
+.ci-sig-active-param {
+  color: var(--accentStrongText);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ci-sig-doc {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Pointer Dwell Hover Card (#ciHoverCard) */
+#ciHoverCard {
+  position: fixed;
+  z-index: 2115;
+  width: min(380px, calc(100vw - 24px));
+  padding: 9px 11px;
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ci-hover-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.ci-hover-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.ci-hover-sub {
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 10.5px;
+  color: var(--accentStrongText);
+  margin-bottom: 5px;
+}
+
+.ci-hover-body {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ci-hover-diag {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border-left: 2px solid var(--warnText);
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.ci-hover-diag.err {
+  border-left-color: var(--danger);
+}
+
+.ci-hover-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Ctrl+. / Gutter Quick-Fix Popup Menu (#ciQuickFixMenu) */
+#ciQuickFixMenu {
+  position: fixed;
+  z-index: 2140;
+  min-width: 250px;
+  max-width: 420px;
+  padding: 3px;
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.ci-qf-head {
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.ci-qf-btn {
+  width: 100%;
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ci-qf-btn:hover,
+.ci-qf-btn.active {
+  background: var(--sel);
+  color: var(--selText);
+}
+
+.ci-qf-btn .ui-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--accentStrongText);
+  flex: none;
+}
+
+.ci-qf-btn:hover .ui-icon,
+.ci-qf-btn.active .ui-icon {
+  color: var(--selText);
+}
