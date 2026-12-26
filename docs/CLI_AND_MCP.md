@@ -1,0 +1,214 @@
+# CLI, Converter Shims & MCP Reference
+
+`doomforge.exe` provides a deterministic, scriptable command-line interface and a resident binary-stdio Model Context Protocol (`doomforge mcp`) server. Every CLI command accepts `--json` to emit a single structured JSON object on `stdout` with stable diagnostic codes and exit status (`0` = ok, `1` = build/audit/runtime error, `2` = usage error).
+
+---
+
+## 1. CLI Subcommands Reference
+
+### Global Flags
+
+- `--version`, `-v` -- Print `doomforge <version>` (supports `--json`).
+- `--help`, `-h` -- Print top-level or per-verb usage guide.
+- `--doom <path>` -- Override auto-detected DOOM 2016 Steam install root (`base\gameresources.pindex`).
+- `--mods <path>` -- Override installed mods root (defaults to `%LOCALAPPDATA%\snapmap-plus\mods`).
+- `--json` -- Emit machine-readable JSON output on `stdout`.
+
+---
+
+### `doomforge init`
+
+Scaffold a new Rule-46 mod folder and `.studio/` workspace:
+
+```powershell
+doomforge init <mod-dir> [--id <8char-salt>] [--name <title>] [--author <name>]
+               [--template <empty|enemy|weapon|module|hud|skin|prop>] [--json]
+```
+
+---
+
+### `doomforge inspect`
+
+Inspect a mod directory inventory, `.decl` / `.lua` file structure, DOOM 2016 binary asset header (`BIM\x07` `.bimage`, `BMD6` `.bmd6model`, `MD6S` `.bmd6skl`, `MA\x02&` `.bmd6anim`, `BCM8` `.bcm`, `AAS2` `.baas_*`, `SND\x0b` `.sbsp`, `BKHD` `.bnk`, `RIFF` `.wem`, `BSW\x17` `.bswf`), or stock DOOM 2016 archive resource:
+
+```powershell
+doomforge inspect <path-or-stock-resource> [<rel-path>] [--doom <root>] [--json]
+```
+
+---
+
+### `doomforge patch`
+
+Apply a transactional key-value or full-text patch to a `.decl`, `.json`, or text file inside a mod workspace, recording the prior file state in `.studio/local/undo.journal`:
+
+```powershell
+doomforge patch <mod-dir> <rel-path> [--set <key=value> ...] [--write-text <text>] [--actor <label>] [--json]
+doomforge patch <mod-dir> --undo [--json]
+```
+
+---
+
+### `doomforge cook`
+
+Invoke Doomforge's native C/C++20 DOOM 2016 binary compilers directly:
+
+```powershell
+doomforge cook model --input <src> --output <dst> [--kind bmodel|md6|anim|dmodel|pmodel|rebind] [--skeleton <skl>] [--material <mat>] [--scale <f>] [--auto-uv1] [--json]
+doomforge cook image --input <src> --output <dst> [--usage albedo|normal|specular|smoothness|roughness|mask|cubemap|ui] [--no-mips] [--preserve-alpha] [--json]
+doomforge cook vt --albedo <img0> [--normal <img1>] [--specular <img2>] [--smoothness <img3>] [--roughness] --material <mat> --out-vmtr <p> --out-mega2 <p> [--json]
+doomforge cook world --input <src> --out-dir <dir> [--name <module>] [--snap-portals] [--all-aas] [--json]
+doomforge cook light --world-dir <dir> --output <ambientsh> [--grid <x,y,z>] [--ambient <r,g,b>] [--json]
+doomforge cook wem --input <wav|ogg|flac> --output <wem> [--pcm16] [--loop] [--json]
+doomforge cook bnk --bank-name <name> --output <bnk> [--event <name=wem_path> ...] [--no-embed-media] [--json]
+doomforge cook swf --input <ui.json> --out-bswf <bswf> --out-atlas <bimage> [--json]
+doomforge cook decompile-swf --input <bswf> --output <ui.json> [--json]
+```
+
+---
+
+### `doomforge build`, `audit`, and `sim`
+
+Package, offline-verify, and simulate a Rule-46 mod workspace:
+
+```powershell
+# Build Rule-46 manifest (.build/manifest.json) and compute bundle SHA-256
+doomforge build <mod-dir> [--no-write] [--doom <root>] [--json]
+
+# Run the 7-layer offline idTech 6 Build-Check (< 600 ms cold / < 150 ms warm)
+doomforge audit <mod-dir> [--coop] [--all-installed] [--fix] [--max-layer <1..7>] [--doom <root>] [--json]
+
+# Run the embedded Lua 5.4.9 engine-parity & 2-peer Host/Client co-op chaos simulator
+doomforge sim <mod-dir> [--coop] [--ticks <n>] [--loss <pct>] [--reorder <pct>] [--seed <u32>] [--doom <root>] [--json]
+```
+
+---
+
+### `doomforge render-sheet` and `bake-icon`
+
+Offscreen D3D11 / `WARP` 7-`.rp` visual verification and exact-alpha Toybox icon baking:
+
+```powershell
+doomforge render-sheet <mod-dir> [<target>] [--preset <auto|enemy-sheet|weapon-sheet|module-sheet|prop-sheet|hud-sheet>]
+                       [--assert] [--warp] [--debug-mode <0..5>] [--tile-width <px>] [--tile-height <px>]
+                       [--out <png>] [--out-json <json>] [--json]
+
+doomforge bake-icon <mod-dir> [<target>] [--size <px>] [--out <png>] [--bimage <out.bimage>] [--warp] [--json]
+```
+
+---
+
+### `doomforge import`
+
+Detect local Steam game installations and run clean-room local archive imports into `.studio/` workspaces with 3-way CST re-cook preservation:
+
+```powershell
+doomforge import detect [--json]
+doomforge import <stock2016|eternal|darkages|doom3|codwaw> <asset-spec> --into <mod-dir> [--source <game-root>] [--as <name>] [--json]
+```
+
+---
+
+### `doomforge episode`
+
+Initialize and audit multi-map `type episode` campaign workspaces (`episode.json`):
+
+```powershell
+doomforge episode init <episode-dir> [--id <slug>] [--name <title>] [--author <author>] [--json]
+doomforge episode audit <episode-dir> [--doom <root>] [--mods <root>] [--json]
+```
+
+`episode audit` checks `entry_chapter` existence, `save_slots` (`1..3`), BFS reachability from `entry_chapter` (flagging `EP_UNREACHABLE_ORPHAN_CHAPTER`), transition `to`/`from` IDs and destination `spawn` anchor tags (`EP_TRANSITION_MISSING_SPAWN_ANCHOR`), DFS hub-and-spoke backtracking cycles, `progression_schema` stat caps and typed flags (`bool` / bounded `int`), referenced chapter `.rawmap` SnapMap JSON + format-3 carriers, and deduplicated SHA-256 `unit_closure` across `shared_mods`.
+
+---
+
+### `doomforge sandbox`
+
+Synthesize a deterministic 1-click ephemeral SnapMap test `.rawmap` (`ind_totally_blank_room_4x` or custom room module) in `%TEMP%\doomforge-sandbox\` (or `--out <path>`) with embedded format-3 Rule-46 mod dependency headers and zero user-folder side effects:
+
+```powershell
+doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--seed <u32>] [--json]
+```
+
+---
+
+### `doomforge reload-live` and `doomforge debug`
+
+Pre-gated `< 50 ms` Live-Link hot-reload (`\\.\pipe\snapmap-plus-livelink.<pid>`) and Lua 5.4.9 DAP / `0x32` co-op wire debugging (`\\.\pipe\snapmap-plus-dap.<pid>`):
+
+```powershell
+# Runs offline build + audit pre-gate first; aborts before opening pipe if broken
+doomforge reload-live [<mod-dir>] [--pid <pid>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--domain <name> ...] [--json]
+
+# Standard JSON-RPC / DAP requests + netWireStats 0x32 telemetry
+doomforge debug <setBreakpoints|continue|next|stepIn|stepOut|stackTrace|scopes|variables|evaluate|netWireStats>
+                [--pid <pid>] [--pipe <path>] [--mod <salt>] [--file <scripts/main.lua>] [--line <n> ...]
+                [--condition <lua-expr>] [--expr <lua-expr>] [--frame <id>] [--var-ref <id>] [--thread <id>]
+                [--content-length] [--timeout <ms>] [--json]
+```
+
+---
+
+### `doomforge ui`
+
+Launch the Win32/C++20 + WebView2 + DirectComposition D3D11 Desktop IDE:
+
+```powershell
+doomforge ui [<mod-dir>] [--theme <dark|light>] [--warp] [--width <px>] [--height <px>]
+```
+
+---
+
+## 2. All 17 `doomforge convert <verb>` Compatibility Shims
+
+Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any time. Every verb supports `--dry-run --json` to preview planned output paths and conflicts without touching disk:
+
+| # | Verb | Input Formats | Planned Outputs |
+|---:|---|---|---|
+| 1 | `bmodel` | `.obj`, `.fbx`, `.glb`, `.gltf` | `meshes/<name>.bmodel` |
+| 2 | `md6` | Rigged `.fbx`, `.glb`, `.gltf`, or `.obj` | `meshes/<name>.bmd6model`, `.bmd6skl`, `.md6.decl` |
+| 3 | `animation` | `.fbx`, `.glb`, `.gltf`, or JSON tracks | `animations/<name>.bmd6anim` |
+| 4 | `rebind` | Cooked inline `.bmodel` | `meshes/<name>.bmodel` (or material slot listing) |
+| 5 | `breakable` | Multi-piece `.obj`, `.fbx`, `.glb` (`<= 255` pieces) | `meshes/<name>.dmodel`, `decls/breakable/<name>.decl` |
+| 6 | `particle` | Low-poly quad `.obj`, `.fbx`, `.glb` (`<= 34` quads) | `meshes/<name>.pmodel` |
+| 7 | `collision` | Mesh, capsule JSON, or `.bcm` (`--validate`) | `collision/<name>.bcm` or `map-modules/<id>/_combo/world.bcm` + floor `.bcm` |
+| 8 | `sbsp` | Room mesh, `.bcm`, zone JSON, or `.sbsp` (`--validate`) | `<name>.sbsp` or `map-modules/<id>/<id>.sbsp` |
+| 9 | `nav` | Room mesh, `world.bcm`, or `.baas_*` (`--validate`) | `map-modules/<id>/<id>.baas_monster48`, `96`, `128` |
+| 10 | `module` | Room mesh (`.obj`, `.fbx`, `.glb`, `.bmodel`) | Complete Blueprint module (`decls/snapmoduleinfo/`, `map-modules/`, `.bmodel`, `.bcm`, `.sbsp`, `.baas_*`, `.ambientsh`) |
+| 11 | `texture` | `.png`, `.tga`, `.jpg`, `.webp` | `images/<name>.bimage` (+ optional `materials/<name>.decl`) |
+| 12 | `material` | Albedo + optional normal / specular / roughness / ORM | `materials/<name>.decl` + four `images/<name>_*.bimage` maps |
+| 13 | `vmtr` | DOOM 2016 `virtualtextures/` + atlas material path | `materials/<name>.decl` + extracted `.bimage` / `.mega2` maps |
+| 14 | `cubemap` | Directory of 6 square `px, nx, py, ny, pz, nz` faces | `images/<name>.bimage` (+ sky `materials/<name>.decl` with `--sky`) |
+| 15 | `decal` | Transparent diffuse + optional `--normal` / `--specular` | `atlases/decals/decals/<name>*.bimage`, `images/decals/<name>*.bimage`, `materials/decals/<name>.decl` |
+| 16 | `icon` | Transparent `.png`, `.tga`, `.webp` | `256x256` `images/icons/<name>.bimage` + `materials/icons/<name>.decl` |
+| 17 | `wem` | 16-bit PCM `.wav` (`1, 2, 3, 4, 6` channels) | Wwise v113 `<name>.wem` |
+
+---
+
+## 3. Model Context Protocol Server (`doomforge mcp`)
+
+`doomforge mcp [--doom <root>] [--mods <root>]` runs a resident JSON-RPC 2.0 MCP server (`protocolVersion: "2024-11-05"`) over binary `stdin`/`stdout`. It automatically detects and replies in the caller's framing mode (`Content-Length: <N>\r\n\r\n` or newline-delimited JSON-RPC 2.0).
+
+### Exposed MCP Tools (`13` Tools in `tools/list`)
+
+| Tool Name | Required Arguments | Optional Arguments | Purpose |
+|---|---|---|---|
+| `project_init` | `mod_dir` | `id`, `name`, `author`, `template` | Initialize a `.studio/` Rule-46 mod workspace. |
+| `project_inspect` | *(one of `path`, `mod_dir`, `target`)* | `rel_path` | Inspect mod inventory, `.decl`/`.lua`, binary magic header, or stock archive file. |
+| `project_patch` | `mod_dir`, `rel_path` | `set` (object or `k=v` array), `write_text`, `actor` | Transactional CST/text patch recorded in `undo.journal`. |
+| `project_undo` | `mod_dir` | -- | Revert the last recorded write transaction in `undo.journal`. |
+| `asset_cook` | `domain` | `input_path`, `output_path`, `kind`, `usage`, `skeleton_path`, `material_path`, `scale` | Compile models, images, VTs, worlds, lights, `.wem`, `.bnk`, or `.bswf`. |
+| `asset_convert` | `verb`, `input_path` | `output_dir`, `mod_dir`, `name`, `scale`, `z_up`, `material`, `portals`, `validate`, `dry_run`, `force` | Execute or `--dry-run` any of the 17 `snapmap-converters` workflows. |
+| `mod_build` | `mod_dir` | `write_manifest` | Build Rule-46 bundle and return salt, 64-char SHA-256, file count, size, and placeable flag. |
+| `mod_audit` | `mod_dir` | `coop`, `all_installed`, `fix`, `max_layer` | Run the 7-layer offline Build-Check, budget projection, and safe auto-fixes. |
+| `mod_sim` | `mod_dir` | `coop`, `ticks`, `loss_pct`, `reorder_pct`, `seed` | Run the embedded Lua 5.4.9 solo or 2-peer co-op chaos simulator. |
+| `live_reload` | -- | `mod_dir`, `pid`, `pipe`, `preserve_state`, `timeout_ms` | Pre-validate and send a Live-Link reload/ping frame if DOOM 2016 is running. |
+| `doomforge_episode_audit` | `episode_dir` | -- | Run the multi-map `episode.json` continuity, reachability, `.rawmap`, and unit-dedup auditor. |
+| `doomforge_sandbox` | -- | `mod_dir`, `preset`, `target_def`, `out_rawmap_path`, `seed` | Synthesize a 1-click ephemeral SnapMap test `.rawmap` in `%TEMP%\doomforge-sandbox\`. |
+| `doomforge_live_reload` | -- | `mod_dir`, `pid`, `pipe`, `preserve_state`, `domains`, `timeout_ms` | Pre-gate a mod workspace and push a `< 50 ms` `EndFrame` reload batch over `\\.\pipe\snapmap-plus-livelink.<pid>`. |
+
+### Exposed MCP Resources (`resources/list` & `resources/read`)
+
+- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`13`).
+- `doomforge://catalog/converters` -- Full catalog of all 17 converter verbs, inputs, outputs, and examples.
+- `doomforge://catalog/templates` -- Catalog of all 7 Rule-46 project starter templates.
+- `doomforge://stock/<resource_path>` -- Query existence and byte size of any stock resource inside DOOM 2016's `gameresources` / `snap_gameresources` archives.

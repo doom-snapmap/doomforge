@@ -8,6 +8,8 @@
 #include <stdint.h>
 
 #include "../core/df_core.h"
+#include "../core/livelink/df_livelink.h"
+#include "../episode/df_episode.h"
 #include "../cook/df_cook.h"
 #include "../audit/df_audit.h"
 #include "../sim/df_sim.h"
@@ -148,6 +150,25 @@ int df_cli_do_sim(df_core_ctx_t *core, const char *mod_dir, const df_sim_opts_t 
 
 int df_cli_do_reload_live(const char *mod_dir, uint32_t target_pid, uint32_t timeout_ms,
                           df_jbuf_t *out_json, int *out_connected);
+
+int df_cli_do_reload_live_ex(df_core_ctx_t *core_opt, const df_livelink_req_t *req,
+                             df_livelink_report_t *out_rep, df_jbuf_t *out_json,
+                             df_diag_list_t *diags);
+
+int df_cli_do_episode_init(const char *episode_dir, const char *episode_id,
+                           const char *title, const char *author,
+                           df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_episode_audit(df_core_ctx_t *core_opt, const char *episode_dir,
+                            df_episode_audit_report_t *out_rep, df_jbuf_t *out_json,
+                            df_diag_list_t *diags);
+
+int df_cli_do_sandbox(df_core_ctx_t *core_opt, const df_sandbox_req_t *req,
+                      df_sandbox_report_t *out_rep, df_jbuf_t *out_json,
+                      df_diag_list_t *diags);
+
+int df_cli_do_debug(const df_dap_req_t *req, df_dap_report_t *out_rep,
+                    df_jbuf_t *out_json, df_diag_list_t *diags);
 
 int df_cli_cook_from_json(const df_jval_t *args, df_jbuf_t *out_json, df_diag_list_t *diags);
 int df_cli_convert_from_json(const df_jval_t *args, df_jbuf_t *out_json);

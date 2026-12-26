@@ -276,20 +276,21 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 10 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 13 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[10] = {
+        static const char *const k_expected_tools[13] = {
             "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
-            "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload"
+            "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
+            "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 10, "tools/list exposes all 10 tools");
-        for (kj = 0; kj < 10; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 13, "tools/list exposes all 13 tools");
+        for (kj = 0; kj < 13; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {
@@ -458,6 +459,59 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
     res = df_json_get(resp, "result");
     CHECK(res && df_json_bool(res, "isError", 1) == 0, "live_reload isError == false");
     df_json_free(resp);
+
+    /* 10b. tools/call: doomforge_sandbox, doomforge_live_reload, and doomforge_episode_audit */
+    {
+        char sb_out[1200];
+        char ep_dir[1200];
+        df_diag_list_t ep_diags;
+        snprintf(sb_out, sizeof(sb_out), "%s_sandbox.rawmap", mod_dir);
+        snprintf(ep_dir, sizeof(ep_dir), "%s_episode", mod_dir);
+        df_diag_list_init(&ep_diags);
+        CHECK(df_episode_init(ep_dir, "mcp-ep-test", "MCP Episode", "MCP", &ep_diags) == 1,
+              "scaffolded episode for MCP audit tool");
+        df_diag_list_free(&ep_diags);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_sandbox\",\"arguments\":{\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"preset\":\"enemy\",\"out_rawmap_path\":");
+        df_jbuf_str(&req, sb_out);
+        df_jbuf_raw(&req, "}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_sandbox");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_sandbox isError == false");
+        df_json_free(resp);
+        DeleteFileA(sb_out);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_live_reload\",\"arguments\":{\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"pid\":999993,\"timeout_ms\":15}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_live_reload");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_live_reload isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_episode_audit\",\"arguments\":{\"episode_dir\":");
+        df_jbuf_str(&req, ep_dir);
+        df_jbuf_raw(&req, "}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_episode_audit");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_episode_audit isError == false");
+        df_json_free(resp);
+        remove_tree_ascii(ep_dir);
+    }
 
     /* 11. tools/call: asset_cook + string id + unknown method (-32601) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":\"str-id-19\",\"method\":\"tools/call\","

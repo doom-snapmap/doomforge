@@ -866,77 +866,239 @@ int df_cli_do_sim(df_core_ctx_t *core, const char *mod_dir, const df_sim_opts_t 
     return ok;
 }
 
-/* Passive Win32 named-pipe live-link reload/ping (NEVER launches live DOOM) */
+/* Pre-gated Win32 named-pipe live-link reload/ping (NEVER launches live DOOM) */
+int df_cli_do_reload_live_ex(df_core_ctx_t *core_opt, const df_livelink_req_t *req,
+                             df_livelink_report_t *out_rep, df_jbuf_t *out_json,
+                             df_diag_list_t *diags)
+{
+    df_livelink_report_t local_rep;
+    df_livelink_report_t *rep = out_rep ? out_rep : &local_rep;
+    df_diag_list_t local_diags;
+    df_diag_list_t *eff_diags = diags ? diags : &local_diags;
+    int ok;
+
+    if (!diags) df_diag_list_init(&local_diags);
+    memset(rep, 0, sizeof(*rep));
+    ok = df_livelink_push(core_opt, req, rep, eff_diags);
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, rep->ok);
+        df_jbuf_raw(out_json, ",\"command\":\"reload-live\",\"connected\":");
+        df_jbuf_bool(out_json, rep->connected);
+        df_jbuf_raw(out_json, ",\"doom_online\":");
+        df_jbuf_bool(out_json, rep->connected);
+        df_jbuf_raw(out_json, ",\"status\":");
+        df_jbuf_str(out_json, rep->status);
+        df_jbuf_raw(out_json, ",\"pregate_executed\":");
+        df_jbuf_bool(out_json, rep->pregate_executed);
+        df_jbuf_raw(out_json, ",\"pregate_passed\":");
+        df_jbuf_bool(out_json, rep->pregate_passed);
+        df_jbuf_raw(out_json, ",\"pregate_aborted\":");
+        df_jbuf_bool(out_json, rep->pregate_aborted);
+        df_jbuf_raw(out_json, ",\"pregate_ms\":");
+        df_jbuf_f64(out_json, rep->pregate_ms);
+        df_jbuf_raw(out_json, ",\"push_ms\":");
+        df_jbuf_f64(out_json, rep->push_ms);
+        df_jbuf_raw(out_json, ",\"elapsed_ms\":");
+        df_jbuf_f64(out_json, rep->total_ms);
+        df_jbuf_raw(out_json, ",\"server_elapsed_ms\":");
+        df_jbuf_f64(out_json, rep->server_elapsed_ms);
+        df_jbuf_raw(out_json, ",\"mod_dir\":");
+        df_jbuf_str(out_json, (req && req->mod_dir) ? req->mod_dir : "");
+        df_jbuf_raw(out_json, ",\"id\":");
+        df_jbuf_str(out_json, rep->mod_id);
+        df_jbuf_raw(out_json, ",\"hash\":");
+        df_jbuf_str(out_json, rep->mod_hash);
+        df_jbuf_raw(out_json, ",\"renderer\":");
+        df_jbuf_str(out_json, rep->renderer);
+        df_jbuf_raw(out_json, ",\"pipe\":");
+        df_jbuf_str(out_json, rep->pipe_path[0] ? rep->pipe_path : "\\\\.\\pipe\\snapmap-plus-livelink*");
+        if (rep->raw_reply[0]) {
+            df_jbuf_raw(out_json, ",\"reply\":");
+            df_jbuf_str(out_json, rep->raw_reply);
+        }
+        df_jbuf_append_diag_fields(out_json, eff_diags);
+        df_jbuf_raw(out_json, "}");
+    }
+
+    if (!diags) df_diag_list_free(&local_diags);
+    return ok;
+}
+
 int df_cli_do_reload_live(const char *mod_dir, uint32_t target_pid, uint32_t timeout_ms,
                           df_jbuf_t *out_json, int *out_connected)
 {
-    char pipe_name[256] = "";
-    char reply_buf[512] = "";
-    int connected = 0;
-    HANDLE hPipe = INVALID_HANDLE_VALUE;
-    uint32_t wait_ms = timeout_ms > 0 ? timeout_ms : 250;
+    df_livelink_req_t req;
+    df_livelink_report_t rep;
+    int ok;
 
-    if (target_pid > 0) {
-        snprintf(pipe_name, sizeof(pipe_name), "\\\\.\\pipe\\snapmap-plus-livelink.%u", target_pid);
-    } else {
-        WIN32_FIND_DATAA fd;
-        HANDLE hFind = FindFirstFileA("\\\\.\\pipe\\snapmap-plus-livelink*", &fd);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            snprintf(pipe_name, sizeof(pipe_name), "\\\\.\\pipe\\%s", fd.cFileName);
-            FindClose(hFind);
-        }
+    memset(&req, 0, sizeof(req));
+    req.mod_dir = mod_dir;
+    req.target_pid = target_pid;
+    req.timeout_ms = timeout_ms > 0 ? timeout_ms : 250;
+    req.preserve_state = 1;
+    req.skip_pregate = 0;
+
+    ok = df_cli_do_reload_live_ex(NULL, &req, &rep, out_json, NULL);
+    if (out_connected) *out_connected = rep.connected;
+    return ok;
+}
+
+/* ---------------- `episode`, `sandbox`, and `debug` operations ---------------- */
+
+int df_cli_do_episode_init(const char *episode_dir, const char *episode_id,
+                           const char *title, const char *author,
+                           df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    int ok = df_episode_init(episode_dir, episode_id, title, author, diags);
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"episode\",\"subcommand\":\"init\",\"episode_dir\":");
+        df_jbuf_str(out_json, episode_dir ? episode_dir : "");
+        df_jbuf_raw(out_json, ",\"episode_id\":");
+        df_jbuf_str(out_json, episode_id ? episode_id : "");
+        df_jbuf_raw(out_json, ",\"title\":");
+        df_jbuf_str(out_json, title ? title : "New Doomforge Episode");
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
     }
+    return ok;
+}
 
-    if (pipe_name[0]) {
-        WaitNamedPipeA(pipe_name, wait_ms);
-        hPipe = CreateFileA(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-        if (hPipe != INVALID_HANDLE_VALUE) {
-            df_jbuf_t frame;
-            DWORD wrote = 0;
-            DWORD avail = 0;
-            df_jbuf_init(&frame);
-            df_jbuf_raw(&frame, "{\"op\":\"reload\",\"version\":");
-            df_jbuf_str(&frame, DOOMFORGE_VERSION);
-            df_jbuf_raw(&frame, ",\"mod_dir\":");
-            df_jbuf_str(&frame, mod_dir ? mod_dir : "");
-            df_jbuf_raw(&frame, "}\n");
-            if (frame.p && WriteFile(hPipe, frame.p, (DWORD)frame.len, &wrote, NULL)) {
-                connected = 1;
-                FlushFileBuffers(hPipe);
-                Sleep(5);
-                if (PeekNamedPipe(hPipe, NULL, 0, NULL, &avail, NULL) && avail > 0) {
-                    DWORD got = 0;
-                    DWORD to_read = avail < sizeof(reply_buf) - 1 ? avail : (DWORD)(sizeof(reply_buf) - 1);
-                    if (ReadFile(hPipe, reply_buf, to_read, &got, NULL)) {
-                        reply_buf[got] = '\0';
-                    }
-                }
-            }
-            df_jbuf_free(&frame);
-            CloseHandle(hPipe);
-        }
-    }
+int df_cli_do_episode_audit(df_core_ctx_t *core_opt, const char *episode_dir,
+                            df_episode_audit_report_t *out_rep, df_jbuf_t *out_json,
+                            df_diag_list_t *diags)
+{
+    df_episode_audit_report_t local_rep;
+    df_episode_audit_report_t *rep = out_rep ? out_rep : &local_rep;
+    int ok;
 
-    if (out_connected) *out_connected = connected;
+    memset(rep, 0, sizeof(*rep));
+    ok = df_episode_audit(core_opt, episode_dir, rep, diags);
 
     if (out_json) {
-        df_jbuf_raw(out_json, "{\"ok\":true,\"command\":\"reload-live\",\"connected\":");
-        df_jbuf_bool(out_json, connected);
-        df_jbuf_raw(out_json, ",\"doom_online\":");
-        df_jbuf_bool(out_json, connected);
-        df_jbuf_raw(out_json, ",\"status\":");
-        df_jbuf_str(out_json, connected ? "reloaded" : "offline");
-        df_jbuf_raw(out_json, ",\"mod_dir\":");
-        df_jbuf_str(out_json, mod_dir ? mod_dir : "");
-        df_jbuf_raw(out_json, ",\"pipe\":");
-        df_jbuf_str(out_json, pipe_name[0] ? pipe_name : "\\\\.\\pipe\\snapmap-plus-livelink*");
-        if (reply_buf[0]) {
-            df_jbuf_raw(out_json, ",\"reply\":");
-            df_jbuf_str(out_json, reply_buf);
+        size_t i;
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"passed\":");
+        df_jbuf_bool(out_json, rep->passed);
+        df_jbuf_raw(out_json, ",\"command\":\"episode\",\"subcommand\":\"audit\",\"episode_dir\":");
+        df_jbuf_str(out_json, episode_dir ? episode_dir : "");
+        df_jbuf_raw(out_json, ",\"episode_id\":");
+        df_jbuf_str(out_json, rep->episode_id);
+        df_jbuf_raw(out_json, ",\"entry_chapter\":");
+        df_jbuf_str(out_json, rep->entry_chapter);
+        df_jbuf_printf(out_json,
+                       ",\"save_slots\":%d,\"chapter_count\":%zu,\"reachable_chapters\":%zu,"
+                       "\"unreachable_chapters\":%zu,\"transition_count\":%zu,"
+                       "\"broken_transitions\":%zu,\"rawmaps_verified\":%zu,"
+                       "\"has_hub_backtracking\":%s,\"elapsed_ms\":",
+                       rep->save_slots, rep->chapter_count, rep->reachable_chapter_count,
+                       rep->unreachable_chapter_count, rep->transition_count,
+                       rep->broken_transition_count, rep->rawmaps_verified,
+                       rep->has_hub_backtracking ? "true" : "false");
+        df_jbuf_f64(out_json, rep->elapsed_ms);
+
+        df_jbuf_printf(out_json,
+                       ",\"unit_closure\":{\"resolved_mods\":%zu,\"total_unit_references\":%zu,"
+                       "\"unique_units\":%zu,\"total_bytes_unshared\":%llu,"
+                       "\"deduplicated_bytes\":%llu,\"bytes_saved\":%llu,\"units\":[",
+                       rep->closure.resolved_mod_count,
+                       rep->closure.total_unit_references,
+                       rep->closure.unique_unit_count,
+                       (unsigned long long)rep->closure.total_bytes_unshared,
+                       (unsigned long long)rep->closure.deduplicated_bytes,
+                       (unsigned long long)rep->closure.bytes_saved);
+        for (i = 0; i < rep->closure.unique_unit_count; i++) {
+            if (i > 0) df_jbuf_raw(out_json, ",");
+            df_jbuf_raw(out_json, "{\"root\":");
+            df_jbuf_str(out_json, rep->closure.unique_unit_roots[i]);
+            df_jbuf_raw(out_json, ",\"sha256\":");
+            df_jbuf_str(out_json, rep->closure.unique_unit_hashes[i]);
+            df_jbuf_raw(out_json, "}");
         }
-        df_jbuf_raw(out_json, ",\"errors\":0,\"warnings\":0,\"diagnostics\":[]}");
+        df_jbuf_raw(out_json, "]}");
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
     }
-    return 1;
+
+    if (!out_rep) df_episode_audit_report_free(&local_rep);
+    return ok;
+}
+
+int df_cli_do_sandbox(df_core_ctx_t *core_opt, const df_sandbox_req_t *req,
+                      df_sandbox_report_t *out_rep, df_jbuf_t *out_json,
+                      df_diag_list_t *diags)
+{
+    df_sandbox_report_t local_rep;
+    df_sandbox_report_t *rep = out_rep ? out_rep : &local_rep;
+    int ok;
+
+    memset(rep, 0, sizeof(*rep));
+    ok = df_sandbox_synthesize_arena(core_opt, req, rep, diags);
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"sandbox\",\"preset\":");
+        df_jbuf_str(out_json, rep->preset_used);
+        df_jbuf_raw(out_json, ",\"mod_id\":");
+        df_jbuf_str(out_json, rep->mod_id);
+        df_jbuf_raw(out_json, ",\"mod_name\":");
+        df_jbuf_str(out_json, rep->mod_name);
+        df_jbuf_raw(out_json, ",\"mod_hash\":");
+        df_jbuf_str(out_json, rep->mod_hash);
+        df_jbuf_raw(out_json, ",\"module_decl\":");
+        df_jbuf_str(out_json, rep->module_decl);
+        df_jbuf_raw(out_json, ",\"target_def\":");
+        df_jbuf_str(out_json, rep->primary_target_def);
+        df_jbuf_raw(out_json, ",\"out_rawmap\":");
+        df_jbuf_str(out_json, rep->out_rawmap_path);
+        df_jbuf_printf(out_json, ",\"entity_count\":%zu,\"station_count\":%zu,"
+                                 "\"player_world_pos\":[%.1f,%.1f,%.1f]",
+                       rep->entity_count, rep->station_count,
+                       (double)rep->player_world_pos[0],
+                       (double)rep->player_world_pos[1],
+                       (double)rep->player_world_pos[2]);
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    return ok;
+}
+
+int df_cli_do_debug(const df_dap_req_t *req, df_dap_report_t *out_rep,
+                    df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    df_dap_report_t local_rep;
+    df_dap_report_t *rep = out_rep ? out_rep : &local_rep;
+    int ok;
+
+    memset(rep, 0, sizeof(*rep));
+    ok = df_dap_request(req, rep, diags);
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"debug\",\"op\":");
+        df_jbuf_str(out_json, rep->command);
+        df_jbuf_raw(out_json, ",\"connected\":");
+        df_jbuf_bool(out_json, rep->connected);
+        df_jbuf_raw(out_json, ",\"pipe\":");
+        df_jbuf_str(out_json, rep->pipe_path);
+        df_jbuf_raw(out_json, ",\"elapsed_ms\":");
+        df_jbuf_f64(out_json, rep->elapsed_ms);
+        if (rep->response_json && rep->response_json[0]) {
+            df_jbuf_raw(out_json, ",\"response\":");
+            df_jbuf_raw(out_json, rep->response_json);
+        }
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+
+    if (!out_rep) df_dap_report_free(&local_rep);
+    return ok;
 }
 
 /* ---------------- `doomforge cook` dispatcher (CLI & MCP) ---------------- */
@@ -1331,7 +1493,10 @@ static void print_usage(void)
            "  doomforge build <mod-dir> [--no-write] [--doom <root>] [--json]\n"
            "  doomforge audit <mod-dir> [--coop] [--all-installed] [--fix] [--max-layer <1..7>] [--doom <root>] [--json]\n"
            "  doomforge sim <mod-dir> [--coop] [--ticks <n>] [--loss <pct>] [--reorder <pct>] [--seed <u32>] [--doom <root>] [--json]\n"
-           "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--timeout <ms>] [--json]\n"
+           "  doomforge episode <init|audit> <episode-dir> [--id <slug>] [--name <title>] [--author <author>] [--json]\n"
+           "  doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--json]\n"
+           "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--json]\n"
+           "  doomforge debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json]\n"
            "  doomforge render-sheet <mod-dir> [<target>] [--preset <name>] [--out <png>] [--json]\n"
            "  doomforge bake-icon <mod-dir> [<target>] [--size <px>] [--json]\n"
            "  doomforge import <kind> <source> [--into <mod-dir>] [--as <name>] [--json]\n"
@@ -1680,36 +1845,240 @@ int df_cli_run(int argc, char **argv)
         return ok ? 0 : 1;
     }
 
-    /* 8. reload-live [<mod-dir>] [--pid <u32>] [--timeout <ms>] [--json] */
+    /* 8. reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--skip-pregate] [--domain <d> ...] [--json] */
     if (strcmp(cmd, "reload-live") == 0) {
-        const char *mod_dir = "";
-        uint32_t pid = 0;
-        uint32_t timeout_ms = 250;
-        int connected = 0;
+        df_livelink_req_t lreq;
+        df_livelink_report_t lrep;
+        const char *doms[16];
+        size_t dom_count = 0;
         df_jbuf_t jb;
+        int ok;
+
+        memset(&lreq, 0, sizeof(lreq));
+        lreq.mod_dir = "";
+        lreq.timeout_ms = 250;
+        lreq.preserve_state = 1;
 
         for (i = 2; i < argc; i++) {
             if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-                printf("Usage: doomforge reload-live [<mod-dir>] [--pid <pid>] [--timeout <ms>] [--json]\n");
+                printf("Usage: doomforge reload-live [<mod-dir>] [--pid <pid>] [--pipe <path>] "
+                       "[--timeout <ms>] [--no-preserve] [--domain <name> ...] [--json]\n");
                 df_diag_list_free(&diags);
                 return 0;
             }
             if (strcmp(argv[i], "--json") == 0) continue;
-            else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) pid = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (argv[i][0] != '-' && !mod_dir[0]) mod_dir = argv[i];
+            else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+            else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) lreq.target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (strcmp(argv[i], "--pipe") == 0 && i + 1 < argc) lreq.pipe_override = argv[++i];
+            else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) lreq.timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (strcmp(argv[i], "--no-preserve") == 0) lreq.preserve_state = 0;
+            else if (strcmp(argv[i], "--skip-pregate") == 0) lreq.skip_pregate = 1;
+            else if (strcmp(argv[i], "--domain") == 0 && i + 1 < argc && dom_count < 16) doms[dom_count++] = argv[++i];
+            else if (argv[i][0] != '-' && !lreq.mod_dir[0]) lreq.mod_dir = argv[i];
+        }
+        if (dom_count > 0) {
+            lreq.domains = doms;
+            lreq.domain_count = dom_count;
         }
 
         df_jbuf_init(&jb);
-        df_cli_do_reload_live(mod_dir, pid, timeout_ms, json_out ? &jb : NULL, &connected);
+        ok = df_cli_do_reload_live_ex(NULL, &lreq, &lrep, json_out ? &jb : NULL, &diags);
         if (json_out) {
-            printf("%s\n", jb.p ? jb.p : "{\"ok\":true}");
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (!ok) {
+            fprintf(stderr, "reload-live aborted (%s): %s\n",
+                    lrep.status, diags.count > 0 ? diags.items[0].message : "error");
         } else {
-            printf("reload-live: %s\n", connected ? "sent reload frame to running DOOM 2016" : "DOOM 2016 live-link offline");
+            printf("reload-live: %s (%.1f ms)\n",
+                   lrep.connected ? "sent reload frame to running DOOM 2016" : "DOOM 2016 live-link offline",
+                   lrep.total_ms);
         }
         df_jbuf_free(&jb);
         df_diag_list_free(&diags);
-        return 0;
+        return ok ? 0 : 1;
+    }
+
+    /* 8a. episode <init|audit> <episode-dir> [options] [--json] */
+    if (strcmp(cmd, "episode") == 0) {
+        const char *sub = (argc >= 3) ? argv[2] : "";
+        const char *ep_dir = NULL;
+        const char *ep_id = NULL;
+        const char *ep_title = "New Doomforge Episode";
+        const char *ep_author = "Author";
+        df_jbuf_t jb;
+        int ok = 0;
+
+        if (argc < 3 || strcmp(sub, "--help") == 0 || strcmp(sub, "-h") == 0 || _stricmp(sub, "help") == 0) {
+            printf("Usage:\n"
+                   "  doomforge episode init <episode-dir> [--id <slug>] [--name <title>] [--author <author>] [--json]\n"
+                   "  doomforge episode audit <episode-dir> [--doom <root>] [--mods <root>] [--json]\n");
+            df_diag_list_free(&diags);
+            return argc < 3 ? 2 : 0;
+        }
+
+        for (i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+            else if (strcmp(argv[i], "--id") == 0 && i + 1 < argc) ep_id = argv[++i];
+            else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) ep_title = argv[++i];
+            else if (strcmp(argv[i], "--author") == 0 && i + 1 < argc) ep_author = argv[++i];
+            else if (argv[i][0] != '-' && !ep_dir) ep_dir = argv[i];
+        }
+
+        if (!ep_dir) {
+            if (json_out) {
+                printf("{\"ok\":false,\"command\":\"episode\",\"errors\":1,\"warnings\":0,"
+                       "\"diagnostics\":[{\"layer\":0,\"severity\":\"error\",\"code\":\"EP_MISSING_DIR\","
+                       "\"file\":\"\",\"line\":0,\"message\":\"doomforge episode requires <episode-dir>\"}]}\n");
+            } else {
+                fprintf(stderr, "error: doomforge episode %s requires <episode-dir>\n", sub);
+            }
+            df_diag_list_free(&diags);
+            return 2;
+        }
+
+        df_jbuf_init(&jb);
+        if (_stricmp(sub, "init") == 0) {
+            ok = df_cli_do_episode_init(ep_dir, ep_id, ep_title, ep_author, json_out ? &jb : NULL, &diags);
+            if (!json_out && ok) {
+                printf("initialized episode workspace at %s\n", ep_dir);
+            }
+        } else if (_stricmp(sub, "audit") == 0) {
+            df_core_ctx_t core;
+            df_episode_audit_report_t erep;
+            df_core_init(&core, doom_root ? doom_root : "__offline_ep__", mods_root, NULL);
+            ok = df_cli_do_episode_audit(&core, ep_dir, &erep, json_out ? &jb : NULL, &diags);
+            if (!json_out) {
+                printf("episode audit %s in %.1f ms (%zu/%zu chapters reachable, %zu unique units)\n",
+                       ok ? "PASSED" : "FAILED", erep.elapsed_ms,
+                       erep.reachable_chapter_count, erep.chapter_count,
+                       erep.closure.unique_unit_count);
+            }
+            df_episode_audit_report_free(&erep);
+            df_core_shutdown(&core);
+        } else {
+            df_diag_add(&diags, 0, DF_SEV_ERROR, "EP_UNKNOWN_SUBCOMMAND", sub, 0,
+                        "Unknown episode subcommand; expected init or audit.");
+            if (json_out) {
+                df_jbuf_raw(&jb, "{\"ok\":false,\"command\":\"episode\"");
+                df_jbuf_append_diag_fields(&jb, &diags);
+                df_jbuf_raw(&jb, "}");
+            }
+        }
+
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (!ok) {
+            size_t k;
+            for (k = 0; k < diags.count; k++) {
+                fprintf(stderr, "[%s] %s: %s\n",
+                        diags.items[k].code, diags.items[k].file, diags.items[k].message);
+            }
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 8a2. sandbox [<mod-dir>] [--preset <mode>] [--target <def>] [--out <rawmap>] [--seed <u32>] [--json] */
+    if (strcmp(cmd, "sandbox") == 0) {
+        df_sandbox_req_t sreq;
+        df_sandbox_report_t srep;
+        df_jbuf_t jb;
+        int ok;
+
+        memset(&sreq, 0, sizeof(sreq));
+        sreq.preset = "auto";
+        sreq.seed = 1;
+
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+                printf("Usage: doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] "
+                       "[--target <def>] [--out <rawmap-path>] [--seed <u32>] [--json]\n");
+                df_diag_list_free(&diags);
+                return 0;
+            }
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+            else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) sreq.preset = argv[++i];
+            else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) sreq.target_def = argv[++i];
+            else if ((strcmp(argv[i], "--out") == 0 || strcmp(argv[i], "-o") == 0) && i + 1 < argc) sreq.out_rawmap_path = argv[++i];
+            else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) sreq.seed = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (argv[i][0] != '-' && !sreq.mod_dir) sreq.mod_dir = argv[i];
+        }
+
+        df_jbuf_init(&jb);
+        ok = df_cli_do_sandbox(NULL, &sreq, &srep, json_out ? &jb : NULL, &diags);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("sandbox (%s): %zu entities -> %s\n",
+                   srep.preset_used, srep.entity_count, srep.out_rawmap_path);
+        } else if (diags.count > 0) {
+            fprintf(stderr, "sandbox failed: %s\n", diags.items[0].message);
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 8a3. debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json] */
+    if (strcmp(cmd, "debug") == 0) {
+        df_dap_req_t dreq;
+        int lines[64];
+        size_t line_count = 0;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage: doomforge debug <setBreakpoints|continue|next|stepIn|stepOut|stackTrace|scopes|variables|evaluate|netWireStats> "
+                   "[--pid <pid>] [--pipe <path>] [--mod <id>] [--file <lua-rel>] [--line <n> ...] [--condition <expr>] "
+                   "[--expr <lua>] [--frame <id>] [--var-ref <id>] [--thread <id>] [--timeout <ms>] [--json]\n");
+            df_diag_list_free(&diags);
+            return argc < 3 ? 2 : 0;
+        }
+
+        memset(&dreq, 0, sizeof(dreq));
+        dreq.op = argv[2];
+        dreq.timeout_ms = 1000;
+        dreq.seq = 1;
+        dreq.thread_id = 1;
+        dreq.variables_reference = 1;
+
+        for (i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) dreq.target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (strcmp(argv[i], "--pipe") == 0 && i + 1 < argc) dreq.pipe_override = argv[++i];
+            else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) dreq.timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (strcmp(argv[i], "--seq") == 0 && i + 1 < argc) dreq.seq = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--content-length") == 0) dreq.use_content_length = 1;
+            else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) dreq.mod_id = argv[++i];
+            else if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) dreq.source_path = argv[++i];
+            else if (strcmp(argv[i], "--line") == 0 && i + 1 < argc && line_count < 64) lines[line_count++] = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--condition") == 0 && i + 1 < argc) dreq.condition = argv[++i];
+            else if ((strcmp(argv[i], "--expr") == 0 || strcmp(argv[i], "--expression") == 0) && i + 1 < argc) dreq.expression = argv[++i];
+            else if (strcmp(argv[i], "--frame") == 0 && i + 1 < argc) dreq.frame_id = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--var-ref") == 0 && i + 1 < argc) dreq.variables_reference = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--thread") == 0 && i + 1 < argc) dreq.thread_id = atoi(argv[++i]);
+        }
+        if (line_count > 0) {
+            dreq.lines = lines;
+            dreq.line_count = line_count;
+        }
+
+        df_jbuf_init(&jb);
+        ok = df_cli_do_debug(&dreq, NULL, json_out ? &jb : NULL, &diags);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("debug %s succeeded\n", dreq.op);
+        } else {
+            fprintf(stderr, "debug %s failed: %s\n",
+                    dreq.op, diags.count > 0 ? diags.items[0].message : "offline");
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
     }
 
     /* 8b. Phase 2 Desktop IDE Shell: `doomforge ui [<mod-dir>]` */

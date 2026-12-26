@@ -1,0 +1,84 @@
+# Visual Authoring Workbenches
+
+Doomforge's desktop IDE (`doomforge ui`) follows the shared `studio.css` design language established by Snapmap+ Studio: a quiet top menubar (`File`, `Tools`, `View`, `Settings`, active workspace switcher, `Reload in DOOM`, and `Verify`), a left project tree, an unobstructed full-height D3D11 3D viewport with a single shading-pass selector (`Lit PBR`, `Alpha & Backface Check`, `Emissive HDR`, `Collision Masks`, `Navigation Mesh`, `Wireframe & UVs`), and a right-hand inspector split cleanly into **`Visual` | `Code` | `Properties`** sub-tabs.
+
+Every visual workbench control routes through `df_wb_dispatch` (`src/workbenches/`) and writes non-destructive JSON recipes under `.studio/recipes/` plus comment-preserving 3-way CST merges (`df_ledger_merge_or_write_cooked`), so switching freely between **`Visual`** sliders, **`Code`** text editing, and **`Properties`** never clobbers your work.
+
+---
+
+## 1. Materials & FX Workbench (`Materials & FX`)
+
+Combines physical material authoring, virtual-texture board packing, and multi-stage particle/FX timelines under an inline mode selector (`Material & Shader` vs `FX & Particles`):
+
+- **PBR-to-idTech 6 Material Baker:** Drag-and-drop standard metallic-roughness or ORM textures; Doomforge automatically swizzles them into DOOM 2016's specular + smoothness channels, converts DirectX/OpenGL normal-map green orientation, checks `basicemissive` `color2` luminance, and prevents `opaque_alpha_card_hazard` black borders across mip levels.
+- **Virtual-Texture (`.mega2`) & Special Surfaces:** Packs high-resolution surfaces into Snapmap+'s 30 shared `4096x4096` VT board records (`idjxr` HDP), configures Bink 1/2 `videoMap` materials (`movies/*.bk2` / `.bik`) for live 3D monitors, and builds projected `lightatlas` gobo cookies and `decalatlas` BC7 stamps.
+- **Multi-Stage FX, Ribbons, Flares, Electric Bolts & `.fga` Vector Fields:** Visually authors `effects/*.decl` (`idDeclFX`), `particles/*.decl` (`idDeclParticle`), `decls/ribbon/`, `decls/flare/`, and `decls/ebolt/` (`idDeclElectricBolt` procedural lightning/BFG arcs), plus plain-ASCII CSV `.fga` 3D fluid/curl-noise vector fields (`idVectorFieldResource`) for GPU particle turbulence.
+
+---
+
+## 2. Actors, Ragdolls & Living Gore Workbench (`Actors`)
+
+Powered by the 9-stage non-destructive **`MD6Doc`** compile stack (`.studio/recipes/actors/<name>.md6.json`):
+
+- **255 / 248 Joint Budget Folder:** Imports rigged `.glb`/`.fbx` armatures and automatically folds excess helper, twist, and leaf bones into parent weights so skeletal meshes fit DOOM 2016's `<= 255` skeleton joint limit and `<= 248` animated clip joint limit (with automatic `8 < nj < 24` joint-table padding and `WEIGHTGROUP_TORSO` slot-2 enforcement for `idAI2`).
+- **Dual-Rig Bone Socket Gizmos:** Interactive 3D socket gizmos (muzzles, chest aim targets, eye origins, FX attach points) automatically mirror across both the live combat `md6Def` and the `*_snapeditor.md6` Toybox preview rig so socket bindings never diverge.
+- **20-Sphere Living Gore & Frontal Headshot X-Ray:** Visually positions DOOM 2016's `20` `wound3PosA..T` spheres (`16` general per-entity slots + `4` dedicated slots) and `3` `woundEllipsoidX..Z` axes, configures 64-bit `meshKits` stump visibility masks and 1-surface `.dmodel` dismemberment gibs, and runs the **Frontal Headshot Occlusion X-Ray** verifying torso/collar hit-spheres do not shield the head weakpoint from front-arc shots.
+- **Plain-Text `idDeclAF` Custom Ragdoll Builder:** DOOM 2016 uses zero Havok binaries; ragdolls run 100% on plain-text `decls/articulatedfigure/<id>.decl`. Doomforge fits `box`, `cylinder`, `dodecahedron`, `cone`, `bone`, or `.bcm` `custom` capsules to bone skin weights and authors `hinge`, `ballAndSocketJoint`, `universalJoint`, and `fixed` constraints while enforcing child-local-Y hinge axis alignment (`|cos| >= 0.99`) and `<= 25.1 u` bind-length anchor bounds so corpses never spin or launch.
+- **SnapMap Toybox AABB, `animWeb` & Frame-Event Timeline:** Tunes yellow SnapMap placement bounds, preview roar SFX, `animWeb` state graphs, 2-actor Glory Kill sync stages, and normalized clip frame events (`ae_aIPullTrigger`, `ae_sound`, `ae_fx`).
+
+---
+
+## 3. Weapons & Multiplayer Skins Workbench (`Weapons & Skins`)
+
+- **1P `fp_hands_mp` Rig & FOV Preview:** Mounts custom 1P weapon meshes and animations onto DOOM 2016's multiplayer/SnapMap first-person hands rig at exact play FOV (`90-110 deg`).
+- **`idQuat` Hip-vs-ADS Sight Auto-Centering Solver:** Solves exact quaternion and translation view-offsets (`idHands + 0x17078` / weapon view decls) aligning iron sights or optic reticles with screen center on ADS transitions.
+- **Equip-to-Fire Barrel-Pitch Curve Editor:** Plots muzzle world pitch across `bringup` / `quickdraw` / `fire` transitions and flags frames where `ae_aIPullTrigger` or Lua fire hooks execute before the barrel clears horizontal (eliminating `-63 deg` quickdraw floor shots).
+- **3P Co-op `WEAPONANIM_*` Hold-Pose Matrix & 91-Joint MP Skin Validator:** Audits third-person co-op marine hold poses so remote peers see proper weapon alignment, and validates custom multiplayer/co-op player skins against DOOM 2016's 91-joint marine skeleton contract.
+
+---
+
+## 4. Zero-Wwise Audio & Lip-Sync VO Workbench (`Audio`)
+
+- **Direct Audio DSP & `.wem` Encoder:** Imports `.wav`, `.ogg`, and `.flac` stems, applies loudness normalization, fade envelopes, and sample-exact loop points, and encodes Wwise v113 `0x0002` 4-bit IMA ADPCM or `0x0001` PCM16 `.wem` media with zero Wwise SDK dependencies.
+- **Topological v113 `.bnk` Container & Attenuation Graph:** Visually wires Random/Sequence containers, Switch groups, 3D distance attenuation curves, and dynamic combat music state machines (`ambient -> tension -> combat -> victory`), emitting valid `BKHD` v113 (`0x71`) `.bnk` banks and `sounds/*.decl` (`idSoundShader`) declarations.
+- **Phoneme Lip-Sync Facial `.bmd6anim` Baker:** Aligns dialogue transcripts and WAV envelopes into viseme curves and bakes additive facial `.bmd6anim` tracks + `voiceover` (`.vo`) declarations for speaking NPCs and radio transmissions.
+
+---
+
+## 5. Worlds, `OIDN` / 3-Basis RNM Lighting & Budget Workbench (`Worlds`)
+
+Powered by the 6-stage non-destructive **`WorldDoc`** room pipeline (`.studio/recipes/rooms/<room>.module.json`):
+
+1. **Stage 1 -- Geometry & Material Remap:** Converts Blender meters (`52.493438x`) or integer TrenchBroom `.map` brushes (`1.0x`), strips `tools/caulk` and `tools/nodraw` from render surfaces, upgrades legacy 2D fire-sprite cards to native 3D `effects/*.decl` anchors, caps open sky roofs with linear skybox materials, and binds `materials/*.decl` looks.
+2. **Stage 2 -- Cardinal `512x256` Doorway Portals:** Performs full-wall CSG subtraction for `0 / 90 / 180 / 270 deg` `512x256` (or `384x256`) SnapMap portal apertures with approach-box clearance, writing matching portal descriptors into `map-modules/<id>.decl` and `decls/snapmoduleinfo/<id>.decl`.
+3. **Stage 3 -- Multi-Mask `BCM8` Collision & Ballistic Probe:** Paints `0x01` solid walls, **`0x18` (`PLAYERCLIP | MONSTERCLIP`) shoot-through grates/railings/stairs**, `0x10` monsterclip, `0x4000` `volume_flight_N.bcm` 3D flyer volumes, and `0..41` footstep surface types, verified instantly with an interactive 3D ballistic vs player/AI raycast probe.
+4. **Stage 4 -- 8-Class `AAS2` Navigation & Off-Mesh Traversals:** Compiles `.baas_monster48`, `.baas_monster96`, `.baas_monster128`, `.baas_botplayer`, and `.baas_player` (`numNodes >= 2`, `treeDepth <= 128`, 4-yaw portal seam joins) and injects animated climb/jump/drop/vault `traversalPoints`.
+5. **Stage 5 -- Multi-Zone `SND v11` `.sbsp` Acoustics:** Compiles room and corridor reverb zones into big-endian `SND\x0b` acoustic BSP trees.
+6. **Stage 6 -- Hybrid `OIDN` + 3-Basis RNM Lighting, Atmosphere & Budget Optimizer:**
+   - **4-Class Light Mobility:** `static` (`0` runtime entities/lights/slices -- 100% baked!), `stationary_unshadowed`, `stationary_shadowed` (`1`-slice `spotLight` / `6`-slice hero `pointLight`), and `dynamic`.
+   - **Baked Outputs:** Path-traced + denoised 3-basis directional RNM vertex irradiance (`vofi_TexCoord8..9`, zero wall light-leak and full normal-map bump relief in both Editor and Play), optional UV2 `.mega2` lightmap+AO stamping, scene-captured `128x128` `BC6H_UF16` specular `lightprobes`, raytraced 9-band `.ambientsh`, and `environments/*.decl` volumetric height/inscatter fog.
+   - **Dual-Profile 12-Counter Budget Profiler & 1-Click Auto-Optimizer:** Displays both `Vanilla 100%` and `Snapmap+ PC Expanded` (`editor + 0x23670`) budgets alongside un-swapped physical engine pools (`16,382` entities, `16,384` renderModels, `4,096` lights, `256` visible shadow slices), with 1-click optimization to promote static fill lights to GI, fuse static dressing props into `.bmodel`, cluster probes (`340 u` XY / `120 u` Z) and speakers (`260 u`), generate `networkStatic = true` editor decls for `SH_BT_MISS` leaks, and decimate `> 1,024 u` exterior vistas.
+
+---
+
+## 6. HUD, `idf+` Fonts & `bswfc` v23 3D GUIs Workbench (`HUD & UI`)
+
+- **Multi-Aspect Praetor Visor Canvas (`16:9`, `16:10`, `21:9`):** Authors hot-reloadable Lua `sdk.hud` themes (`player/huds/*.decl` + `scripts/*.lua`) with 9-anchor safe-frame guides, 4-corner `hud.quad` 2.5D visor-curvature gizmos, custom weapon reticles, and live telemetry scrubbers (health, armor, ammo, boss bars, cooldowns).
+- **`.ttf` / `.otf` Distance-Field Font Baker (`idf+`):** Rasterizes TrueType/OpenType fonts into signed-distance-field `.bimage` atlases + glyph metric tables with zero stock SnapMap font-blacklist collisions.
+- **`bswfc` (`BSW v23` `.bswf`) Interactive 3D World Terminals:** Compiles declarative `.ui.json` hierarchies (shapes, dynamic text, hitboxes, keyframes, ActionScript 2 state bindings) into native `BSW\x17` `.bswf` binaries + `FMT_DXT5` `.bimage` atlases for interactive in-world `idGuiEntity` keypads, security PDAs, and arcade screens.
+
+---
+
+## 7. Gameplay, Stock-Decl Diff & Prefab Kits Workbench (`Gameplay`)
+
+- **351-Type Reflected Inspector & Stock 263-Decl Diff Editor:** Edits damage, projectile, status-effect, encounter, and environment declarations using reflected `13954591` field schemas, storing clean structural overrides rather than monolithic copies.
+- **Read-Only `superScriptObjects` Catalog:** Exposes DOOM 2016's 287 compiled C++ `idSSObject` classes and 1,114 typed fields (highlighting `horde_enemy_tracking` omniscient aggro inheritance so ambush Lua demons can opt out cleanly).
+- **Scene Choreographer & Pinned Prefab-Mod Kits:** Authors multi-actor companion/cinematic sequences and packages reusable `.zip` Prefab-Mod Gameplay Kits (`prefab_mods.c` format 3) carrying SnapMap logic + Lua modules + SHA-256-pinned `requires` dependencies without duplicating upstream binary assets.
+
+---
+
+## 8. Multi-Map Episodes, Sandbox Arena & Live Lua Debugger
+
+- **Multi-Map `type episode` Campaigns (`episode.json`):** Connects 2 to 32 `.rawmap` chapters into linear missions or non-linear hub-and-spoke campaigns with named destination `spawns` (`spawn_tag`), `1..3` persistent save slots (`sdk.campaign` over `script_store.c`), host-clamped co-op `progression_schema` weapon/stat/flag whitelists, BFS/DFS Progression Continuity auditing (`doomforge episode audit`), and cross-chapter SHA-256 unit-slice deduplication (`df_core_slice_units`).
+- **1-Click Ephemeral Sandbox Arena (`doomforge sandbox`):** Synthesizes a clean `ind_totally_blank_room_4x` (or custom room module) `.rawmap` in `%TEMP%\doomforge-sandbox\` with embedded format-3 Rule-46 mod headers, ballistic/`0x18`-railing/`CombatSetPain` puppet stations (`weapon` mode), or center arena + observer spawn (`enemy` mode), never touching saved user maps.
+- **Lua 5.4.9 DAP Debugger & `0x32` Co-op Wire Inspector (`doomforge debug`):** Attaches to `\\.\pipe\snapmap-plus-dap.<pid>` in solo dev sessions for breakpoints, conditional expressions, call stacks, local/upvalue watches, watchdog-compensated pauses, and live per-peer `0x32` reliable-queue (`/ 8,000 B` drop cliff) & backpressure (`/ 16,384 B`) telemetry.

@@ -261,7 +261,7 @@ static void wrap_mcp_tool_result(df_jbuf_t *rpc_out, const df_jval_t *id_val,
     df_jbuf_raw(rpc_out, "}}");
 }
 
-/* ---------------- All 10 MCP Tool Schemas (`tools/list`) ---------------- */
+/* ---------------- All 13 MCP Tool Schemas (`tools/list`) ---------------- */
 
 static const char k_mcp_tools_list_json[] =
     "["
@@ -404,12 +404,54 @@ static const char k_mcp_tools_list_json[] =
     "},"
     "{"
       "\"name\":\"live_reload\","
-      "\"description\":\"Send a non-blocking hot-reload frame over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink* if DOOM 2016 is running, or report clean offline status without launching DOOM.\","
+      "\"description\":\"Pre-validate a mod workspace and send a non-blocking hot-reload batch over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink* if DOOM 2016 is running, or report clean offline status without launching DOOM.\","
       "\"inputSchema\":{"
         "\"type\":\"object\","
         "\"properties\":{"
-          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod directory path to refresh.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod directory path to pre-validate and refresh.\"},"
           "\"pid\":{\"type\":\"integer\",\"description\":\"Optional target DOOM process ID.\"},"
+          "\"pipe\":{\"type\":\"string\",\"description\":\"Optional explicit named-pipe path override.\"},"
+          "\"preserve_state\":{\"type\":\"boolean\",\"description\":\"Preserve Lua store and entity.state across hot-swap (default true).\"},"
+          "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_episode_audit\","
+      "\"description\":\"Run the Progression Continuity, BFS/DFS Graph Reachability, .rawmap carrier, and deduplicated SHA-256 shared-mod unit-slice closure auditor on a multi-map episode workspace.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"episode_dir\":{\"type\":\"string\",\"description\":\"Target episode workspace directory or episode.json path.\"}"
+        "},"
+        "\"required\":[\"episode_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_sandbox\","
+      "\"description\":\"Synthesize a deterministic 1-click ephemeral SnapMap test arena .rawmap (ind_totally_blank_room_4x or custom module) in %TEMP%\\\\doomforge-sandbox\\\\ with embedded format-3 Rule-46 mod carrier.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional Rule-46 mod workspace directory.\"},"
+          "\"preset\":{\"type\":\"string\",\"enum\":[\"auto\",\"enemy\",\"weapon\",\"prop\",\"gui\",\"module\"],\"description\":\"Sandbox test chamber preset.\"},"
+          "\"target_def\":{\"type\":\"string\",\"description\":\"Optional explicit placeable or module declaration override.\"},"
+          "\"out_rawmap_path\":{\"type\":\"string\",\"description\":\"Optional destination .rawmap path (defaults to %TEMP%\\\\doomforge-sandbox\\\\).\"},"
+          "\"seed\":{\"type\":\"integer\",\"description\":\"Deterministic arena seed (default 1).\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_live_reload\","
+      "\"description\":\"Pre-gate a mod workspace via Rule-46 build and offline audit (preventing ResourceReconstruct lifetime demotion) and push a < 50 ms EndFrame hot-reload batch over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink.<pid>.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional Rule-46 mod directory path to pre-validate and reload.\"},"
+          "\"pid\":{\"type\":\"integer\",\"description\":\"Optional target DOOM 2016 process ID.\"},"
+          "\"pipe\":{\"type\":\"string\",\"description\":\"Optional explicit named-pipe path override.\"},"
+          "\"preserve_state\":{\"type\":\"boolean\",\"description\":\"Preserve Lua store and entity.state across hot-swap (default true).\"},"
+          "\"domains\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Optional list of edited asset domains (materials, textures, md6, fx, audio, hud, scripts).\"},"
           "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
         "}"
       "}"
@@ -576,12 +618,56 @@ static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
         ok = df_cli_do_sim(core, df_json_str(args, "mod_dir", ""), &opts, &rep, &payload, &diags);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
-    else if (strcmp(tool_name, "live_reload") == 0) {
-        int connected = 0;
-        ok = df_cli_do_reload_live(df_json_str(args, "mod_dir", ""),
-                                   (uint32_t)df_json_i64(args, "pid", 0),
-                                   (uint32_t)df_json_i64(args, "timeout_ms", 250),
-                                   &payload, &connected);
+    else if (strcmp(tool_name, "live_reload") == 0 ||
+             strcmp(tool_name, "doomforge_live_reload") == 0) {
+        df_livelink_req_t lreq;
+        df_livelink_report_t lrep;
+        const char *doms[16];
+        size_t dom_count = 0;
+        const df_jval_t *darr = df_json_get(args, "domains");
+
+        memset(&lreq, 0, sizeof(lreq));
+        lreq.mod_dir = df_json_str(args, "mod_dir", "");
+        lreq.pipe_override = df_json_str(args, "pipe", NULL);
+        lreq.target_pid = (uint32_t)df_json_i64(args, "pid", 0);
+        lreq.timeout_ms = (uint32_t)df_json_i64(args, "timeout_ms", 250);
+        lreq.preserve_state = df_json_bool(args, "preserve_state", 1);
+        lreq.skip_pregate = df_json_bool(args, "skip_pregate", 0);
+
+        if (darr && darr->type == DF_JSON_ARRAY) {
+            size_t di;
+            for (di = 0; di < darr->count && dom_count < 16; di++) {
+                const df_jval_t *it = darr->items[di];
+                if (it && it->type == DF_JSON_STRING && it->sval && it->sval[0]) {
+                    doms[dom_count++] = it->sval;
+                }
+            }
+        }
+        if (dom_count > 0) {
+            lreq.domains = doms;
+            lreq.domain_count = dom_count;
+        }
+
+        ok = df_cli_do_reload_live_ex(core, &lreq, &lrep, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_episode_audit") == 0) {
+        df_episode_audit_report_t erep;
+        ok = df_cli_do_episode_audit(core, df_json_str(args, "episode_dir", ""),
+                                     &erep, &payload, &diags);
+        df_episode_audit_report_free(&erep);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_sandbox") == 0) {
+        df_sandbox_req_t sreq;
+        df_sandbox_report_t srep;
+        memset(&sreq, 0, sizeof(sreq));
+        sreq.mod_dir = df_json_str(args, "mod_dir", NULL);
+        sreq.preset = df_json_str(args, "preset", "auto");
+        sreq.target_def = df_json_str(args, "target_def", NULL);
+        sreq.out_rawmap_path = df_json_str(args, "out_rawmap_path", NULL);
+        sreq.seed = (uint32_t)df_json_i64(args, "seed", 1);
+        ok = df_cli_do_sandbox(core, &sreq, &srep, &payload, &diags);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
     else {
@@ -626,7 +712,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":10}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":13}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {
