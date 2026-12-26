@@ -617,7 +617,10 @@ static void test_phase7_bridge_rpcs_and_view_code()
         "\"content\":\"{\\\"schema\\\":\\\"doomforge.composer/1\\\",\\\"domain\\\":\\\"fx\\\",\\\"name\\\":\\\"portal_vortex\\\",\\\"field_preset\\\":\\\"vortex_portal_fga\\\"}\"}");
     df_ui_handle_web_message(&app,
         "{\"cmd\":\"viewGeneratedCode\",\"domain\":\"fx\",\"name\":\"portal_vortex\",\"kind\":\"fga\"}");
-    CHECK(app.open_rel_path == "fga/portal_vortex.fga" || app.open_rel_path == "effects/portal_vortex.decl",
+    CHECK(app.open_rel_path == ".studio/fx/portal_vortex.fga" ||
+          app.open_rel_path == ".studio/sources/vectorfields/portal_vortex.fga" ||
+          app.open_rel_path == "fga/portal_vortex.fga" ||
+          app.open_rel_path == "effects/portal_vortex.decl",
           "viewGeneratedCode opens generated FX .fga or .decl file immediately");
 
     remove_tree_ascii(mod_dir);

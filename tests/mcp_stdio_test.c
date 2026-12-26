@@ -574,6 +574,19 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
     /* 10d. tools/call: doomforge_world_builder & doomforge_compose_entity (Phase 7) */
     {
         df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":265,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_world_builder\",\"arguments\":{\"action\":\"init\","
+                          "\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"room_name\":\"arena_01\",\"template_id\":\"arena_starter\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_world_builder init");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_world_builder init isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
         df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":27,\"method\":\"tools/call\","
                           "\"params\":{\"name\":\"doomforge_world_builder\",\"arguments\":{\"action\":\"preview\","
                           "\"mod_dir\":");

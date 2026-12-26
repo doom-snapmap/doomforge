@@ -2168,7 +2168,7 @@ static void render_world_overlays(Target &t, const Mat4 &vp, const df_viewport_c
 /* 3D Projectile Trajectories, Splash Spheres, Particle Clouds, Ribbons & .fga Vector-Field Arrows */
 static void render_composer_overlays(Target &t, const Mat4 &vp, const DfUiApp *app, float ss)
 {
-    if (!app || app->vp_composer.domain.empty()) return;
+    if (!app || app->vp_composer.domain.empty() || app->vp_world.active) return;
     const DfVpComposerOverlay &co = app->vp_composer;
     const int thin = std::max(1, (int)(ss + 0.5f));
     const int med = std::max(2, (int)(1.8f * ss + 0.5f));

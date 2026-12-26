@@ -1155,6 +1155,7 @@
   }
 
   function switchDomainWorkbench(domain) {
+    var prevDomain = state.activeDomain;
     state.activeDomain = domain || 'scene';
     var tabs = document.querySelectorAll('#domainTabstrip [data-domain]');
     for (var i = 0; i < tabs.length; i++) {
@@ -1162,6 +1163,15 @@
       tabs[i].classList.toggle('active', on);
       tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
       tabs[i].setAttribute('tabindex', on ? '0' : '-1');
+    }
+
+    if (prevDomain && prevDomain !== state.activeDomain) {
+      if (state.activeDomain !== 'world') {
+        post({ cmd: 'viewportSetWorldActive', active: false });
+      }
+      if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
+        window.DoomforgeViewport.setComposerOverlay('none', null);
+      }
     }
 
     if (state.activeDomain === 'scene') {

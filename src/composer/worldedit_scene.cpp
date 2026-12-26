@@ -1823,7 +1823,7 @@ extern "C" char *df_worldedit_mutate_json(df_core_ctx_t *core_opt,
         df_we::WeVolume nv = df_we::volume_from_json(patched, idx);
         mutated_id = nv.id;
         doc.volumes.push_back(std::move(nv));
-    } else if (kind == "set_world" || kind == "set_grid") {
+    } else if (kind == "set_world" || kind == "set_grid" || kind.empty() || kind == "noop") {
         if (op.get("display_name")) doc.display_name = op.str_or("display_name", doc.display_name.c_str());
         if (op.get("theme")) doc.theme = op.str_or("theme", doc.theme.c_str());
         if (op.get("grid_snap")) doc.grid_snap = std::clamp(static_cast<float>(op.num_or("grid_snap", doc.grid_snap)), 8.0f, 128.0f);

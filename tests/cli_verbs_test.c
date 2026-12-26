@@ -559,6 +559,15 @@ int main(int argc, char **argv)
         CHECK(run_exe_capture(exe_path, "worldedit --help", &r) && r.exit_code == 0, "worldedit --help exit 0");
         proc_res_free(&r);
 
+        snprintf(cmd, sizeof(cmd), "worldedit init \"%s\" --room arena_01 --template arena_starter --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "worldedit init --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "action", ""), "init") == 0,
+              "worldedit init scaffolded arena_01.world.json");
+        df_json_free(doc);
+        proc_res_free(&r);
+
         snprintf(cmd, sizeof(cmd), "worldedit preview \"%s\" --room arena_01 --hull monster48 --json", mod_dir);
         CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "worldedit preview --json exit 0");
         doc = df_json_parse(r.out, r.out_len, NULL, 0);
