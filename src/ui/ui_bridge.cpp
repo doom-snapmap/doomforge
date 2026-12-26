@@ -2,7 +2,9 @@
  * Connects Studio Menubar, Mod Switcher, New Mod Dialog (7 templates), Asset Importer,
  * Budget & Engine Pools inspector, comment-preserving CST Code & Property Inspector,
  * 7-Layer Offline Verifier & Lua Co-op Simulator, Quick-Fix auto-repair, AI Proposal
- * Review queue, Live DOOM reload, and \\.\pipe\doomforge-studio workspace handoff.
+ * Review queue, Live DOOM reload, \\.\pipe\doomforge-studio workspace handoff, the Phase 6
+ * df_vscript visual authoring RPCs (catalog, docs, compile, Lua inspector), and the
+ * interactive 3D viewport spatial gizmo + timeline frame-scrub RPCs.
  * Pure 7-bit ASCII.
  */
 #include "ui_internal.h"
@@ -10,6 +12,7 @@
 #include "../episode/df_episode.h"
 #include "../workbenches/df_workbenches.h"
 #include "../importers/df_importers.h"
+#include "../vscript/df_vscript.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1232,6 +1235,14 @@ static void open_project_internal(DfUiApp *app, const std::string &mod_dir_in)
     }
 
     app->open_rel_path.clear();
+    app->vp_gizmos.clear();
+    app->vp_gizmos_ready = false;
+    app->vp_gizmo_asset.clear();
+    app->vp_selected = -1;
+    app->vp_hover_gizmo = -1;
+    app->vp_hover_handle = DF_VP_HANDLE_NONE;
+    app->vp_drag = DfVpDrag();
+    df_ui_viewport_set_frame(app, 0, 0);
     app->cold_audit_ms = 0.0;
     app->warm_audit_ms = 0.0;
     app->audit_pass_count = 0;
@@ -1422,6 +1433,480 @@ static void execute_verify_and_post(DfUiApp *app, bool check_coop, const char *t
     }
     jw.raw("]}");
     df_ui_post_json(app, jw.buf);
+}
+
+/* -------------------------------------------------------------------------
+ * Phase 6 Visual Authoring (df_vscript) + 3D Viewport Spatial Gizmo helpers
+ * ------------------------------------------------------------------------- */
+
+static bool starts_with_ci(const std::string &s, const char *pre)
+{
+    size_t pl = strlen(pre);
+    return s.size() >= pl && _strnicmp(s.c_str(), pre, pl) == 0;
+}
+
+/* Absolute-or-relative engine path -> mod-relative forward-slash path (empty when outside the mod). */
+static std::string to_mod_rel(const DfUiApp *app, const char *path)
+{
+    if (!app || !path || !path[0]) return std::string();
+    std::string p = path;
+    for (char &c : p) if (c == '\\') c = '/';
+    std::string mod = app->active_mod_dir;
+    for (char &c : mod) if (c == '\\') c = '/';
+    while (!mod.empty() && mod.back() == '/') mod.pop_back();
+    if (!mod.empty() && p.size() > mod.size() + 1 &&
+        _strnicmp(p.c_str(), mod.c_str(), mod.size()) == 0 && p[mod.size()] == '/') {
+        p = p.substr(mod.size() + 1);
+    } else if ((p.size() >= 2 && p[1] == ':') || (p.size() >= 2 && p[0] == '/' && p[1] == '/')) {
+        return std::string();
+    }
+    std::string norm;
+    if (!df_ui_normalize_rel_path(p, norm)) return std::string();
+    return norm;
+}
+
+/* Path jail: normalized relative path whose canonical absolute form stays inside active_mod_dir. */
+static bool jail_mod_path(const DfUiApp *app, const std::string &rel_in, std::string &out_rel, std::string &out_abs)
+{
+    out_rel.clear();
+    out_abs.clear();
+    if (!app || app->active_mod_dir.empty()) return false;
+    std::string norm;
+    if (!df_ui_normalize_rel_path(rel_in, norm)) return false;
+    std::string abs_path = df_ui_join_path(app->active_mod_dir, norm);
+
+    wchar_t full_abs[2048] = {0};
+    wchar_t full_root[2048] = {0};
+    DWORD na = GetFullPathNameW(df_ui_widen(abs_path).c_str(), 2048, full_abs, nullptr);
+    DWORD nr = GetFullPathNameW(df_ui_widen(app->active_mod_dir).c_str(), 2048, full_root, nullptr);
+    if (na == 0 || na >= 2048 || nr == 0 || nr >= 2048) return false;
+    std::wstring wa(full_abs), wr(full_root);
+    while (!wr.empty() && (wr.back() == L'\\' || wr.back() == L'/')) wr.pop_back();
+    if (wa.size() <= wr.size() + 1 || _wcsnicmp(wa.c_str(), wr.c_str(), wr.size()) != 0 || wa[wr.size()] != L'\\') {
+        return false;
+    }
+    out_rel = norm;
+    out_abs = abs_path;
+    return true;
+}
+
+static const char *vscript_doc_kind(const std::string &rel)
+{
+    if (ends_with_ci(rel, ".graph.json")) return "logic";
+    if (ends_with_ci(rel, ".state.json")) return "fsm";
+    if (ends_with_ci(rel, ".timeline.json")) return "timeline";
+    return "";
+}
+
+static bool is_vscript_doc_rel(const std::string &rel)
+{
+    return (starts_with_ci(rel, ".studio/logic/") && ends_with_ci(rel, ".graph.json")) ||
+           (starts_with_ci(rel, ".studio/fsm/") && ends_with_ci(rel, ".state.json")) ||
+           (starts_with_ci(rel, ".studio/timelines/") && ends_with_ci(rel, ".timeline.json"));
+}
+
+static bool same_rel_ci(const std::string &a, const std::string &b)
+{
+    return !a.empty() && !b.empty() && _stricmp(a.c_str(), b.c_str()) == 0;
+}
+
+/* Embeds validated JSON verbatim, or null when absent / malformed (PostWebMessageAsJson needs valid JSON). */
+static void put_json_or_null(DfJWriter &jw, const std::string &text)
+{
+    size_t skip = (text.size() >= 3 && (unsigned char)text[0] == 0xEF &&
+                   (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) ? 3u : 0u;
+    std::string body = text.substr(skip);
+    DfJVal probe;
+    if (!body.empty() && df_ui_json_parse(body, probe)) jw.raw(body.c_str());
+    else jw.raw("null");
+}
+
+static std::string read_mod_text(const DfUiApp *app, const std::string &rel)
+{
+    std::string txt;
+    if (app && !rel.empty() && !app->active_mod_dir.empty()) {
+        df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, rel), txt);
+    }
+    return txt;
+}
+
+static std::string first_diag_message(const df_diag_list_t &dl, const char *fallback)
+{
+    for (size_t i = 0; i < dl.count; i++) {
+        if (dl.items[i].severity == DF_SEV_ERROR && dl.items[i].message) return dl.items[i].message;
+    }
+    if (dl.count > 0 && dl.items[0].message) return dl.items[0].message;
+    return fallback ? std::string(fallback) : std::string();
+}
+
+static void append_diags_array(DfJWriter &jw, const df_diag_list_t &dl)
+{
+    jw.ch('[');
+    for (size_t i = 0; i < dl.count; i++) {
+        const df_diag_t &d = dl.items[i];
+        const char *sev = (d.severity == DF_SEV_ERROR) ? "error"
+                        : (d.severity == DF_SEV_WARNING) ? "warning" : "info";
+        if (i > 0) jw.ch(',');
+        jw.ch('{');
+        jw.key("layer"); jw.i64(d.layer); jw.ch(',');
+        jw.key("severity"); jw.str_c(sev); jw.ch(',');
+        jw.key("code"); jw.str_c(d.code ? d.code : ""); jw.ch(',');
+        jw.key("file"); jw.str_c(d.file ? d.file : ""); jw.ch(',');
+        jw.key("line"); jw.i64(d.line); jw.ch(',');
+        jw.key("message"); jw.str_c(d.message ? d.message : "");
+        jw.ch('}');
+    }
+    jw.ch(']');
+}
+
+/* Sidecar sourcemap: compile report path first, then conventional locations beside the doc / script. */
+static std::string find_sourcemap_rel(const DfUiApp *app, const std::string &doc_rel, const std::string &primary_rel)
+{
+    if (!app || app->active_mod_dir.empty()) return std::string();
+    std::vector<std::string> cands;
+    size_t slash = doc_rel.find_last_of('/');
+    std::string dir = (slash == std::string::npos) ? std::string() : doc_rel.substr(0, slash + 1);
+    std::string file = (slash == std::string::npos) ? doc_rel : doc_rel.substr(slash + 1);
+    std::string stem = file;
+    static const char *const kSuffixes[] = {".graph.json", ".state.json", ".timeline.json", ".json"};
+    for (const char *suf : kSuffixes) {
+        if (ends_with_ci(stem, suf)) { stem = stem.substr(0, stem.size() - strlen(suf)); break; }
+    }
+    if (!stem.empty()) {
+        cands.push_back(dir + stem + ".sourcemap.json");
+        if (ends_with_ci(doc_rel, ".json")) cands.push_back(doc_rel.substr(0, doc_rel.size() - 5) + ".sourcemap.json");
+    }
+    if (!primary_rel.empty()) {
+        cands.push_back(primary_rel + ".sourcemap.json");
+        size_t dot = primary_rel.find_last_of('.');
+        size_t pslash = primary_rel.find_last_of('/');
+        if (dot != std::string::npos && (pslash == std::string::npos || dot > pslash)) {
+            cands.push_back(primary_rel.substr(0, dot) + ".sourcemap.json");
+        }
+    }
+    if (!stem.empty()) {
+        cands.push_back("scripts/" + stem + ".sourcemap.json");
+        cands.push_back("scripts/" + stem + "_fsm.sourcemap.json");
+    }
+    for (const std::string &c : cands) {
+        std::string norm;
+        if (df_ui_normalize_rel_path(c, norm) && df_ui_file_exists(df_ui_join_path(app->active_mod_dir, norm))) {
+            return norm;
+        }
+    }
+    return std::string();
+}
+
+static void collect_vscript_docs(const std::string &mod_dir, const char *sub_rel, const char *suffix,
+                                 std::vector<std::string> &out)
+{
+    out.clear();
+    if (mod_dir.empty()) return;
+    std::string abs_sub = df_ui_join_path(mod_dir, sub_rel);
+    if (!df_ui_dir_exists(abs_sub)) return;
+    std::vector<ProjectFileEntry> entries;
+    scan_project_dir_rec(abs_sub, sub_rel, 1, entries);
+    for (const ProjectFileEntry &e : entries) {
+        if (ends_with_ci(e.rel_path, suffix)) out.push_back(e.rel_path);
+    }
+    std::sort(out.begin(), out.end(), [](const std::string &a, const std::string &b) {
+        return _stricmp(a.c_str(), b.c_str()) < 0;
+    });
+}
+
+static void append_str_array(DfJWriter &jw, const std::vector<std::string> &items)
+{
+    jw.ch('[');
+    for (size_t i = 0; i < items.size(); i++) {
+        if (i > 0) jw.ch(',');
+        jw.str(items[i]);
+    }
+    jw.ch(']');
+}
+
+static void post_project_tree(DfUiApp *app)
+{
+    if (!app || app->active_mod_dir.empty()) return;
+    DfJWriter tjw;
+    tjw.raw("{\"kind\":\"projectTreeUpdated\",");
+    append_project_snapshot_fields(app, tjw);
+    tjw.ch('}');
+    df_ui_post_json(app, tjw.buf);
+}
+
+static void write_vec3(DfJWriter &jw, const float v[3])
+{
+    jw.ch('[');
+    jw.f64(v[0]); jw.ch(',');
+    jw.f64(v[1]); jw.ch(',');
+    jw.f64(v[2]);
+    jw.ch(']');
+}
+
+static bool jval_vec3(const DfJVal *v, float out[3])
+{
+    if (!v || v->type != DfJType::Array || v->arr.size() < 3) return false;
+    for (int k = 0; k < 3; k++) {
+        if (v->arr[(size_t)k].type != DfJType::Number || !std::isfinite(v->arr[(size_t)k].nval)) return false;
+    }
+    for (int k = 0; k < 3; k++) out[k] = (float)v->arr[(size_t)k].nval;
+    return true;
+}
+
+static void write_gizmo_json(DfJWriter &jw, const DfUiApp *app, int index, int handle)
+{
+    const DfVpGizmo &g = app->vp_gizmos[(size_t)index];
+    jw.ch('{');
+    jw.key("index"); jw.i64(index); jw.ch(',');
+    jw.key("gizmoKind"); jw.str(g.kind); jw.ch(',');
+    jw.key("gizmo_kind"); jw.str(g.kind); jw.ch(',');
+    jw.key("itemId"); jw.str(g.item_id); jw.ch(',');
+    jw.key("item_id"); jw.str(g.item_id); jw.ch(',');
+    jw.key("targetRelPath"); jw.str(g.target_rel_path); jw.ch(',');
+    jw.key("target_rel_path"); jw.str(g.target_rel_path); jw.ch(',');
+    jw.key("pos"); write_vec3(jw, g.pos); jw.ch(',');
+    jw.key("ext"); write_vec3(jw, g.ext); jw.ch(',');
+    jw.key("radius"); jw.f64(g.radius); jw.ch(',');
+    jw.key("authored"); jw.boolean(g.authored); jw.ch(',');
+    jw.key("selected"); jw.boolean(app->vp_selected == index); jw.ch(',');
+    jw.key("label"); jw.str(df_ui_viewport_gizmo_label(g, handle));
+    jw.ch('}');
+}
+
+static void serialize_jval(DfJWriter &jw, const DfJVal &v)
+{
+    switch (v.type) {
+    case DfJType::Null: jw.raw("null"); break;
+    case DfJType::Bool: jw.boolean(v.bval); break;
+    case DfJType::Number: {
+        double iv = std::floor(v.nval);
+        if (std::isfinite(v.nval) && iv == v.nval && std::fabs(v.nval) < 9.0e15) jw.i64((long long)v.nval);
+        else jw.f64(v.nval);
+        break;
+    }
+    case DfJType::String: jw.str(v.sval); break;
+    case DfJType::Array:
+        jw.ch('[');
+        for (size_t i = 0; i < v.arr.size(); i++) {
+            if (i > 0) jw.ch(',');
+            serialize_jval(jw, v.arr[i]);
+        }
+        jw.ch(']');
+        break;
+    case DfJType::Object:
+        jw.ch('{');
+        for (size_t i = 0; i < v.obj.size(); i++) {
+            if (i > 0) jw.ch(',');
+            jw.str(v.obj[i].first);
+            jw.ch(':');
+            serialize_jval(jw, v.obj[i].second);
+        }
+        jw.ch('}');
+        break;
+    }
+}
+
+/* Camera + pointer payload shared by viewportGizmoPick / viewportGizmoDrag. */
+static void parse_viewport_pointer(const DfJVal &msg, df_viewport_camera_t &cam, int &w, int &h, float &x, float &y)
+{
+    std::memset(&cam, 0, sizeof(cam));
+    cam.eye[0] = 115.0f; cam.eye[1] = -95.0f; cam.eye[2] = 72.0f;
+    cam.target[0] = 0.0f; cam.target[1] = 0.0f; cam.target[2] = 36.0f;
+    cam.fov_y_deg = 50.0f;
+    const DfJVal *c = msg.get("cam");
+    if (c && c->type == DfJType::Object) {
+        jval_vec3(c->get("eye"), cam.eye);
+        jval_vec3(c->get("target"), cam.target);
+        cam.fov_y_deg = (float)c->number("fov", 50.0);
+    }
+    w = std::clamp(msg.integer("w", 640), 64, 1920);
+    h = std::clamp(msg.integer("h", 400), 64, 1200);
+    x = (float)msg.number("x", 0.0);
+    y = (float)msg.number("y", 0.0);
+}
+
+/* Merge df_vscript_list_gizmos_json authored gizmos over the preview defaults for `asset`. */
+static int sync_gizmos_from_doc(DfUiApp *app, const std::string &asset)
+{
+    df_ui_viewport_ensure_gizmos(app, asset);
+    if (app->active_mod_dir.empty()) return 0;
+    df_diag_list_t diags;
+    df_diag_list_init(&diags);
+    char *js = df_vscript_list_gizmos_json(&app->core, app->active_mod_dir.c_str(),
+                                           asset.empty() ? nullptr : asset.c_str(), &diags);
+    int authored = 0;
+    if (js) {
+        authored = df_ui_viewport_merge_gizmos_json(app, asset, js);
+        free(js);
+    }
+    df_diag_list_free(&diags);
+    return authored;
+}
+
+static void post_gizmo_list(DfUiApp *app, const std::string &asset, int authored)
+{
+    DfJWriter jw;
+    jw.raw("{\"kind\":\"gizmoListResult\",");
+    jw.key("relPath"); jw.str(asset); jw.ch(',');
+    jw.key("authored"); jw.i64(authored); jw.ch(',');
+    jw.key("selected"); jw.i64(app->vp_selected); jw.ch(',');
+    jw.key("gizmos"); jw.ch('[');
+    for (size_t i = 0; i < app->vp_gizmos.size(); i++) {
+        if (i > 0) jw.ch(',');
+        write_gizmo_json(jw, app, (int)i, DF_VP_HANDLE_NONE);
+    }
+    jw.raw("]}");
+    df_ui_post_json(app, jw.buf);
+}
+
+/* gizmoApply: patch the authored decl / recipe via df_vscript_apply_gizmo (CST merge + undo
+ * journal), then mirror the authoritative values into the viewport gizmo state. Drag commits
+ * use the C++-side drag result; failed drag commits restore the pre-drag handle. */
+static void apply_gizmo_and_post(DfUiApp *app, const DfJVal &msg, bool force_from_drag)
+{
+    const bool from_drag = force_from_drag || msg.boolean("fromDrag", false);
+    std::string asset = msg.str("asset", app->vp_gizmo_asset.c_str());
+    if (!app->vp_gizmos_ready || asset != app->vp_gizmo_asset) df_ui_viewport_ensure_gizmos(app, asset);
+
+    DfVpDrag drag = app->vp_drag;
+    app->vp_drag.active = false;
+
+    std::string kind = msg.str("gizmoKind", "");
+    std::string item = msg.str("itemId", "");
+    int idx = -1;
+    if (from_drag && drag.gizmo >= 0 && (size_t)drag.gizmo < app->vp_gizmos.size()) idx = drag.gizmo;
+    else if (!kind.empty()) idx = df_ui_viewport_find_gizmo(app->vp_gizmos, kind, item);
+
+    DfVpGizmo g;
+    if (idx >= 0) {
+        g = app->vp_gizmos[(size_t)idx];
+    } else {
+        g.kind = kind;
+        g.item_id = item;
+    }
+    if (!from_drag) {
+        if (!kind.empty()) g.kind = kind;
+        if (!item.empty()) g.item_id = item;
+        jval_vec3(msg.get("pos"), g.pos);
+        jval_vec3(msg.get("ext"), g.ext);
+        const DfJVal *rv = msg.get("radius");
+        if (rv && rv->type == DfJType::Number && std::isfinite(rv->nval)) g.radius = (float)rv->nval;
+    }
+    if (g.item_id.empty()) g.item_id = (g.kind == "editor_bounds") ? "bounds" : g.kind;
+
+    const int handle = from_drag ? drag.handle : DF_VP_HANDLE_NONE;
+    auto post_result = [&](bool ok, bool local_only, bool reverted, bool unchanged, const std::string &err,
+                           const df_vscript_gizmo_report_t *rep) {
+        size_t undo_cnt = 0;
+        if (!app->active_mod_dir.empty()) df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"gizmoApplied\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"fromDrag\":"); jw.boolean(from_drag);
+        jw.raw(",\"localOnly\":"); jw.boolean(local_only);
+        jw.raw(",\"reverted\":"); jw.boolean(reverted);
+        jw.raw(",\"unchanged\":"); jw.boolean(unchanged);
+        jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+        jw.raw(",\"selected\":"); jw.i64(app->vp_selected);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.raw(",\"gizmo\":");
+        if (idx >= 0 && (size_t)idx < app->vp_gizmos.size()) write_gizmo_json(jw, app, idx, handle);
+        else jw.raw("null");
+        jw.raw(",\"report\":{");
+        if (rep) {
+            std::string patched_rel = to_mod_rel(app, rep->patched_rel_path);
+            jw.key("ok"); jw.boolean(rep->ok != 0); jw.ch(',');
+            jw.key("patchedRelPath"); jw.str(patched_rel); jw.ch(',');
+            jw.key("patched_rel_path"); jw.str(patched_rel); jw.ch(',');
+            jw.key("gizmoKind"); jw.str_c(rep->gizmo_kind); jw.ch(',');
+            jw.key("gizmo_kind"); jw.str_c(rep->gizmo_kind); jw.ch(',');
+            jw.key("itemId"); jw.str_c(rep->item_id); jw.ch(',');
+            jw.key("item_id"); jw.str_c(rep->item_id); jw.ch(',');
+            jw.key("pos"); write_vec3(jw, rep->pos); jw.ch(',');
+            jw.key("ext"); write_vec3(jw, rep->ext); jw.ch(',');
+            jw.key("radius"); jw.f64(rep->radius); jw.ch(',');
+            jw.key("undoTxId"); jw.u64((unsigned long long)rep->undo_tx_id); jw.ch(',');
+            jw.key("undo_tx_id"); jw.u64((unsigned long long)rep->undo_tx_id);
+        }
+        jw.raw("}}");
+        df_ui_post_json(app, jw.buf);
+    };
+
+    if (g.kind.empty()) {
+        post_result(false, false, false, false, "gizmoApply needs a gizmoKind.", nullptr);
+        return;
+    }
+    if (from_drag && !drag.moved) {
+        post_result(true, false, false, true, "", nullptr);
+        return;
+    }
+
+    std::string target = msg.str("targetRelPath", "");
+    if (target.empty()) target = g.target_rel_path;
+    if (target.empty() && (ends_with_ci(asset, ".decl") || starts_with_ci(asset, ".studio/recipes/"))) target = asset;
+    if (target.empty() && (ends_with_ci(app->open_rel_path, ".decl") || starts_with_ci(app->open_rel_path, ".studio/recipes/"))) {
+        target = app->open_rel_path;
+    }
+    std::string target_norm, target_abs;
+    if (!target.empty() && !jail_mod_path(app, target, target_norm, target_abs)) target_norm.clear();
+
+    if (app->active_mod_dir.empty() || target_norm.empty()) {
+        /* Preview-only handle (no authored decl or recipe to patch): keep the edit in the viewport. */
+        if (idx >= 0) app->vp_gizmos[(size_t)idx] = g;
+        else { app->vp_gizmos.push_back(g); idx = (int)app->vp_gizmos.size() - 1; }
+        app->vp_selected = idx;
+        post_result(false, true, false, false,
+                    app->active_mod_dir.empty() ? "Open a mod to save spatial edits."
+                                                : "Open the actor, weapon, or room declaration to save this spatial edit.",
+                    nullptr);
+        return;
+    }
+
+    df_vscript_gizmo_req_t greq;
+    std::memset(&greq, 0, sizeof(greq));
+    greq.mod_dir = app->active_mod_dir.c_str();
+    greq.target_rel_path = target_norm.c_str();
+    greq.gizmo_kind = g.kind.c_str();
+    greq.item_id = g.item_id.c_str();
+    for (int k = 0; k < 3; k++) {
+        greq.pos[k] = g.pos[k];
+        greq.ext[k] = g.ext[k];
+    }
+    greq.radius = g.radius;
+
+    df_vscript_gizmo_report_t rep;
+    std::memset(&rep, 0, sizeof(rep));
+    df_diag_list_t diags;
+    df_diag_list_init(&diags);
+    bool ok = df_vscript_apply_gizmo(&app->core, &greq, &rep, &diags) != 0;
+    std::string err = ok ? std::string() : first_diag_message(diags, "The spatial edit could not be written.");
+    df_diag_list_free(&diags);
+
+    if (ok) {
+        if (rep.gizmo_kind[0]) {
+            for (int k = 0; k < 3; k++) {
+                if (std::isfinite(rep.pos[k])) g.pos[k] = rep.pos[k];
+                if (std::isfinite(rep.ext[k])) g.ext[k] = rep.ext[k];
+            }
+            if (g.kind == "wound_sphere" && std::isfinite(rep.radius) && rep.radius > 0.0f) g.radius = rep.radius;
+        }
+        std::string patched = to_mod_rel(app, rep.patched_rel_path);
+        g.target_rel_path = patched.empty() ? target_norm : patched;
+        g.authored = true;
+        if (idx >= 0) app->vp_gizmos[(size_t)idx] = g;
+        else { app->vp_gizmos.push_back(g); idx = (int)app->vp_gizmos.size() - 1; }
+        app->vp_selected = idx;
+        post_result(true, false, false, false, "", &rep);
+        post_project_tree(app);
+        if (same_rel_ci(app->open_rel_path, g.target_rel_path)) send_file_loaded(app, app->open_rel_path);
+        return;
+    }
+
+    bool reverted = false;
+    if (from_drag && idx >= 0 && drag.gizmo == idx) {
+        df_ui_viewport_cancel_drag(drag, app->vp_gizmos);
+        reverted = true;
+    }
+    post_result(false, false, reverted, false, err, &rep);
 }
 
 } /* namespace */
@@ -1919,6 +2404,11 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
             } else if (!app->open_rel_path.empty() && df_ui_file_exists(df_ui_join_path(app->active_mod_dir, app->open_rel_path))) {
                 send_file_loaded(app, app->open_rel_path);
             }
+            /* Refresh 3D viewport spatial gizmos so Ctrl+Z / Ctrl+Y undoes or redoes gizmo drags live */
+            std::string g_asset = app->vp_gizmo_asset.empty() ? app->open_rel_path : app->vp_gizmo_asset;
+            app->vp_gizmos_ready = false;
+            int auth = sync_gizmos_from_doc(app, g_asset);
+            post_gizmo_list(app, g_asset, auth);
         }
         return;
     }
@@ -2509,7 +2999,406 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         return;
     }
 
-    /* 13. Full-Window PNG Screenshot Capture & Headless Smoke Completion */
+    /* 13. Phase 6 Visual Authoring (df_vscript) 8-Command JSON RPC Bridge */
+    if (cmd == "vscriptCatalog") {
+        std::string query = msg.str("query", "");
+        std::string mod_filter = msg.str("module", "");
+        std::string realm = msg.str("realm", "");
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *cat_json = df_vscript_catalog_query_json(
+            &app->core,
+            query.empty() ? nullptr : query.c_str(),
+            mod_filter.empty() ? nullptr : mod_filter.c_str(),
+            realm.empty() ? nullptr : realm.c_str(),
+            &diags);
+        df_diag_list_free(&diags);
+
+        std::string body = (cat_json && cat_json[0]) ? std::string(cat_json) : std::string();
+        if (cat_json) free(cat_json);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptCatalogResult\",\"catalog\":");
+        DfJVal probe;
+        if (!body.empty() && df_ui_json_parse(body, probe)) {
+            jw.raw(body.c_str());
+        } else {
+            jw.raw("{\"ok\":false,\"total_nodes\":0,\"categories\":[],\"nodes\":[]}");
+        }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "vscriptListDocs") {
+        std::vector<std::string> logic_docs, fsm_docs, timeline_docs;
+        if (!app->active_mod_dir.empty()) {
+            collect_vscript_docs(app->active_mod_dir, ".studio/logic", ".graph.json", logic_docs);
+            collect_vscript_docs(app->active_mod_dir, ".studio/fsm", ".state.json", fsm_docs);
+            collect_vscript_docs(app->active_mod_dir, ".studio/timelines", ".timeline.json", timeline_docs);
+        }
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptDocsList\",\"logic\":");
+        append_str_array(jw, logic_docs);
+        jw.raw(",\"fsm\":");
+        append_str_array(jw, fsm_docs);
+        jw.raw(",\"timelines\":");
+        append_str_array(jw, timeline_docs);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "vscriptInitDoc") {
+        std::string doc_kind = msg.str("docKind", "");
+        if (doc_kind.empty()) doc_kind = msg.str("kind", "logic");
+        std::string name = msg.str("name", "main");
+        std::string tpl_id = msg.str("templateId", "");
+        if (tpl_id.empty()) tpl_id = msg.str("template", "");
+        std::string target_decl = msg.str("targetDecl", "");
+        if (target_decl.empty()) target_decl = msg.str("targetDeclRel", "");
+
+        if (app->active_mod_dir.empty()) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"vscriptDocLoaded\",\"ok\":false,\"docKind\":");
+            jw.str(doc_kind);
+            jw.raw(",\"relPath\":\"\",\"doc\":null,\"sourcemap\":null,\"error\":\"Open or create a mod workspace first.\"}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        std::string norm_target;
+        if (!target_decl.empty()) {
+            std::string dummy_abs;
+            if (!jail_mod_path(app, target_decl, norm_target, dummy_abs)) norm_target.clear();
+        }
+
+        char out_path[1024] = {0};
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_vscript_init_doc(
+            &app->core,
+            app->active_mod_dir.c_str(),
+            doc_kind.c_str(),
+            name.c_str(),
+            tpl_id.empty() ? nullptr : tpl_id.c_str(),
+            norm_target.empty() ? nullptr : norm_target.c_str(),
+            out_path, sizeof(out_path),
+            &diags);
+
+        std::string rel_cand = to_mod_rel(app, out_path);
+        std::string rel_norm, abs_path;
+        bool jailed = !rel_cand.empty() && jail_mod_path(app, rel_cand, rel_norm, abs_path);
+        std::string doc_txt;
+        bool read_ok = (ok != 0) && jailed && df_ui_read_text_file(abs_path, doc_txt);
+        std::string sm_rel = read_ok ? find_sourcemap_rel(app, rel_norm, "") : std::string();
+        std::string sm_txt = read_mod_text(app, sm_rel);
+        std::string err = read_ok ? std::string() : first_diag_message(diags, "Failed to initialize visual document.");
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptDocLoaded\",\"ok\":"); jw.boolean(read_ok);
+        jw.raw(",\"docKind\":"); jw.str(doc_kind);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"doc\":"); put_json_or_null(jw, doc_txt);
+        jw.raw(",\"sourcemap\":"); put_json_or_null(jw, sm_txt);
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+
+        if (read_ok) {
+            post_project_tree(app);
+        }
+        return;
+    }
+
+    if (cmd == "vscriptLoadDoc") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string rel_norm, abs_path;
+        bool allowed = jail_mod_path(app, req_rel, rel_norm, abs_path) &&
+                       starts_with_ci(rel_norm, ".studio/") && ends_with_ci(rel_norm, ".json");
+        std::string doc_txt;
+        bool ok = allowed && df_ui_read_text_file(abs_path, doc_txt);
+
+        std::string doc_kind = vscript_doc_kind(rel_norm);
+        DfJVal parsed_doc;
+        if (ok && df_ui_json_parse(doc_txt, parsed_doc)) {
+            if (doc_kind.empty()) doc_kind = parsed_doc.str("kind", "");
+        } else if (ok) {
+            ok = false;
+        }
+        if (doc_kind.empty()) doc_kind = msg.str("docKind", "");
+
+        std::string sm_rel = ok ? find_sourcemap_rel(app, rel_norm, "") : std::string();
+        std::string sm_txt = read_mod_text(app, sm_rel);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptDocLoaded\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"docKind\":"); jw.str(doc_kind);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"doc\":");
+        if (ok) put_json_or_null(jw, doc_txt);
+        else jw.raw("null");
+        jw.raw(",\"sourcemap\":"); put_json_or_null(jw, sm_txt);
+        if (!ok) {
+            jw.raw(",\"error\":");
+            jw.str(!allowed ? "Document path must reside under .studio/*.json inside the active mod."
+                            : "Could not read or parse visual document JSON.");
+        }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "vscriptSaveCompile") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string rel_norm, abs_path;
+        bool allowed = jail_mod_path(app, req_rel, rel_norm, abs_path) &&
+                       is_vscript_doc_rel(rel_norm);
+
+        std::string content = msg.str("content", "");
+        if (content.empty()) {
+            const DfJVal *cv = msg.get("content");
+            if (!cv || cv->type != DfJType::Object) cv = msg.get("doc");
+            if (cv && cv->type == DfJType::Object) {
+                DfJWriter cjw;
+                serialize_jval(cjw, *cv);
+                content = cjw.buf;
+            } else if (cv && cv->type == DfJType::String) {
+                content = cv->sval;
+            }
+        }
+
+        if (!allowed || content.empty()) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"vscriptCompileResult\",\"ok\":false,\"relPath\":");
+            jw.str(rel_norm);
+            jw.raw(",\"outPrimaryRel\":\"\",\"sourcemap\":null,\"report\":{\"ok\":false},\"diagnostics\":[],\"error\":");
+            jw.str(!allowed ? "Visual document path must match .studio/{logic,fsm,timelines}/*.{graph,state,timeline}.json."
+                            : "Visual document content cannot be empty.");
+            jw.ch('}');
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        bool wrote = df_ui_write_file_atomic(abs_path, content.data(), content.size());
+        df_vscript_compile_report_t rep;
+        std::memset(&rep, 0, sizeof(rep));
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int comp_ok = wrote ? df_vscript_compile_file(&app->core, app->active_mod_dir.c_str(), abs_path.c_str(), &rep, &diags) : 0;
+        bool ok = wrote && (comp_ok != 0) && (rep.ok != 0);
+
+        std::string out_primary_rel = to_mod_rel(app, rep.out_primary_path);
+        std::string out_sm_rel = to_mod_rel(app, rep.out_sourcemap_path);
+        std::string out_tile_rel = to_mod_rel(app, rep.out_tile_decl_path);
+        if (out_sm_rel.empty()) out_sm_rel = find_sourcemap_rel(app, rel_norm, out_primary_rel);
+        std::string sm_txt = read_mod_text(app, out_sm_rel);
+        std::string err = ok ? std::string() : first_diag_message(diags, wrote ? "Visual document compile failed." : "Could not write visual sidecar file.");
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptCompileResult\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"outPrimaryRel\":"); jw.str(out_primary_rel);
+        jw.raw(",\"outSourcemapRel\":"); jw.str(out_sm_rel);
+        jw.raw(",\"outTileDeclRel\":"); jw.str(out_tile_rel);
+        jw.raw(",\"sourcemap\":"); put_json_or_null(jw, sm_txt);
+        jw.raw(",\"report\":{");
+        jw.key("ok"); jw.boolean(rep.ok != 0); jw.ch(',');
+        jw.key("kind"); jw.str_c(rep.kind[0] ? rep.kind : vscript_doc_kind(rel_norm)); jw.ch(',');
+        jw.key("inputRel"); jw.str(rel_norm); jw.ch(',');
+        jw.key("outPrimaryRel"); jw.str(out_primary_rel); jw.ch(',');
+        jw.key("outSourcemapRel"); jw.str(out_sm_rel); jw.ch(',');
+        jw.key("outTileDeclRel"); jw.str(out_tile_rel); jw.ch(',');
+        jw.key("nodeCount"); jw.i64(rep.node_count); jw.ch(',');
+        jw.key("node_count"); jw.i64(rep.node_count); jw.ch(',');
+        jw.key("wireCount"); jw.i64(rep.wire_count); jw.ch(',');
+        jw.key("wire_count"); jw.i64(rep.wire_count); jw.ch(',');
+        jw.key("stateCount"); jw.i64(rep.state_count); jw.ch(',');
+        jw.key("state_count"); jw.i64(rep.state_count); jw.ch(',');
+        jw.key("transitionCount"); jw.i64(rep.transition_count); jw.ch(',');
+        jw.key("transition_count"); jw.i64(rep.transition_count); jw.ch(',');
+        jw.key("trackCount"); jw.i64(rep.track_count); jw.ch(',');
+        jw.key("track_count"); jw.i64(rep.track_count); jw.ch(',');
+        jw.key("markerCount"); jw.i64(rep.marker_count); jw.ch(',');
+        jw.key("marker_count"); jw.i64(rep.marker_count); jw.ch(',');
+        jw.key("clampedFrameEvents"); jw.i64(rep.clamped_frame_events); jw.ch(',');
+        jw.key("clamped_frame_events"); jw.i64(rep.clamped_frame_events); jw.ch(',');
+        jw.key("generatedLines"); jw.i64(rep.generated_lines); jw.ch(',');
+        jw.key("generated_lines"); jw.i64(rep.generated_lines); jw.ch(',');
+        jw.key("coopSimPassed"); jw.boolean(rep.coop_sim_passed != 0); jw.ch(',');
+        jw.key("coop_sim_passed"); jw.i64(rep.coop_sim_passed); jw.ch(',');
+        jw.key("elapsedMs"); jw.f64(rep.elapsed_ms); jw.ch(',');
+        jw.key("elapsed_ms"); jw.f64(rep.elapsed_ms);
+        jw.raw("},\"diagnostics\":");
+        append_diags_array(jw, diags);
+        if (!err.empty()) { jw.raw(",\"error\":"); jw.str(err); }
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+
+        if (wrote) {
+            post_project_tree(app);
+            if (!app->open_rel_path.empty() &&
+                (same_rel_ci(app->open_rel_path, out_primary_rel) ||
+                 same_rel_ci(app->open_rel_path, out_tile_rel) ||
+                 same_rel_ci(app->open_rel_path, rel_norm))) {
+                send_file_loaded(app, app->open_rel_path);
+            }
+        }
+        return;
+    }
+
+    if (cmd == "vscriptInspectLua") {
+        std::string req_rel = msg.str("relPath", app->open_rel_path.c_str());
+        std::string rel_norm, abs_path;
+        bool jailed = jail_mod_path(app, req_rel, rel_norm, abs_path) && ends_with_ci(rel_norm, ".lua");
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *info_json = jailed
+            ? df_vscript_inspect_lua_json(&app->core, app->active_mod_dir.c_str(), abs_path.c_str(), &diags)
+            : nullptr;
+        std::string body = (info_json && info_json[0]) ? std::string(info_json) : std::string();
+        if (info_json) free(info_json);
+
+        DfJVal probe;
+        bool valid = !body.empty() && df_ui_json_parse(body, probe);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"vscriptInspectResult\",\"ok\":"); jw.boolean(valid);
+        jw.raw(",\"relPath\":"); jw.str(jailed ? rel_norm : req_rel);
+        jw.raw(",\"info\":");
+        if (valid) jw.raw(body.c_str());
+        else jw.raw("{\"ok\":false,\"has_visual_sidecar\":false,\"requires\":[],\"events\":[],\"enemies\":[],\"weapons\":[],\"api_calls\":[],\"node_line_map\":{}}");
+        jw.raw(",\"diagnostics\":"); append_diags_array(jw, diags);
+        jw.ch('}');
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "gizmoList") {
+        std::string req_rel = msg.str("relPath", app->open_rel_path.c_str());
+        std::string rel_norm, dummy_abs;
+        if (!req_rel.empty() && !jail_mod_path(app, req_rel, rel_norm, dummy_abs)) {
+            df_ui_normalize_rel_path(req_rel, rel_norm);
+        }
+        app->vp_gizmos_ready = false;
+        int authored = sync_gizmos_from_doc(app, rel_norm);
+        post_gizmo_list(app, rel_norm, authored);
+        return;
+    }
+
+    if (cmd == "gizmoApply") {
+        apply_gizmo_and_post(app, msg, false);
+        return;
+    }
+
+    /* 14. Interactive 3D Viewport Spatial Gizmo Manipulation & Timeline Frame Scrubbing */
+    if (cmd == "viewportSetFrame") {
+        int frame = msg.integer("frame", 0);
+        int total = msg.integer("totalFrames", 0);
+        df_ui_viewport_set_frame(app, frame, total);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportFrameSet\",\"frame\":"); jw.i64(app->vp_frame);
+        jw.raw(",\"totalFrames\":"); jw.i64(app->vp_total_frames);
+        jw.raw(",\"phase\":"); jw.f64(df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames));
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportGizmoPick") {
+        std::string op = msg.str("op", "hover");
+        std::string asset = msg.str("asset", app->open_rel_path.c_str());
+        if (!app->vp_gizmos_ready || app->vp_gizmo_asset != asset) {
+            sync_gizmos_from_doc(app, asset);
+        }
+        int shade = std::clamp(msg.integer("mode", 0), 0, 9);
+        unsigned overlays = (unsigned)msg.integer("overlays", (int)DF_VP_OVERLAY_GRID);
+        df_viewport_camera_t cam;
+        int w = 640, h = 400;
+        float sx = 0.0f, sy = 0.0f;
+        parse_viewport_pointer(msg, cam, w, h, sx, sy);
+
+        DfVpPick pick = df_ui_viewport_pick_gizmo(app->vp_gizmos, app->vp_selected, overlays, shade, cam, w, h, sx, sy);
+        bool changed = (app->vp_hover_gizmo != pick.gizmo || app->vp_hover_handle != pick.handle);
+        app->vp_hover_gizmo = pick.gizmo;
+        app->vp_hover_handle = pick.handle;
+
+        bool hit = (pick.handle != DF_VP_HANDLE_NONE && pick.gizmo >= 0);
+        if (op == "down") {
+            if (hit) {
+                if (app->vp_selected != pick.gizmo) changed = true;
+                app->vp_selected = pick.gizmo;
+                hit = df_ui_viewport_begin_drag(app->vp_drag, app->vp_gizmos, pick, cam, w, h, sx, sy);
+            } else {
+                app->vp_drag = DfVpDrag();
+            }
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportGizmoPicked\",\"op\":"); jw.str(op);
+        jw.raw(",\"reqSeq\":"); jw.i64(msg.integer("reqSeq", 0));
+        jw.raw(",\"hit\":"); jw.boolean(hit);
+        jw.raw(",\"changed\":"); jw.boolean(changed);
+        jw.raw(",\"gizmoIndex\":"); jw.i64(pick.gizmo);
+        jw.raw(",\"handle\":"); jw.str_c(df_ui_viewport_handle_name(pick.handle));
+        jw.raw(",\"gizmo\":");
+        int gidx = hit ? pick.gizmo : app->vp_selected;
+        if (gidx >= 0 && (size_t)gidx < app->vp_gizmos.size()) {
+            write_gizmo_json(jw, app, gidx, hit ? pick.handle : DF_VP_HANDLE_NONE);
+        } else {
+            jw.raw("null");
+        }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportGizmoDrag") {
+        df_viewport_camera_t cam;
+        int w = 640, h = 400;
+        float sx = 0.0f, sy = 0.0f;
+        parse_viewport_pointer(msg, cam, w, h, sx, sy);
+        bool ok = df_ui_viewport_drag_gizmo(app->vp_drag, app->vp_gizmos, cam, w, h, sx, sy);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportGizmoDragged\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"gizmoIndex\":"); jw.i64(app->vp_drag.gizmo);
+        jw.raw(",\"handle\":"); jw.str_c(df_ui_viewport_handle_name(app->vp_drag.handle));
+        jw.raw(",\"gizmo\":");
+        if (app->vp_drag.gizmo >= 0 && (size_t)app->vp_drag.gizmo < app->vp_gizmos.size()) {
+            write_gizmo_json(jw, app, app->vp_drag.gizmo, app->vp_drag.handle);
+        } else {
+            jw.raw("null");
+        }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "viewportGizmoCommit") {
+        apply_gizmo_and_post(app, msg, true);
+        return;
+    }
+
+    if (cmd == "viewportGizmoCancel") {
+        df_ui_viewport_cancel_drag(app->vp_drag, app->vp_gizmos);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"viewportGizmoCancelled\",\"selected\":"); jw.i64(app->vp_selected);
+        jw.raw(",\"gizmo\":");
+        if (app->vp_selected >= 0 && (size_t)app->vp_selected < app->vp_gizmos.size()) {
+            write_gizmo_json(jw, app, app->vp_selected, DF_VP_HANDLE_NONE);
+        } else {
+            jw.raw("null");
+        }
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    /* 15. Full-Window PNG Screenshot Capture & Headless Smoke Completion */
     if (cmd == "captureScreenshot") {
         std::string name = msg.str("name", "");
         std::string target_path;

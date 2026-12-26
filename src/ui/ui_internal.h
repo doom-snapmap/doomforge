@@ -85,6 +85,62 @@ bool df_ui_ensure_dir(const std::string &abs_dir);
 bool df_ui_normalize_rel_path(const std::string &in_rel, std::string &out_rel_slash);
 std::string df_ui_join_path(const std::string &base, const std::string &rel);
 
+/* ui_viewport.cpp -- interactive spatial gizmo handles (sockets, wound spheres, editor
+ * bounds, weapon sights, room anchors) shown and dragged in the studio 3D viewport. */
+enum DfVpHandle : int {
+    DF_VP_HANDLE_NONE = 0,
+    DF_VP_HANDLE_AXIS_X = 1,
+    DF_VP_HANDLE_AXIS_Y = 2,
+    DF_VP_HANDLE_AXIS_Z = 3,
+    DF_VP_HANDLE_RADIUS = 4,
+    DF_VP_HANDLE_BOUNDS_MIN = 5,
+    DF_VP_HANDLE_BOUNDS_MAX = 6,
+    DF_VP_HANDLE_CENTER = 7
+};
+
+struct DfVpGizmo {
+    std::string kind;            /* "socket", "wound_sphere", "editor_bounds", "weapon_sight", "room_anchor" */
+    std::string item_id;         /* "muzzle", "head_weakpoint", "bounds", ... */
+    std::string target_rel_path; /* authored source (decl / recipe); empty for preview defaults */
+    float pos[3] = {0.0f, 0.0f, 0.0f};  /* origin, or mins for editor_bounds */
+    float ext[3] = {0.0f, 0.0f, 0.0f};  /* maxs for editor_bounds, otherwise optional extents */
+    float radius = 0.0f;                /* wound_sphere radius */
+    bool authored = false;              /* came from df_vscript_list_gizmos_json / gizmoApply */
+};
+
+struct DfVpRay {
+    float origin[3] = {0.0f, 0.0f, 0.0f};
+    float dir[3] = {0.0f, 0.0f, 1.0f};
+};
+
+struct DfVpPick {
+    int gizmo = -1;
+    int handle = DF_VP_HANDLE_NONE;
+    float screen_dist = 1.0e9f;
+};
+
+struct DfVpDrag {
+    bool active = false;
+    int gizmo = -1;
+    int handle = DF_VP_HANDLE_NONE;
+    float start_pos[3] = {0.0f, 0.0f, 0.0f};
+    float start_ext[3] = {0.0f, 0.0f, 0.0f};
+    float start_radius = 0.0f;
+    float axis_t0 = 0.0f;                      /* axis parameter under the cursor at grab */
+    int plane_axis = 2;                         /* world axis held fixed by plane drags */
+    float grab_offset[3] = {0.0f, 0.0f, 0.0f}; /* handle minus cursor hit at grab */
+    float radius_offset = 0.0f;
+    bool moved = false;
+};
+
+struct DfVpPose {
+    float phase = 0.0f;         /* 0..1 across the scrubbed timeline */
+    float bob = 0.0f;           /* body vertical bob in game units */
+    float arm_swing = 0.0f;     /* right arm forward/back swing (left arm mirrors) */
+    float recoil = 0.0f;        /* weapon kick-back along -X */
+    float emissive_gain = 1.0f; /* emissive pulse multiplier */
+};
+
 struct DfUiApp {
     df_ui_opts_t opts = {};
     HWND hwnd = nullptr;
@@ -147,6 +203,17 @@ struct DfUiApp {
     bool screenshot_in_flight = false;
     bool pending_quit_after_screenshot = false;
     ULONGLONG boot_tick_ms = 0;
+
+    /* Interactive 3D viewport spatial gizmos and timeline frame-scrub pose */
+    std::vector<DfVpGizmo> vp_gizmos;
+    std::string vp_gizmo_asset;
+    bool vp_gizmos_ready = false;
+    int vp_selected = -1;
+    int vp_hover_gizmo = -1;
+    int vp_hover_handle = DF_VP_HANDLE_NONE;
+    DfVpDrag vp_drag;
+    int vp_frame = 0;
+    int vp_total_frames = 0; /* 0 = idle time-driven preview */
 };
 
 /* ui_shell.cpp exports to bridge */
@@ -185,5 +252,37 @@ bool df_ui_render_viewport_frame(DfUiApp *app,
                                  std::vector<uint8_t> &out_rgba,
                                  std::string &out_source,
                                  DfViewportStats *out_stats);
+
+/* Camera math shared by rendering and picking (screen pixels, origin top-left). */
+bool df_ui_viewport_unproject(const df_viewport_camera_t &cam, int width, int height,
+                              float sx, float sy, DfVpRay &out_ray);
+bool df_ui_viewport_project(const df_viewport_camera_t &cam, int width, int height,
+                            const float p[3], float out_xy[2]);
+float df_ui_viewport_handle_len(const df_viewport_camera_t &cam, int height, const float origin[3], bool selected);
+
+/* Gizmo set management */
+void df_ui_viewport_default_gizmos(const std::string &target_asset, std::vector<DfVpGizmo> &out);
+bool df_ui_viewport_gizmo_visible(const DfVpGizmo &g, unsigned overlay_flags, int shade_mode);
+void df_ui_viewport_ensure_gizmos(DfUiApp *app, const std::string &target_asset);
+int df_ui_viewport_merge_gizmos_json(DfUiApp *app, const std::string &target_asset, const std::string &list_json);
+int df_ui_viewport_find_gizmo(const std::vector<DfVpGizmo> &gizmos, const std::string &kind, const std::string &item_id);
+std::string df_ui_viewport_gizmo_label(const DfVpGizmo &g, int handle);
+const char *df_ui_viewport_handle_name(int handle);
+
+/* Deterministic ray picking and axis / plane / radius constrained dragging */
+DfVpPick df_ui_viewport_pick_gizmo(const std::vector<DfVpGizmo> &gizmos, int selected,
+                                   unsigned overlay_flags, int shade_mode,
+                                   const df_viewport_camera_t &cam, int width, int height,
+                                   float sx, float sy);
+bool df_ui_viewport_begin_drag(DfVpDrag &drag, const std::vector<DfVpGizmo> &gizmos, const DfVpPick &pick,
+                               const df_viewport_camera_t &cam, int width, int height, float sx, float sy);
+bool df_ui_viewport_drag_gizmo(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos,
+                               const df_viewport_camera_t &cam, int width, int height, float sx, float sy);
+void df_ui_viewport_cancel_drag(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos);
+
+/* Timeline frame-scrub pose articulation */
+float df_ui_viewport_frame_phase(int frame, int total_frames);
+DfVpPose df_ui_viewport_pose_at(float phase, bool weapon, bool timeline_driven);
+void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames);
 
 #endif /* DF_UI_INTERNAL_H */

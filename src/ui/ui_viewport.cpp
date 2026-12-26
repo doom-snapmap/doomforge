@@ -4,7 +4,10 @@
  * studio stage: neutral slate backdrop, analytic anti-aliased perspective ground grid with
  * distance fade, colored world axes, soft contact shadow, a multi-surface articulated preview
  * actor or weapon lit by a 3-point key/fill/rim rig plus hemisphere ambient, Blinn-Phong
- * specular, Fresnel rim and ACES tone mapping, optional wireframe / bounds / socket gizmos,
+ * specular, Fresnel rim and ACES tone mapping, optional wireframe / bounds overlays, interactive
+ * spatial gizmos (3-axis translate triads, 3-plane wound-sphere rings with a radius handle,
+ * editorBounds mins/maxs corner handles) with deterministic screen-to-3D ray picking and
+ * axis / plane / radius constrained dragging, timeline frame-scrub pose articulation,
  * a screen-space orientation gizmo, and 10 shading passes (Lit PBR, Base Color, Normals,
  * Roughness, Emissive, Alpha & Backface, UV Checker, Collision, AI Nav, Hit Zones).
  * Pure 7-bit ASCII.
@@ -12,6 +15,7 @@
 #include "ui_internal.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -116,6 +120,53 @@ static ClipVert project_point(const Mat4 &vp, Vec3 p, int w, int h)
     float sx = (nx * 0.5f + 0.5f) * (float)w;
     float sy = (0.5f - ny * 0.5f) * (float)h;
     return {sx, sy, nz, inv_w, nz >= -1.05f && nz <= 1.05f};
+}
+
+/* Studio stage camera resolved identically for rendering, projection and ray picking. */
+struct StageCam {
+    Vec3 eye;
+    Vec3 tgt;
+    float fov;
+};
+
+static StageCam resolve_stage_cam(const df_viewport_camera_t &cam)
+{
+    StageCam sc;
+    sc.eye = {cam.eye[0], cam.eye[1], cam.eye[2]};
+    sc.tgt = {cam.target[0], cam.target[1], cam.target[2]};
+    if (v3_dot(v3_sub(sc.eye, sc.tgt), v3_sub(sc.eye, sc.tgt)) < 1.0f) {
+        sc.eye = {115.0f, -95.0f, 72.0f};
+        sc.tgt = {0.0f, 0.0f, 36.0f};
+    }
+    sc.fov = (cam.fov_y_deg >= 8.0f && cam.fov_y_deg <= 120.0f) ? cam.fov_y_deg : 50.0f;
+    return sc;
+}
+
+/* Forward / right / up basis matching mat4_look_at_rh exactly. */
+static void stage_basis(const StageCam &sc, Vec3 &f, Vec3 &r, Vec3 &u)
+{
+    f = v3_norm(v3_sub(sc.tgt, sc.eye));
+    r = v3_cross(f, v3(0.0f, 0.0f, 1.0f));
+    if (v3_dot(r, r) < 1e-6f) {
+        r = v3_cross(f, v3(0.0f, 1.0f, 0.0f));
+    }
+    r = v3_norm(r);
+    u = v3_cross(r, f);
+}
+
+static Mat4 stage_view_proj(const StageCam &sc, int w, int h)
+{
+    Mat4 view = mat4_look_at_rh(sc.eye, sc.tgt, v3(0.0f, 0.0f, 1.0f));
+    Mat4 proj = mat4_perspective_rh(sc.fov, (float)w / (float)(h > 0 ? h : 1), 1.0f, 4000.0f);
+    return mat4_mul(proj, view);
+}
+
+static inline Vec3 v3_from(const float p[3]) { return {p[0], p[1], p[2]}; }
+static inline void v3_store(Vec3 v, float out[3]) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
+static inline float v3_comp(Vec3 v, int axis) { return axis == 0 ? v.x : (axis == 1 ? v.y : v.z); }
+static inline Vec3 axis_unit(int axis)
+{
+    return axis == 0 ? v3(1.0f, 0.0f, 0.0f) : (axis == 1 ? v3(0.0f, 1.0f, 0.0f) : v3(0.0f, 0.0f, 1.0f));
 }
 
 /* Display-space (sRGB 0..1) float color target with depth buffer, rendered at SSAA scale. */
@@ -351,23 +402,25 @@ static bool try_load_obj_tris(const std::string &obj_path, std::vector<SceneTri>
     return !out_tris.empty();
 }
 
-static void build_showcase_rig(std::vector<SceneTri> &tris, float time_s, bool is_weapon_hint)
+static void build_showcase_rig(std::vector<SceneTri> &tris, const DfVpPose &pose, bool is_weapon_hint)
 {
-    float bob = std::sin(time_s * 2.2f) * 0.9f;
+    const float bob = pose.bob;
     if (is_weapon_hint) {
         g_zone = ZONE_WEAPON;
-        /* Plasma receiver, barrel shroud, polymer grip, emissive coils and optic card */
-        push_plated_box(tris, v3(-26.0f, -5.5f, 24.0f + bob), v3(18.0f, 5.5f, 36.0f + bob), SURF_ARMOR, SURF_METAL_TRIM, 2.0f);
-        push_box(tris, v3(18.0f, -3.2f, 27.5f + bob), v3(44.0f, 3.2f, 33.5f + bob), SURF_METAL_TRIM, 2.0f);
-        push_box(tris, v3(-16.0f, -3.0f, 12.0f + bob), v3(-6.0f, 3.0f, 24.0f + bob), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-30.0f, -4.0f, 26.0f + bob), v3(-26.0f, 4.0f, 34.0f + bob), SURF_METAL_TRIM, 1.0f);
-        push_box(tris, v3(-4.0f, -6.2f, 29.0f + bob), v3(16.0f, 6.2f, 32.5f + bob), SURF_EMISSIVE, 1.0f);
-        push_box(tris, v3(24.0f, -3.8f, 29.5f + bob), v3(38.0f, 3.8f, 31.8f + bob), SURF_EMISSIVE, 1.0f);
+        /* Plasma receiver, barrel shroud, polymer grip, emissive coils and optic card; the
+         * whole weapon kicks back along -X by the timeline recoil curve. */
+        const float k = -pose.recoil;
+        push_plated_box(tris, v3(-26.0f + k, -5.5f, 24.0f + bob), v3(18.0f + k, 5.5f, 36.0f + bob), SURF_ARMOR, SURF_METAL_TRIM, 2.0f);
+        push_box(tris, v3(18.0f + k, -3.2f, 27.5f + bob), v3(44.0f + k, 3.2f, 33.5f + bob), SURF_METAL_TRIM, 2.0f);
+        push_box(tris, v3(-16.0f + k, -3.0f, 12.0f + bob), v3(-6.0f + k, 3.0f, 24.0f + bob), SURF_UNDERSUIT, 1.0f);
+        push_box(tris, v3(-30.0f + k, -4.0f, 26.0f + bob), v3(-26.0f + k, 4.0f, 34.0f + bob), SURF_METAL_TRIM, 1.0f);
+        push_box(tris, v3(-4.0f + k, -6.2f, 29.0f + bob), v3(16.0f + k, 6.2f, 32.5f + bob), SURF_EMISSIVE, 1.0f);
+        push_box(tris, v3(24.0f + k, -3.8f, 29.5f + bob), v3(38.0f + k, 3.8f, 31.8f + bob), SURF_EMISSIVE, 1.0f);
         push_quad(tris,
-                  v3(-8.0f, 0.0f, 36.5f + bob),
-                  v3(6.0f, 0.0f, 36.5f + bob),
-                  v3(6.0f, 0.0f, 46.5f + bob),
-                  v3(-8.0f, 0.0f, 46.5f + bob),
+                  v3(-8.0f + k, 0.0f, 36.5f + bob),
+                  v3(6.0f + k, 0.0f, 36.5f + bob),
+                  v3(6.0f + k, 0.0f, 46.5f + bob),
+                  v3(-8.0f + k, 0.0f, 46.5f + bob),
                   SURF_ALPHA_CARD, true, 1.0f);
     } else {
         /* Articulated armored sentinel actor rig (Z = 0..76 units) */
@@ -384,13 +437,17 @@ static void build_showcase_rig(std::vector<SceneTri> &tris, float time_s, bool i
         push_plated_box(tris, v3(-9.5f, -14.5f, 42.0f + bob * 0.4f), v3(10.5f, 14.5f, 61.0f + bob * 0.4f), SURF_ARMOR, SURF_METAL_TRIM, 2.0f);
         push_box(tris, v3(10.0f, -4.5f, 48.5f + bob * 0.4f), v3(11.6f, 4.5f, 55.5f + bob * 0.4f), SURF_EMISSIVE, 1.0f);
 
+        /* Right arm (-Y, weapon hand) swings forward/back with the timeline; left arm mirrors.
+         * Shoulder plates swing at 35% so the articulation reads as a pivot at the shoulder. */
+        const float sr = pose.arm_swing;
+        const float sl = -pose.arm_swing;
         g_zone = ZONE_ARMS;
-        push_plated_box(tris, v3(-8.5f, -23.0f, 50.0f + bob * 0.5f), v3(8.5f, -14.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
-        push_plated_box(tris, v3(-8.5f,  14.0f, 50.0f + bob * 0.5f), v3(8.5f,  23.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
-        push_box(tris, v3(-3.0f, -21.0f, 40.0f + bob * 0.5f), v3(4.0f, -16.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-3.0f,  16.0f, 40.0f + bob * 0.5f), v3(4.0f,  21.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-4.0f, -22.0f, 34.0f + bob * 0.5f), v3(12.0f, -15.5f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
-        push_box(tris, v3(-4.0f,  15.5f, 34.0f + bob * 0.5f), v3(8.0f,  22.0f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
+        push_plated_box(tris, v3(-8.5f + sr * 0.35f, -23.0f, 50.0f + bob * 0.5f), v3(8.5f + sr * 0.35f, -14.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
+        push_plated_box(tris, v3(-8.5f + sl * 0.35f,  14.0f, 50.0f + bob * 0.5f), v3(8.5f + sl * 0.35f,  23.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
+        push_box(tris, v3(-3.0f + sr * 0.7f, -21.0f, 40.0f + bob * 0.5f), v3(4.0f + sr * 0.7f, -16.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
+        push_box(tris, v3(-3.0f + sl * 0.7f,  16.0f, 40.0f + bob * 0.5f), v3(4.0f + sl * 0.7f,  21.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
+        push_box(tris, v3(-4.0f + sr, -22.0f, 34.0f + bob * 0.5f), v3(12.0f + sr, -15.5f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
+        push_box(tris, v3(-4.0f + sl,  15.5f, 34.0f + bob * 0.5f), v3(8.0f + sl,  22.0f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
 
         g_zone = ZONE_HEAD;
         push_box(tris, v3(-3.0f, -4.0f, 61.0f + bob * 0.5f), v3(4.0f, 4.0f, 63.5f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
@@ -398,12 +455,12 @@ static void build_showcase_rig(std::vector<SceneTri> &tris, float time_s, bool i
         push_box(tris, v3(7.4f, -5.0f, 66.0f + bob * 0.5f), v3(8.8f, 5.0f, 69.5f + bob * 0.5f), SURF_EMISSIVE, 1.0f);
 
         g_zone = ZONE_WEAPON;
-        push_box(tris, v3(11.0f, -19.5f, 36.0f + bob * 0.5f), v3(36.0f, -17.5f, 40.0f + bob * 0.5f), SURF_EMISSIVE, 1.0f);
+        push_box(tris, v3(11.0f + sr, -19.5f, 36.0f + bob * 0.5f), v3(36.0f + sr, -17.5f, 40.0f + bob * 0.5f), SURF_EMISSIVE, 1.0f);
         push_quad(tris,
-                  v3(13.0f, -18.5f, 31.0f + bob * 0.5f),
-                  v3(40.0f, -18.5f, 31.0f + bob * 0.5f),
-                  v3(40.0f, -18.5f, 46.0f + bob * 0.5f),
-                  v3(13.0f, -18.5f, 46.0f + bob * 0.5f),
+                  v3(13.0f + sr, -18.5f, 31.0f + bob * 0.5f),
+                  v3(40.0f + sr, -18.5f, 31.0f + bob * 0.5f),
+                  v3(40.0f + sr, -18.5f, 46.0f + bob * 0.5f),
+                  v3(13.0f + sr, -18.5f, 46.0f + bob * 0.5f),
                   SURF_ALPHA_CARD, true, 1.0f);
     }
 
@@ -437,12 +494,6 @@ static void draw_wire_aabb(Target &t, const Mat4 &vp, Vec3 mn, Vec3 mx,
     }
 }
 
-static void draw_socket_triad(Target &t, const Mat4 &vp, Vec3 origin, float len, int thick)
-{
-    draw_line_3d(t, vp, origin, v3_add(origin, v3(len, 0.0f, 0.0f)), 0.93f, 0.36f, 0.32f, 1.0f, thick, false);
-    draw_line_3d(t, vp, origin, v3_add(origin, v3(0.0f, len, 0.0f)), 0.42f, 0.82f, 0.45f, 1.0f, thick, false);
-    draw_line_3d(t, vp, origin, v3_add(origin, v3(0.0f, 0.0f, len)), 0.35f, 0.62f, 1.00f, 1.0f, thick, false);
-}
 
 static inline float aces_tonemap(float x)
 {
@@ -528,6 +579,7 @@ struct StageParams {
     Vec3 tgt{0.0f, 0.0f, 36.0f};
     float fov = 50.0f;
     float time_s = 0.0f;
+    float emissive_gain = 1.0f;
     Vec3 shadow_center{2.0f, 0.0f, 0.0f};
     float shadow_rx = 22.0f, shadow_ry = 26.0f;
 };
@@ -672,6 +724,7 @@ static void render_scene_tris(Target &t, const Mat4 &vp, const StageParams &sp,
         Vec3 wn = v3_norm(v3_cross(v3_sub(tri.p1, tri.p0), v3_sub(tri.p2, tri.p0)));
         if (is_backface) wn = v3_mul(wn, -1.0f);
         Material mat = material_for(tri.kind);
+        for (int k = 0; k < 3; k++) mat.emissive[k] *= sp.emissive_gain;
 
         int min_x = std::max(0, (int)std::floor(std::min({c0.sx, c1.sx, c2.sx})));
         int max_x = std::min(t.w - 1, (int)std::ceil(std::max({c0.sx, c1.sx, c2.sx})));
@@ -840,9 +893,146 @@ static void render_orientation_gizmo(Target &t, const StageParams &sp, float ss)
     }
 }
 
+/* -------------------------------------------------------------------------
+ * Interactive spatial gizmo layer: 3-axis translate triads, 3-plane wound-sphere rings
+ * with a radius handle, and editorBounds mins/maxs corner handles.
+ * ------------------------------------------------------------------------- */
+
+static const float kAxisCol[3][3] = {
+    {0.878f, 0.353f, 0.306f},   /* X #e05a4e */
+    {0.373f, 0.722f, 0.396f},   /* Y #5fb865 */
+    {0.290f, 0.620f, 1.000f}    /* Z #4a9eff */
+};
+static const float kGold[3] = {0.941f, 0.776f, 0.329f};       /* #f0c654 hovered / active */
+static const float kBoundsCol[3] = {0.910f, 0.750f, 0.290f};
+static const float kHandleWhite[3] = {0.930f, 0.940f, 0.960f};
+static const float kHandleGrey[3] = {0.620f, 0.640f, 0.680f};
+
+static inline bool gizmo_is_point(const DfVpGizmo &g) { return g.kind != "editor_bounds"; }
+
+static float screen_dist_seg(float px, float py, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay;
+    float l2 = dx * dx + dy * dy;
+    float k = (l2 > 1e-6f) ? clampf(((px - ax) * dx + (py - ay) * dy) / l2, 0.0f, 1.0f) : 0.0f;
+    float qx = ax + dx * k - px, qy = ay + dy * k - py;
+    return std::sqrt(qx * qx + qy * qy);
+}
+
+static bool handle_lit(const DfUiApp *app, int gizmo, int handle)
+{
+    if (!app) return false;
+    if (app->vp_drag.active) return app->vp_drag.gizmo == gizmo && app->vp_drag.handle == handle;
+    return app->vp_hover_gizmo == gizmo && app->vp_hover_handle == handle;
+}
+
+/* Radius handle sits on the sphere silhouette toward screen-right. */
+static Vec3 radius_handle_point(const StageCam &sc, const DfVpGizmo &g)
+{
+    Vec3 f, r, u;
+    stage_basis(sc, f, r, u);
+    return v3_add(v3_from(g.pos), v3_mul(r, g.radius));
+}
+
+static void draw_ring(Target &t, const Mat4 &vp, Vec3 c, Vec3 a, Vec3 b, float rad,
+                      const float col[3], float alpha, int thick)
+{
+    const int segs = 64;
+    Vec3 prev = v3_add(c, v3_mul(a, rad));
+    for (int i = 1; i <= segs; i++) {
+        float ang = (float)i / (float)segs * 6.2831853f;
+        Vec3 p = v3_add(c, v3_add(v3_mul(a, std::cos(ang) * rad), v3_mul(b, std::sin(ang) * rad)));
+        draw_line_3d(t, vp, prev, p, col[0], col[1], col[2], alpha, thick, false);
+        prev = p;
+    }
+}
+
+static void draw_handle_dot(Target &t, const Mat4 &vp, Vec3 p, float rad_px, const float col[3], float ss)
+{
+    ClipVert c = project_point(vp, p, t.w, t.h);
+    if (!c.valid) return;
+    fill_disc(t, c.sx, c.sy, rad_px + 1.4f * ss, 0.06f, 0.07f, 0.08f, 0.55f);
+    fill_disc(t, c.sx, c.sy, rad_px, col[0], col[1], col[2], 1.0f);
+}
+
+static void render_gizmo_layer(Target &t, const Mat4 &vp, const StageCam &sc, const df_viewport_camera_t &cam,
+                               int base_h, float ss, const DfUiApp *app, unsigned overlays, int shade,
+                               Vec3 scene_min, Vec3 scene_max)
+{
+    const int thin = std::max(1, (int)(ss + 0.5f));
+    if (overlays & DF_VP_OVERLAY_BOUNDS) {
+        Vec3 bmin = scene_min, bmax = scene_max;
+        int bi = -1;
+        if (app) {
+            for (size_t i = 0; i < app->vp_gizmos.size(); i++) {
+                if (app->vp_gizmos[i].kind == "editor_bounds") {
+                    bi = (int)i;
+                    bmin = v3_from(app->vp_gizmos[i].pos);
+                    bmax = v3_from(app->vp_gizmos[i].ext);
+                    break;
+                }
+            }
+        }
+        draw_wire_aabb(t, vp, bmin, bmax, kBoundsCol[0], kBoundsCol[1], kBoundsCol[2], 0.85f, thin);
+        if (bi >= 0) {
+            for (int c = 0; c < 2; c++) {
+                int handle = (c == 0) ? DF_VP_HANDLE_BOUNDS_MIN : DF_VP_HANDLE_BOUNDS_MAX;
+                bool lit = handle_lit(app, bi, handle);
+                draw_handle_dot(t, vp, c == 0 ? bmin : bmax, (lit ? 5.2f : 3.8f) * ss, lit ? kGold : kBoundsCol, ss);
+            }
+        }
+    }
+    if (!app) return;
+
+    for (size_t i = 0; i < app->vp_gizmos.size(); i++) {
+        const DfVpGizmo &g = app->vp_gizmos[i];
+        if (!gizmo_is_point(g) || !df_ui_viewport_gizmo_visible(g, overlays, shade)) continue;
+        const int gi = (int)i;
+        const bool sel = (app->vp_selected == gi);
+        const Vec3 o = v3_from(g.pos);
+
+        if (g.kind == "wound_sphere" && g.radius > 0.0f) {
+            bool lit = handle_lit(app, gi, DF_VP_HANDLE_RADIUS);
+            int thick = std::max(1, (int)(ss * (lit ? 1.7f : 1.0f) + 0.5f));
+            float alpha = sel ? 0.95f : 0.80f;
+            draw_ring(t, vp, o, axis_unit(0), axis_unit(1), g.radius, lit ? kGold : kAxisCol[2], alpha, thick);
+            draw_ring(t, vp, o, axis_unit(0), axis_unit(2), g.radius, lit ? kGold : kAxisCol[1], alpha, thick);
+            draw_ring(t, vp, o, axis_unit(1), axis_unit(2), g.radius, lit ? kGold : kAxisCol[0], alpha, thick);
+            Vec3 hp = radius_handle_point(sc, g);
+            draw_line_3d(t, vp, o, hp, 0.85f, 0.87f, 0.90f, 0.45f, thin, false);
+            draw_handle_dot(t, vp, hp, (lit ? 5.0f : 3.6f) * ss, lit ? kGold : kHandleWhite, ss);
+        }
+
+        float len = df_ui_viewport_handle_len(cam, base_h, g.pos, sel);
+        for (int a = 0; a < 3; a++) {
+            bool lit = handle_lit(app, gi, DF_VP_HANDLE_AXIS_X + a);
+            const float *col = lit ? kGold : kAxisCol[a];
+            int thick = std::max(1, (int)(((sel ? 2.0f : 1.4f) + (lit ? 1.0f : 0.0f)) * ss + 0.5f));
+            Vec3 tip = v3_add(o, v3_mul(axis_unit(a), len));
+            draw_line_3d(t, vp, o, tip, col[0], col[1], col[2], sel ? 1.0f : 0.85f, thick, false);
+            ClipVert ct = project_point(vp, tip, t.w, t.h);
+            if (ct.valid) {
+                fill_disc(t, ct.sx, ct.sy, ((sel ? 3.4f : 2.6f) + (lit ? 1.2f : 0.0f)) * ss, col[0], col[1], col[2], 1.0f);
+            }
+        }
+        bool clit = handle_lit(app, gi, DF_VP_HANDLE_CENTER);
+        draw_handle_dot(t, vp, o, (sel ? 3.4f : 2.6f) * ss, clit ? kGold : (sel ? kHandleWhite : kHandleGrey), ss);
+    }
+}
+
+static DfVpPose resolve_pose(const DfUiApp *app, float time_s, bool weapon)
+{
+    if (app && app->vp_total_frames > 0) {
+        return df_ui_viewport_pose_at(df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames), weapon, true);
+    }
+    float p = std::fmod(time_s * 2.2f / 6.2831853f, 1.0f);
+    if (p < 0.0f) p += 1.0f;
+    return df_ui_viewport_pose_at(p, weapon, false);
+}
+
 static int build_scene(DfUiApp *app, const std::string &target_asset, float time_s,
                        std::vector<SceneTri> &tris, Vec3 &bounds_min, Vec3 &bounds_max,
-                       bool &weapon_hint)
+                       bool &weapon_hint, DfVpPose &out_pose)
 {
     tris.clear();
     tris.reserve(512);
@@ -854,8 +1044,9 @@ static int build_scene(DfUiApp *app, const std::string &target_asset, float time
         loaded_custom = try_load_obj_tris(df_ui_join_path(app->active_mod_dir, target_asset), tris, bounds_min, bounds_max);
     }
     weapon_hint = (target_asset.find("weapon") != std::string::npos);
+    out_pose = resolve_pose(app, time_s, weapon_hint);
     if (!loaded_custom) {
-        build_showcase_rig(tris, time_s, weapon_hint);
+        build_showcase_rig(tris, out_pose, weapon_hint);
         if (weapon_hint) {
             bounds_min = {-30.0f, -6.5f, 12.0f};
             bounds_max = {44.0f, 6.5f, 47.0f};
@@ -896,19 +1087,19 @@ static void render_studio_stage(DfUiApp *app, const std::string &target_asset,
     sp.is_dark = !(app && app->current_theme == "light");
     sp.shade = shade;
     sp.overlays = overlays;
-    sp.eye = {cam.eye[0], cam.eye[1], cam.eye[2]};
-    sp.tgt = {cam.target[0], cam.target[1], cam.target[2]};
-    if (v3_dot(v3_sub(sp.eye, sp.tgt), v3_sub(sp.eye, sp.tgt)) < 1.0f) {
-        sp.eye = {115.0f, -95.0f, 72.0f};
-        sp.tgt = {0.0f, 0.0f, 36.0f};
-    }
-    sp.fov = (cam.fov_y_deg >= 8.0f && cam.fov_y_deg <= 120.0f) ? cam.fov_y_deg : 50.0f;
+    const StageCam sc = resolve_stage_cam(cam);
+    sp.eye = sc.eye;
+    sp.tgt = sc.tgt;
+    sp.fov = sc.fov;
     sp.time_s = cam.time_s;
 
     std::vector<SceneTri> tris;
     Vec3 bmin, bmax;
     bool weapon_hint = false;
-    build_scene(app, target_asset, cam.time_s, tris, bmin, bmax, weapon_hint);
+    DfVpPose pose;
+    build_scene(app, target_asset, cam.time_s, tris, bmin, bmax, weapon_hint, pose);
+    sp.emissive_gain = pose.emissive_gain;
+    if (app) df_ui_viewport_ensure_gizmos(app, target_asset);
     sp.shadow_center = {(bmin.x + bmax.x) * 0.5f + 2.0f, (bmin.y + bmax.y) * 0.5f - 1.5f, 0.0f};
     sp.shadow_rx = std::max(8.0f, (bmax.x - bmin.x) * 0.55f);
     sp.shadow_ry = std::max(8.0f, (bmax.y - bmin.y) * 0.60f);
@@ -921,9 +1112,7 @@ static void render_studio_stage(DfUiApp *app, const std::string &target_asset,
     Target t;
     t.init(w * ss, h * ss);
 
-    Mat4 view = mat4_look_at_rh(sp.eye, sp.tgt, v3(0.0f, 0.0f, 1.0f));
-    Mat4 proj = mat4_perspective_rh(sp.fov, (float)w / (float)h, 1.0f, 4000.0f);
-    Mat4 vp = mat4_mul(proj, view);
+    Mat4 vp = stage_view_proj(sc, w, h);
 
     render_stage_background(t, vp, sp, (float)ss);
 
@@ -937,13 +1126,7 @@ static void render_studio_stage(DfUiApp *app, const std::string &target_asset,
         if (overlays & DF_VP_OVERLAY_WIRE) {
             render_wire_overlay(t, vp, tris, ss);
         }
-        if (overlays & DF_VP_OVERLAY_BOUNDS) {
-            draw_wire_aabb(t, vp, bmin, bmax, 0.91f, 0.75f, 0.29f, 0.85f, ss);
-        }
-        if (overlays & DF_VP_OVERLAY_SOCKETS) {
-            draw_socket_triad(t, vp, v3(0.0f, 0.0f, 0.2f), 11.0f, ss + 1);
-            draw_socket_triad(t, vp, weapon_hint ? v3(44.0f, 0.0f, 30.5f) : v3(24.0f, -18.5f, 38.0f), 8.5f, ss + 1);
-        }
+        render_gizmo_layer(t, vp, sc, cam, h, (float)ss, app, overlays, shade, bmin, bmax);
     }
 
     render_orientation_gizmo(t, sp, (float)ss);
@@ -961,6 +1144,35 @@ static void render_studio_stage(DfUiApp *app, const std::string &target_asset,
         for (bool k : kinds) if (k) surfaces++;
         out_stats->tris = include_scene ? mesh_tris : 0;
         out_stats->surfaces = include_scene ? surfaces : 0;
+    }
+}
+
+/* Draws the gizmo layer over an already composited RGBA8 frame (cooked D3D11 path). */
+static void composite_gizmos_over_rgba(DfUiApp *app, const std::string &target_asset,
+                                       const df_viewport_camera_t &cam, int shade, unsigned overlays,
+                                       int w, int h, std::vector<uint8_t> &rgba)
+{
+    const size_t px_count = (size_t)w * (size_t)h;
+    if (rgba.size() < px_count * 4u) return;
+    Target t;
+    t.init(w, h);
+    const float inv = 1.0f / 255.0f;
+    for (size_t p = 0; p < px_count; p++) {
+        t.col[p * 3u + 0u] = (float)rgba[p * 4u + 0u] * inv;
+        t.col[p * 3u + 1u] = (float)rgba[p * 4u + 1u] * inv;
+        t.col[p * 3u + 2u] = (float)rgba[p * 4u + 2u] * inv;
+    }
+    const bool weapon = (target_asset.find("weapon") != std::string::npos);
+    Vec3 bmin = weapon ? v3(-30.0f, -6.5f, 12.0f) : v3(-23.0f, -23.0f, 0.0f);
+    Vec3 bmax = weapon ? v3(44.0f, 6.5f, 47.0f) : v3(40.0f, 23.0f, 74.0f);
+    const StageCam sc = resolve_stage_cam(cam);
+    const Mat4 vp = stage_view_proj(sc, w, h);
+    render_gizmo_layer(t, vp, sc, cam, h, 1.0f, app, overlays, shade, bmin, bmax);
+    for (size_t p = 0; p < px_count; p++) {
+        for (int k = 0; k < 3; k++) {
+            rgba[p * 4u + (size_t)k] = (uint8_t)clampf(t.col[p * 3u + (size_t)k] * 255.0f + 0.5f, 0.0f, 255.0f);
+        }
+        rgba[p * 4u + 3u] = 255;
     }
 }
 
@@ -1035,6 +1247,11 @@ bool df_ui_render_viewport_frame(DfUiApp *app,
                 }
                 d[3] = 255;
             }
+            /* Spatial gizmos stay interactive over cooked GPU frames too. */
+            if (app && (overlay_flags & (DF_VP_OVERLAY_BOUNDS | DF_VP_OVERLAY_SOCKETS)) != 0u) {
+                df_ui_viewport_ensure_gizmos(app, target_asset);
+                composite_gizmos_over_rgba(app, target_asset, cam, shade_mode, overlay_flags, width, height, out_rgba);
+            }
             out_source = "d3d11";
             return true;
         }
@@ -1044,4 +1261,530 @@ bool df_ui_render_viewport_frame(DfUiApp *app,
                         width, height, out_rgba.data(), out_stats);
     out_source = "studio_preview";
     return true;
+}
+
+/* -------------------------------------------------------------------------
+ * Public camera math, gizmo set management, deterministic ray picking,
+ * axis / plane / radius constrained dragging, and timeline pose articulation.
+ * ------------------------------------------------------------------------- */
+
+namespace {
+
+static bool ray_hit_axis_plane(const DfVpRay &ray, int axis, float value, Vec3 &hit)
+{
+    float dcomp = ray.dir[axis];
+    if (std::fabs(dcomp) < 1e-4f) return false;
+    float t = (value - ray.origin[axis]) / dcomp;
+    if (!(t > 0.0f) || !std::isfinite(t)) return false;
+    hit = v3_add(v3_from(ray.origin), v3_mul(v3_from(ray.dir), t));
+    return true;
+}
+
+static bool ray_hit_plane(const DfVpRay &ray, Vec3 p0, Vec3 n, Vec3 &hit)
+{
+    Vec3 o = v3_from(ray.origin), d = v3_from(ray.dir);
+    float den = v3_dot(d, n);
+    if (std::fabs(den) < 1e-5f) return false;
+    float t = v3_dot(v3_sub(p0, o), n) / den;
+    if (!(t > 0.0f) || !std::isfinite(t)) return false;
+    hit = v3_add(o, v3_mul(d, t));
+    return true;
+}
+
+/* Parameter t of the point on line p0 + t*a (|a| = 1) closest to the cursor ray. */
+static bool closest_axis_param(Vec3 p0, Vec3 a, const DfVpRay &ray, float &out_t)
+{
+    Vec3 o = v3_from(ray.origin), d = v3_from(ray.dir);
+    Vec3 w0 = v3_sub(p0, o);
+    float b = v3_dot(a, d);
+    float dd = v3_dot(a, w0);
+    float e = v3_dot(d, w0);
+    float denom = 1.0f - b * b;
+    if (denom < 1e-6f) return false; /* axis points straight at the camera */
+    out_t = (b * e - dd) / denom;
+    return std::isfinite(out_t) != 0;
+}
+
+static int dominant_axis(Vec3 v)
+{
+    float ax = std::fabs(v.x), ay = std::fabs(v.y), az = std::fabs(v.z);
+    if (ax >= ay && ax >= az) return 0;
+    return (ay >= az) ? 1 : 2;
+}
+
+static void push_gizmo(std::vector<DfVpGizmo> &out, const char *kind, const char *id,
+                       float x, float y, float z, float radius = 0.0f,
+                       float ex = 0.0f, float ey = 0.0f, float ez = 0.0f)
+{
+    DfVpGizmo g;
+    g.kind = kind;
+    g.item_id = id;
+    g.pos[0] = x; g.pos[1] = y; g.pos[2] = z;
+    g.ext[0] = ex; g.ext[1] = ey; g.ext[2] = ez;
+    g.radius = radius;
+    out.push_back(g);
+}
+
+static std::string first_str(const DfJVal &o, const char *const *keys, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        const DfJVal *v = o.get(keys[i]);
+        if (v && v->type == DfJType::String && !v->sval.empty()) return v->sval;
+    }
+    return std::string();
+}
+
+static bool read_vec3(const DfJVal *v, float out[3])
+{
+    if (!v || v->type != DfJType::Array || v->arr.size() < 3) return false;
+    for (int k = 0; k < 3; k++) {
+        if (v->arr[(size_t)k].type != DfJType::Number) return false;
+    }
+    for (int k = 0; k < 3; k++) out[k] = (float)v->arr[(size_t)k].nval;
+    return true;
+}
+
+static inline float tidy(float v) { return (std::fabs(v) < 0.05f) ? 0.0f : v; }
+
+static bool asset_is_room(const std::string &asset)
+{
+    std::string low = asset;
+    for (char &c : low) c = (char)std::tolower((unsigned char)c);
+    if (low.find("map-modules/") != std::string::npos || low.find("/rooms/") != std::string::npos) return true;
+    if (low.find("snapmoduleinfo") != std::string::npos || low.find("room") != std::string::npos) return true;
+    return low.size() > 4 && low.compare(low.size() - 4, 4, ".map") == 0;
+}
+
+} /* namespace */
+
+bool df_ui_viewport_unproject(const df_viewport_camera_t &cam, int width, int height,
+                              float sx, float sy, DfVpRay &out_ray)
+{
+    if (width <= 0 || height <= 0) return false;
+    const StageCam sc = resolve_stage_cam(cam);
+    Vec3 f, r, u;
+    stage_basis(sc, f, r, u);
+    float tan_half = std::tan(sc.fov * (3.1415926535f / 180.0f) * 0.5f);
+    float aspect = (float)width / (float)height;
+    if (aspect <= 0.05f) aspect = 1.0f;
+    float ndc_x = 2.0f * (sx / (float)width) - 1.0f;
+    float ndc_y = 1.0f - 2.0f * (sy / (float)height);
+    Vec3 d = v3_norm(v3_add(f, v3_add(v3_mul(r, ndc_x * tan_half * aspect), v3_mul(u, ndc_y * tan_half))));
+    v3_store(sc.eye, out_ray.origin);
+    v3_store(d, out_ray.dir);
+    return true;
+}
+
+bool df_ui_viewport_project(const df_viewport_camera_t &cam, int width, int height,
+                            const float p[3], float out_xy[2])
+{
+    if (width <= 0 || height <= 0 || !p || !out_xy) return false;
+    const StageCam sc = resolve_stage_cam(cam);
+    const Mat4 vp = stage_view_proj(sc, width, height);
+    ClipVert c = project_point(vp, v3_from(p), width, height);
+    if (!c.valid) return false;
+    out_xy[0] = c.sx;
+    out_xy[1] = c.sy;
+    return true;
+}
+
+float df_ui_viewport_handle_len(const df_viewport_camera_t &cam, int height, const float origin[3], bool selected)
+{
+    const StageCam sc = resolve_stage_cam(cam);
+    Vec3 f, r, u;
+    stage_basis(sc, f, r, u);
+    float depth = v3_dot(v3_sub(v3_from(origin), sc.eye), f);
+    if (depth < 1.0f) depth = 1.0f;
+    float tan_half = std::tan(sc.fov * (3.1415926535f / 180.0f) * 0.5f);
+    float px = selected ? 64.0f : 44.0f;
+    float hh = (float)(height > 0 ? height : 400);
+    return std::max(0.5f, depth * 2.0f * tan_half * (px / hh));
+}
+
+void df_ui_viewport_default_gizmos(const std::string &target_asset, std::vector<DfVpGizmo> &out)
+{
+    out.clear();
+    if (target_asset.find("weapon") != std::string::npos) {
+        push_gizmo(out, "socket", "muzzle", 44.0f, 0.0f, 30.5f);
+        push_gizmo(out, "socket", "fx_hand_r", -11.0f, 0.0f, 16.0f);
+        push_gizmo(out, "weapon_sight", "ads_offset", -1.0f, 0.0f, 41.5f);
+        push_gizmo(out, "editor_bounds", "bounds", -30.0f, -6.5f, 12.0f, 0.0f, 44.0f, 6.5f, 47.0f);
+        return;
+    }
+    if (asset_is_room(target_asset)) {
+        push_gizmo(out, "room_anchor", "door_north", 0.0f, 64.0f, 0.0f);
+        push_gizmo(out, "room_anchor", "door_south", 0.0f, -64.0f, 0.0f);
+        push_gizmo(out, "editor_bounds", "bounds", -64.0f, -64.0f, 0.0f, 0.0f, 64.0f, 64.0f, 96.0f);
+        return;
+    }
+    push_gizmo(out, "socket", "fx_hand_r", 12.0f, -18.5f, 37.5f);
+    push_gizmo(out, "socket", "muzzle", 36.0f, -18.5f, 38.0f);
+    push_gizmo(out, "wound_sphere", "head_weakpoint", 0.5f, 0.0f, 68.5f, 8.0f);
+    push_gizmo(out, "editor_bounds", "bounds", -23.0f, -23.0f, 0.0f, 0.0f, 40.0f, 23.0f, 74.0f);
+}
+
+bool df_ui_viewport_gizmo_visible(const DfVpGizmo &g, unsigned overlay_flags, int shade_mode)
+{
+    if (g.kind == "editor_bounds") return (overlay_flags & DF_VP_OVERLAY_BOUNDS) != 0u;
+    if (g.kind == "wound_sphere") return (overlay_flags & DF_VP_OVERLAY_SOCKETS) != 0u || shade_mode == 9;
+    return (overlay_flags & DF_VP_OVERLAY_SOCKETS) != 0u;
+}
+
+void df_ui_viewport_ensure_gizmos(DfUiApp *app, const std::string &target_asset)
+{
+    if (!app) return;
+    if (app->vp_gizmos_ready && app->vp_gizmo_asset == target_asset) return;
+    if (app->vp_gizmos_ready && app->vp_drag.active) return; /* never rebuild mid-drag */
+    df_ui_viewport_default_gizmos(target_asset, app->vp_gizmos);
+    app->vp_gizmo_asset = target_asset;
+    app->vp_gizmos_ready = true;
+    app->vp_selected = -1;
+    app->vp_hover_gizmo = -1;
+    app->vp_hover_handle = DF_VP_HANDLE_NONE;
+    app->vp_drag = DfVpDrag();
+}
+
+int df_ui_viewport_find_gizmo(const std::vector<DfVpGizmo> &gizmos, const std::string &kind, const std::string &item_id)
+{
+    for (size_t i = 0; i < gizmos.size(); i++) {
+        if (gizmos[i].kind == kind && gizmos[i].item_id == item_id) return (int)i;
+    }
+    if (kind == "editor_bounds") {
+        for (size_t i = 0; i < gizmos.size(); i++) {
+            if (gizmos[i].kind == kind) return (int)i;
+        }
+    }
+    return -1;
+}
+
+int df_ui_viewport_merge_gizmos_json(DfUiApp *app, const std::string &target_asset, const std::string &list_json)
+{
+    if (!app) return 0;
+    DfJVal root;
+    if (!df_ui_json_parse(list_json, root)) return 0;
+    const DfJVal *arr = (root.type == DfJType::Array) ? &root : root.get("gizmos");
+    if (!arr || arr->type != DfJType::Array) return 0;
+    if (app->vp_drag.active && app->vp_gizmo_asset == target_asset) return 0;
+
+    std::string sel_kind, sel_id;
+    if (app->vp_gizmo_asset == target_asset && app->vp_selected >= 0 &&
+        (size_t)app->vp_selected < app->vp_gizmos.size()) {
+        sel_kind = app->vp_gizmos[(size_t)app->vp_selected].kind;
+        sel_id = app->vp_gizmos[(size_t)app->vp_selected].item_id;
+    }
+
+    static const char *const kKindKeys[] = {"gizmo_kind", "gizmoKind", "kind"};
+    static const char *const kIdKeys[] = {"item_id", "itemId", "id"};
+    static const char *const kTargetKeys[] = {"target_rel_path", "targetRelPath", "target"};
+
+    std::vector<DfVpGizmo> merged;
+    df_ui_viewport_default_gizmos(target_asset, merged);
+    int authored = 0;
+    for (const DfJVal &it : arr->arr) {
+        if (it.type != DfJType::Object) continue;
+        std::string kind = first_str(it, kKindKeys, 3);
+        if (kind.empty()) continue;
+        std::string id = first_str(it, kIdKeys, 3);
+        if (id.empty()) id = (kind == "editor_bounds") ? "bounds" : kind;
+
+        int idx = df_ui_viewport_find_gizmo(merged, kind, id);
+        DfVpGizmo g = (idx >= 0) ? merged[(size_t)idx] : DfVpGizmo();
+        g.kind = kind;
+        g.item_id = id;
+        g.target_rel_path = first_str(it, kTargetKeys, 3);
+        if (!read_vec3(it.get("pos"), g.pos)) read_vec3(it.get("mins"), g.pos);
+        if (!read_vec3(it.get("ext"), g.ext)) read_vec3(it.get("maxs"), g.ext);
+        const DfJVal *rv = it.get("radius");
+        if (rv && rv->type == DfJType::Number && rv->nval > 0.0) g.radius = (float)rv->nval;
+        if (kind == "editor_bounds") {
+            for (int k = 0; k < 3; k++) {
+                if (g.pos[k] > g.ext[k]) std::swap(g.pos[k], g.ext[k]);
+            }
+        }
+        if (kind == "wound_sphere" && g.radius <= 0.0f) g.radius = 8.0f;
+        g.authored = true;
+        if (idx >= 0) merged[(size_t)idx] = g;
+        else merged.push_back(g);
+        authored++;
+    }
+
+    app->vp_gizmos.swap(merged);
+    app->vp_gizmo_asset = target_asset;
+    app->vp_gizmos_ready = true;
+    app->vp_selected = sel_kind.empty() ? -1 : df_ui_viewport_find_gizmo(app->vp_gizmos, sel_kind, sel_id);
+    app->vp_hover_gizmo = -1;
+    app->vp_hover_handle = DF_VP_HANDLE_NONE;
+    app->vp_drag = DfVpDrag();
+    return authored;
+}
+
+const char *df_ui_viewport_handle_name(int handle)
+{
+    switch (handle) {
+    case DF_VP_HANDLE_AXIS_X: return "x";
+    case DF_VP_HANDLE_AXIS_Y: return "y";
+    case DF_VP_HANDLE_AXIS_Z: return "z";
+    case DF_VP_HANDLE_RADIUS: return "radius";
+    case DF_VP_HANDLE_BOUNDS_MIN: return "mins";
+    case DF_VP_HANDLE_BOUNDS_MAX: return "maxs";
+    case DF_VP_HANDLE_CENTER: return "center";
+    default: return "none";
+    }
+}
+
+std::string df_ui_viewport_gizmo_label(const DfVpGizmo &g, int handle)
+{
+    char buf[320];
+    if (g.kind == "editor_bounds") {
+        if (handle == DF_VP_HANDLE_BOUNDS_MIN) {
+            snprintf(buf, sizeof(buf), "Bounds mins: (%.1f, %.1f, %.1f)", tidy(g.pos[0]), tidy(g.pos[1]), tidy(g.pos[2]));
+        } else if (handle == DF_VP_HANDLE_BOUNDS_MAX) {
+            snprintf(buf, sizeof(buf), "Bounds maxs: (%.1f, %.1f, %.1f)", tidy(g.ext[0]), tidy(g.ext[1]), tidy(g.ext[2]));
+        } else {
+            snprintf(buf, sizeof(buf), "Bounds: (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f)",
+                     tidy(g.pos[0]), tidy(g.pos[1]), tidy(g.pos[2]), tidy(g.ext[0]), tidy(g.ext[1]), tidy(g.ext[2]));
+        }
+        return buf;
+    }
+    if (g.kind == "wound_sphere") {
+        snprintf(buf, sizeof(buf), "Wound sphere %s: (%.1f, %.1f, %.1f)  r %.1f", g.item_id.c_str(),
+                 tidy(g.pos[0]), tidy(g.pos[1]), tidy(g.pos[2]), tidy(g.radius));
+        return buf;
+    }
+    const char *kname = "Socket";
+    if (g.kind == "weapon_sight") kname = "Sight";
+    else if (g.kind == "room_anchor") kname = "Anchor";
+    else if (g.kind != "socket") kname = "Gizmo";
+    snprintf(buf, sizeof(buf), "%s %s: (%.1f, %.1f, %.1f)", kname, g.item_id.c_str(),
+             tidy(g.pos[0]), tidy(g.pos[1]), tidy(g.pos[2]));
+    return buf;
+}
+
+DfVpPick df_ui_viewport_pick_gizmo(const std::vector<DfVpGizmo> &gizmos, int selected,
+                                   unsigned overlay_flags, int shade_mode,
+                                   const df_viewport_camera_t &cam, int width, int height,
+                                   float sx, float sy)
+{
+    DfVpPick best;
+    if (width <= 0 || height <= 0) return best;
+    const StageCam sc = resolve_stage_cam(cam);
+    const Mat4 vp = stage_view_proj(sc, width, height);
+    float best_score = 1.0e9f;
+
+    auto consider = [&](int gi, int handle, float dist, float score) {
+        if (score < best_score) {
+            best_score = score;
+            best.gizmo = gi;
+            best.handle = handle;
+            best.screen_dist = dist;
+        }
+    };
+
+    for (size_t i = 0; i < gizmos.size(); i++) {
+        const DfVpGizmo &g = gizmos[i];
+        if (!df_ui_viewport_gizmo_visible(g, overlay_flags, shade_mode)) continue;
+        const int gi = (int)i;
+        const bool sel = (gi == selected);
+        const float bias = sel ? -1.5f : 0.0f;
+
+        if (!gizmo_is_point(g)) {
+            for (int c = 0; c < 2; c++) {
+                ClipVert cv = project_point(vp, v3_from(c == 0 ? g.pos : g.ext), width, height);
+                if (!cv.valid) continue;
+                float d = std::sqrt((sx - cv.sx) * (sx - cv.sx) + (sy - cv.sy) * (sy - cv.sy));
+                if (d <= 9.0f) consider(gi, c == 0 ? DF_VP_HANDLE_BOUNDS_MIN : DF_VP_HANDLE_BOUNDS_MAX, d, d + bias);
+            }
+            continue;
+        }
+
+        ClipVert o = project_point(vp, v3_from(g.pos), width, height);
+        if (!o.valid) continue;
+        const float len = df_ui_viewport_handle_len(cam, height, g.pos, sel);
+        for (int a = 0; a < 3; a++) {
+            ClipVert tv = project_point(vp, v3_add(v3_from(g.pos), v3_mul(axis_unit(a), len)), width, height);
+            if (!tv.valid) continue;
+            float ax0 = o.sx + (tv.sx - o.sx) * 0.22f;
+            float ay0 = o.sy + (tv.sy - o.sy) * 0.22f;
+            float d = screen_dist_seg(sx, sy, ax0, ay0, tv.sx, tv.sy);
+            if (d <= 7.0f) consider(gi, DF_VP_HANDLE_AXIS_X + a, d, d + bias);
+        }
+        float dc = std::sqrt((sx - o.sx) * (sx - o.sx) + (sy - o.sy) * (sy - o.sy));
+        if (dc <= 6.5f) consider(gi, DF_VP_HANDLE_CENTER, dc, dc - 0.75f + bias);
+
+        if (g.kind == "wound_sphere" && g.radius > 0.0f) {
+            ClipVert hp = project_point(vp, radius_handle_point(sc, g), width, height);
+            if (hp.valid) {
+                float dh = std::sqrt((sx - hp.sx) * (sx - hp.sx) + (sy - hp.sy) * (sy - hp.sy));
+                if (dh <= 8.0f) consider(gi, DF_VP_HANDLE_RADIUS, dh, dh - 0.5f + bias);
+                float ring_r = std::sqrt((hp.sx - o.sx) * (hp.sx - o.sx) + (hp.sy - o.sy) * (hp.sy - o.sy));
+                float dring = std::fabs(dc - ring_r);
+                if (dring <= 5.0f) consider(gi, DF_VP_HANDLE_RADIUS, dring, dring + 0.5f + bias);
+            }
+        }
+    }
+    return best;
+}
+
+bool df_ui_viewport_begin_drag(DfVpDrag &drag, const std::vector<DfVpGizmo> &gizmos, const DfVpPick &pick,
+                               const df_viewport_camera_t &cam, int width, int height, float sx, float sy)
+{
+    drag = DfVpDrag();
+    if (pick.gizmo < 0 || (size_t)pick.gizmo >= gizmos.size() || pick.handle == DF_VP_HANDLE_NONE) return false;
+    DfVpRay ray;
+    if (!df_ui_viewport_unproject(cam, width, height, sx, sy, ray)) return false;
+
+    const DfVpGizmo &g = gizmos[(size_t)pick.gizmo];
+    for (int k = 0; k < 3; k++) {
+        drag.start_pos[k] = g.pos[k];
+        drag.start_ext[k] = g.ext[k];
+    }
+    drag.start_radius = g.radius;
+    drag.gizmo = pick.gizmo;
+    drag.handle = pick.handle;
+
+    const StageCam sc = resolve_stage_cam(cam);
+    Vec3 f, r, u;
+    stage_basis(sc, f, r, u);
+
+    switch (pick.handle) {
+    case DF_VP_HANDLE_AXIS_X:
+    case DF_VP_HANDLE_AXIS_Y:
+    case DF_VP_HANDLE_AXIS_Z: {
+        float t0 = 0.0f;
+        if (!closest_axis_param(v3_from(g.pos), axis_unit(pick.handle - DF_VP_HANDLE_AXIS_X), ray, t0)) return false;
+        drag.axis_t0 = t0;
+        break;
+    }
+    case DF_VP_HANDLE_CENTER:
+    case DF_VP_HANDLE_BOUNDS_MIN:
+    case DF_VP_HANDLE_BOUNDS_MAX: {
+        Vec3 anchor = v3_from(pick.handle == DF_VP_HANDLE_BOUNDS_MAX ? g.ext : g.pos);
+        drag.plane_axis = dominant_axis(f);
+        Vec3 hit;
+        if (!ray_hit_axis_plane(ray, drag.plane_axis, v3_comp(anchor, drag.plane_axis), hit)) return false;
+        v3_store(v3_sub(anchor, hit), drag.grab_offset);
+        break;
+    }
+    case DF_VP_HANDLE_RADIUS: {
+        Vec3 hit;
+        Vec3 c = v3_from(g.pos);
+        if (!ray_hit_plane(ray, c, f, hit)) return false;
+        float d0 = std::sqrt(v3_dot(v3_sub(hit, c), v3_sub(hit, c)));
+        drag.radius_offset = g.radius - d0;
+        break;
+    }
+    default:
+        return false;
+    }
+    drag.active = true;
+    return true;
+}
+
+bool df_ui_viewport_drag_gizmo(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos,
+                               const df_viewport_camera_t &cam, int width, int height, float sx, float sy)
+{
+    if (!drag.active || drag.gizmo < 0 || (size_t)drag.gizmo >= gizmos.size()) return false;
+    DfVpRay ray;
+    if (!df_ui_viewport_unproject(cam, width, height, sx, sy, ray)) return false;
+    DfVpGizmo &g = gizmos[(size_t)drag.gizmo];
+    const Vec3 start_pos = v3_from(drag.start_pos);
+
+    switch (drag.handle) {
+    case DF_VP_HANDLE_AXIS_X:
+    case DF_VP_HANDLE_AXIS_Y:
+    case DF_VP_HANDLE_AXIS_Z: {
+        Vec3 a = axis_unit(drag.handle - DF_VP_HANDLE_AXIS_X);
+        float t = 0.0f;
+        if (!closest_axis_param(start_pos, a, ray, t)) return false;
+        float delta = clampf(t - drag.axis_t0, -8192.0f, 8192.0f);
+        v3_store(v3_add(start_pos, v3_mul(a, delta)), g.pos);
+        break;
+    }
+    case DF_VP_HANDLE_CENTER:
+    case DF_VP_HANDLE_BOUNDS_MIN:
+    case DF_VP_HANDLE_BOUNDS_MAX: {
+        const bool is_max = (drag.handle == DF_VP_HANDLE_BOUNDS_MAX);
+        const float *start = is_max ? drag.start_ext : drag.start_pos;
+        const int ax = drag.plane_axis;
+        Vec3 hit;
+        if (!ray_hit_axis_plane(ray, ax, start[ax], hit)) return false;
+        float p[3];
+        v3_store(v3_add(hit, v3_from(drag.grab_offset)), p);
+        p[ax] = start[ax];
+        for (int k = 0; k < 3; k++) {
+            float lim = 8192.0f;
+            p[k] = clampf(p[k], -lim, lim);
+            if (drag.handle == DF_VP_HANDLE_BOUNDS_MIN) p[k] = std::min(p[k], g.ext[k] - 1.0f);
+            if (is_max) p[k] = std::max(p[k], g.pos[k] + 1.0f);
+        }
+        float *dst = is_max ? g.ext : g.pos;
+        for (int k = 0; k < 3; k++) dst[k] = p[k];
+        break;
+    }
+    case DF_VP_HANDLE_RADIUS: {
+        const StageCam sc = resolve_stage_cam(cam);
+        Vec3 f, r, u;
+        stage_basis(sc, f, r, u);
+        Vec3 hit;
+        if (!ray_hit_plane(ray, start_pos, f, hit)) return false;
+        float d = std::sqrt(v3_dot(v3_sub(hit, start_pos), v3_sub(hit, start_pos)));
+        g.radius = clampf(d + drag.radius_offset, 0.5f, 2048.0f);
+        break;
+    }
+    default:
+        return false;
+    }
+    drag.moved = true;
+    return true;
+}
+
+void df_ui_viewport_cancel_drag(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos)
+{
+    if (drag.gizmo >= 0 && (size_t)drag.gizmo < gizmos.size()) {
+        DfVpGizmo &g = gizmos[(size_t)drag.gizmo];
+        for (int k = 0; k < 3; k++) {
+            g.pos[k] = drag.start_pos[k];
+            g.ext[k] = drag.start_ext[k];
+        }
+        g.radius = drag.start_radius;
+    }
+    drag.active = false;
+    drag.moved = false;
+}
+
+float df_ui_viewport_frame_phase(int frame, int total_frames)
+{
+    if (total_frames <= 0) return 0.0f;
+    int f = std::clamp(frame, 0, total_frames);
+    return (float)f / (float)total_frames;
+}
+
+DfVpPose df_ui_viewport_pose_at(float phase, bool weapon, bool timeline_driven)
+{
+    const float tau = 6.2831853f;
+    DfVpPose o;
+    float p = clampf(phase, 0.0f, 1.0f);
+    o.phase = p;
+    float s = std::sin(tau * p);
+    if (!timeline_driven) {
+        /* Idle breathing bob identical to the pre-timeline preview */
+        o.bob = s * 0.9f;
+        return o;
+    }
+    o.bob = weapon ? s * 0.8f : s * 1.6f;
+    o.arm_swing = weapon ? 0.0f : s * 5.0f;
+    if (weapon) {
+        float k = (p < 0.12f) ? (p / 0.12f) : std::exp(-(p - 0.12f) * 7.0f);
+        o.recoil = k * 6.0f;
+    }
+    o.emissive_gain = 0.55f + 0.95f * (0.5f - 0.5f * std::cos(tau * p));
+    return o;
+}
+
+void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames)
+{
+    if (!app) return;
+    int total = std::clamp(total_frames, 0, 1000000);
+    app->vp_total_frames = total;
+    app->vp_frame = (total > 0) ? std::clamp(frame, 0, total) : 0;
 }
