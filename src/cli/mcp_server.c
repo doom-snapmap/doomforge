@@ -261,7 +261,7 @@ static void wrap_mcp_tool_result(df_jbuf_t *rpc_out, const df_jval_t *id_val,
     df_jbuf_raw(rpc_out, "}}");
 }
 
-/* ---------------- All 16 MCP Tool Schemas (`tools/list`) ---------------- */
+/* ---------------- All 18 MCP Tool Schemas (`tools/list`) ---------------- */
 
 static const char k_mcp_tools_list_json[] =
     "["
@@ -492,6 +492,40 @@ static const char k_mcp_tools_list_json[] =
           "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod workspace directory.\"},"
           "\"rel_path\":{\"type\":\"string\",\"description\":\"Optional mod-relative .lua path when mod_dir is supplied.\"}"
         "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_world_builder\","
+      "\"description\":\"From-scratch 3D World & Terrain Builder: initialize .studio/worlds/<room>.world.json starter rooms, mutate CSG brushes/doorways/volumes/lights, sculpt/paint 3D heightfield terrain, evaluate fast 3D navmesh & traversal-arc viewport preview JSON, or export Valve-220 .map and cook the full 6-stage SnapMap room module (_world.bmodel, world.bcm, 8 .baas_* navmeshes, .sbsp, .ambientsh, environments/*.decl).\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"init\",\"mutate\",\"sculpt\",\"preview\",\"export\"],\"description\":\"World builder action.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod workspace directory.\"},"
+          "\"room_name\":{\"type\":\"string\",\"description\":\"Logical room slug (e.g. arena_01).\"},"
+          "\"template_id\":{\"type\":\"string\",\"enum\":[\"arena_starter\",\"outdoor_canyon\",\"two_floor_facility\",\"empty_grid\"],\"description\":\"Starter room template for action=init.\"},"
+          "\"op\":{\"description\":\"Mutation operation JSON object or JSON string for action=mutate (add_brush, extrude_face, update_item, delete_item, add_terrain, add_volume).\"},"
+          "\"stroke\":{\"type\":\"object\",\"description\":\"Terrain sculpt/paint brush stroke object for action=sculpt ({op, terrain_id, center_xy, end_xy, radius, strength, target_z, paint_layer, seed}).\"},"
+          "\"nav_hull\":{\"type\":\"string\",\"enum\":[\"monster48\",\"monster96\",\"monster128\",\"botplayer\"],\"description\":\"AAS2 navigation hull class for action=preview.\"}"
+        "},"
+        "\"required\":[\"action\",\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_compose_entity\","
+      "\"description\":\"From-scratch Visual HUD, Enemy & Projectile, Weapon Feel, and Particle/Vector-Field FX Composer: initialize starter sidecars (.hud.json, .enemy.json, .weapon.json, .fx.json), evaluate deterministic 2D/3D preview geometry (responsive 16:9/16:10/21:9 visor rects, 3D projectile arcs & splash spheres, 10m/25m spread & 30-shot recoil curves, 3D particle clouds & .fga velocity arrows), or compile into comment-preserving Rule-46 declarations, BSW v23 GUIs, ASCII .fga vector fields, and co-op safe Lua scripts.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"init\",\"compile\",\"preview\"],\"description\":\"Composer action.\"},"
+          "\"domain\":{\"type\":\"string\",\"enum\":[\"hud\",\"enemy\",\"weapon\",\"fx\"],\"description\":\"Composer domain.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod workspace directory (optional for standalone preview).\"},"
+          "\"name\":{\"type\":\"string\",\"description\":\"Asset slug name (e.g. slayer_hud, shield_knight, pulse_rifle, rift_vortex).\"},"
+          "\"template_id\":{\"type\":\"string\",\"description\":\"Domain starter template (hud: visor_combat|boss_arena_hud|arcade_terminal_3d|coop_squad_hud; enemy: kitbash_shield_knight|kitbash_cyber_imp|custom_rig_boss|flying_artillery; weapon: plasma_burst_rifle|tactical_scatter_shotgun|arc_rail_cannon|melee_crucible; fx: vortex_portal_fga|plasma_muzzle_burst|hellfire_updraft|gore_blood_mist).\"},"
+          "\"sidecar_path\":{\"type\":\"string\",\"description\":\"Absolute or mod-relative sidecar JSON path for compile or preview.\"},"
+          "\"doc_json\":{\"description\":\"Inline sidecar JSON object or JSON string for action=preview.\"}"
+        "},"
+        "\"required\":[\"action\"]"
       "}"
     "}"
     "]";
@@ -741,6 +775,83 @@ static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
         wrap_mcp_tool_result(rpc_out, id_val, ins_json ? ins_json : "{\"ok\":false}", !ok);
         free(ins_json);
     }
+    else if (strcmp(tool_name, "doomforge_world_builder") == 0) {
+        const char *act = df_json_str(args, "action", "preview");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const char *room = df_json_str(args, "room_name", df_json_str(args, "room", "arena_01"));
+        const char *tpl = df_json_str(args, "template_id", df_json_str(args, "template", "arena_starter"));
+        const char *hull = df_json_str(args, "nav_hull", "monster48");
+        const df_jval_t *op_v = df_json_get(args, "op");
+        const df_jval_t *st_v = df_json_get(args, "stroke");
+        df_jbuf_t op_jb;
+        const char *op_str = NULL;
+        df_worldedit_brush_req_t stroke;
+
+        df_jbuf_init(&op_jb);
+        if (op_v) {
+            if (op_v->type == DF_JSON_STRING) {
+                op_str = op_v->sval;
+            } else {
+                df_json_serialize(op_v, &op_jb, 0, 0);
+                op_str = op_jb.p;
+            }
+        } else {
+            op_str = df_json_str(args, "op_json", "{}");
+        }
+
+        memset(&stroke, 0, sizeof(stroke));
+        {
+            const df_jval_t *s_obj = (st_v && st_v->type == DF_JSON_OBJECT) ? st_v : args;
+            const df_jval_t *cxy = df_json_get(s_obj, "center_xy");
+            const df_jval_t *exy = df_json_get(s_obj, "end_xy");
+            stroke.op = df_json_str(s_obj, "op", df_json_str(s_obj, "stroke_op", "raise"));
+            if (_stricmp(stroke.op, "sculpt") == 0) stroke.op = "raise";
+            stroke.terrain_id = df_json_str(s_obj, "terrain_id", NULL);
+            if (cxy && cxy->type == DF_JSON_ARRAY && cxy->count >= 2) {
+                stroke.center_xy[0] = (float)(cxy->items[0] ? cxy->items[0]->nval : 0.0);
+                stroke.center_xy[1] = (float)(cxy->items[1] ? cxy->items[1]->nval : 0.0);
+            }
+            if (exy && exy->type == DF_JSON_ARRAY && exy->count >= 2) {
+                stroke.end_xy[0] = (float)(exy->items[0] ? exy->items[0]->nval : 0.0);
+                stroke.end_xy[1] = (float)(exy->items[1] ? exy->items[1]->nval : 0.0);
+            }
+            stroke.radius = (float)df_json_f64(s_obj, "radius", 256.0);
+            stroke.strength = (float)df_json_f64(s_obj, "strength", 32.0);
+            stroke.target_z = (float)df_json_f64(s_obj, "target_z", 0.0);
+            stroke.paint_layer = (int)df_json_i64(s_obj, "paint_layer", 0);
+            stroke.seed = (uint32_t)df_json_i64(s_obj, "seed", 1);
+        }
+
+        ok = df_cli_do_worldedit(core, act, mdir, room, tpl, op_str, &stroke, hull, &payload, &diags);
+        df_jbuf_free(&op_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_compose_entity") == 0) {
+        const char *act = df_json_str(args, "action", "preview");
+        const char *dom = df_json_str(args, "domain", "");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const char *cname = df_json_str(args, "name", "");
+        const char *tpl = df_json_str(args, "template_id", df_json_str(args, "template", ""));
+        const char *sc_path = df_json_str(args, "sidecar_path",
+                              df_json_str(args, "path", df_json_str(args, "file", "")));
+        const df_jval_t *doc_v = df_json_get(args, "doc_json");
+        df_jbuf_t doc_jb;
+        const char *doc_str = NULL;
+
+        df_jbuf_init(&doc_jb);
+        if (doc_v) {
+            if (doc_v->type == DF_JSON_STRING) {
+                doc_str = doc_v->sval;
+            } else {
+                df_json_serialize(doc_v, &doc_jb, 0, 0);
+                doc_str = doc_jb.p;
+            }
+        }
+
+        ok = df_cli_do_compose(core, act, dom, mdir, cname, tpl, sc_path, doc_str, &payload, &diags);
+        df_jbuf_free(&doc_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
     else {
         build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
     }
@@ -783,7 +894,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":16}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":18}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {

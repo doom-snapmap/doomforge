@@ -14,6 +14,7 @@
 #include "../audit/df_audit.h"
 #include "../sim/df_sim.h"
 #include "../vscript/df_vscript.h"
+#include "../composer/df_composer.h"
 #include "df_cli.h"
 
 #ifdef __cplusplus
@@ -179,6 +180,19 @@ int df_cli_do_vscript_init(df_core_ctx_t *core_opt, const char *mod_dir,
 int df_cli_do_vscript_compile(df_core_ctx_t *core_opt, const char *mod_dir_opt,
                               const char *doc_or_dir_path, int compile_all_mod,
                               df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_worldedit(df_core_ctx_t *core_opt, const char *action,
+                        const char *mod_dir, const char *room_name,
+                        const char *template_id, const char *op_json,
+                        const df_worldedit_brush_req_t *stroke_opt,
+                        const char *nav_hull_opt,
+                        df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_compose(df_core_ctx_t *core_opt, const char *action,
+                      const char *domain, const char *mod_dir,
+                      const char *name, const char *template_id,
+                      const char *sidecar_path_opt, const char *doc_json_opt,
+                      df_jbuf_t *out_json, df_diag_list_t *diags);
 
 int df_cli_cook_from_json(const df_jval_t *args, df_jbuf_t *out_json, df_diag_list_t *diags);
 int df_cli_convert_from_json(const df_jval_t *args, df_jbuf_t *out_json);

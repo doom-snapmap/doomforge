@@ -1562,6 +1562,308 @@ int df_cli_do_vscript_compile(df_core_ctx_t *core_opt, const char *mod_dir_opt,
     }
 }
 
+/* ---------------- Phase 7 `worldedit` & `compose` Operations ---------------- */
+
+static const char *composer_subdir_for_domain(const char *domain)
+{
+    if (!domain) return NULL;
+    if (_stricmp(domain, "hud") == 0) return "huds";
+    if (_stricmp(domain, "enemy") == 0) return "actors";
+    if (_stricmp(domain, "weapon") == 0) return "weapons";
+    if (_stricmp(domain, "fx") == 0) return "fx";
+    return NULL;
+}
+
+static const char *composer_infer_domain_from_path(const char *path)
+{
+    if (!path) return "";
+    if (strstr(path, ".hud.json") || strstr(path, "/huds/") || strstr(path, "\\huds\\")) return "hud";
+    if (strstr(path, ".enemy.json") || strstr(path, "/actors/") || strstr(path, "\\actors\\")) return "enemy";
+    if (strstr(path, ".weapon.json") || strstr(path, "/weapons/") || strstr(path, "\\weapons\\")) return "weapon";
+    if (strstr(path, ".fx.json") || strstr(path, "/fx/") || strstr(path, "\\fx\\")) return "fx";
+    return "";
+}
+
+static int parse_xy_pair(const char *str, float out_xy[2])
+{
+    const char *comma;
+    if (!str || !str[0]) return 0;
+    comma = strchr(str, ',');
+    if (!comma) return 0;
+    out_xy[0] = (float)atof(str);
+    out_xy[1] = (float)atof(comma + 1);
+    return 1;
+}
+
+int df_cli_do_worldedit(df_core_ctx_t *core_opt, const char *action,
+                        const char *mod_dir, const char *room_name,
+                        const char *template_id, const char *op_json,
+                        const df_worldedit_brush_req_t *stroke_opt,
+                        const char *nav_hull_opt,
+                        df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *act = (action && action[0]) ? action : "";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *room = (room_name && room_name[0]) ? room_name : "arena_01";
+    int ok = 0;
+
+    if (_stricmp(act, "init") == 0) {
+        char world_path[1024] = "";
+        const char *tpl = (template_id && template_id[0]) ? template_id : "arena_starter";
+        ok = df_worldedit_init(core_opt, mdir, room, tpl, world_path, sizeof(world_path), diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"worldedit\",\"action\":\"init\",\"mod_dir\":");
+            df_jbuf_str(out_json, mdir);
+            df_jbuf_raw(out_json, ",\"room_name\":");
+            df_jbuf_str(out_json, room);
+            df_jbuf_raw(out_json, ",\"template\":");
+            df_jbuf_str(out_json, tpl);
+            df_jbuf_raw(out_json, ",\"world_json_path\":");
+            df_jbuf_str(out_json, world_path);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    if (_stricmp(act, "mutate") == 0) {
+        const char *eff_op = (op_json && op_json[0]) ? op_json : "{}";
+        char *res_str = df_worldedit_mutate_json(core_opt, mdir, room, eff_op, diags);
+        df_jval_t *parsed = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+        ok = (res_str != NULL) && (!parsed || df_json_bool(parsed, "ok", 1));
+        df_json_free(parsed);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"worldedit\",\"action\":\"mutate\",\"room_name\":");
+            df_jbuf_str(out_json, room);
+            df_jbuf_raw(out_json, ",\"result\":");
+            df_jbuf_raw(out_json, (res_str && res_str[0]) ? res_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(res_str);
+        return ok;
+    }
+
+    if (_stricmp(act, "sculpt") == 0) {
+        df_worldedit_brush_req_t def_stroke;
+        const df_worldedit_brush_req_t *st = stroke_opt;
+        if (!st) {
+            memset(&def_stroke, 0, sizeof(def_stroke));
+            def_stroke.op = "raise";
+            def_stroke.radius = 256.0f;
+            def_stroke.strength = 32.0f;
+            st = &def_stroke;
+        }
+        ok = df_worldedit_sculpt_terrain(core_opt, mdir, room, st, 1, diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"worldedit\",\"action\":\"sculpt\",\"room_name\":");
+            df_jbuf_str(out_json, room);
+            df_jbuf_raw(out_json, ",\"stroke_op\":");
+            df_jbuf_str(out_json, st->op ? st->op : "raise");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    if (_stricmp(act, "preview") == 0) {
+        const char *hull = (nav_hull_opt && nav_hull_opt[0]) ? nav_hull_opt : "monster48";
+        char *prev_str = df_worldedit_preview_json(core_opt, mdir, room, hull, diags);
+        df_jval_t *parsed = prev_str ? df_json_parse(prev_str, strlen(prev_str), NULL, 0) : NULL;
+        ok = (prev_str != NULL) && (!parsed || df_json_bool(parsed, "ok", 1));
+        df_json_free(parsed);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"worldedit\",\"action\":\"preview\",\"room_name\":");
+            df_jbuf_str(out_json, room);
+            df_jbuf_raw(out_json, ",\"nav_hull\":");
+            df_jbuf_str(out_json, hull);
+            df_jbuf_raw(out_json, ",\"preview\":");
+            df_jbuf_raw(out_json, (prev_str && prev_str[0]) ? prev_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(prev_str);
+        return ok;
+    }
+
+    if (_stricmp(act, "export") == 0) {
+        df_worldedit_export_report_t rep;
+        memset(&rep, 0, sizeof(rep));
+        ok = df_worldedit_export_module(core_opt, mdir, room, &rep, diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"worldedit\",\"action\":\"export\",\"room_name\":");
+            df_jbuf_str(out_json, rep.room_name[0] ? rep.room_name : room);
+            df_jbuf_raw(out_json, ",\"world_json_path\":");
+            df_jbuf_str(out_json, rep.world_json_path);
+            df_jbuf_raw(out_json, ",\"map_source_path\":");
+            df_jbuf_str(out_json, rep.map_source_path);
+            df_jbuf_raw(out_json, ",\"module_decl_path\":");
+            df_jbuf_str(out_json, rep.module_decl_path);
+            df_jbuf_raw(out_json, ",\"bmodel_path\":");
+            df_jbuf_str(out_json, rep.bmodel_path);
+            df_jbuf_raw(out_json, ",\"bcm_path\":");
+            df_jbuf_str(out_json, rep.bcm_path);
+            df_jbuf_raw(out_json, ",\"env_decl_path\":");
+            df_jbuf_str(out_json, rep.env_decl_path);
+            df_jbuf_printf(out_json,
+                           ",\"brush_count\":%d,\"terrain_patch_count\":%d,\"volume_count\":%d,"
+                           "\"traversal_link_count\":%d,\"light_count\":%d,\"shadow_slices_used\":%d,"
+                           "\"walkable_nav_polys\":%d,\"steep_unwalkable_cells\":%d,\"objects_budget_pct\":",
+                           rep.brush_count, rep.terrain_patch_count, rep.volume_count,
+                           rep.traversal_link_count, rep.light_count, rep.shadow_slices_used,
+                           rep.walkable_nav_polys, rep.steep_unwalkable_cells);
+            df_jbuf_f64(out_json, rep.objects_budget_pct);
+            df_jbuf_raw(out_json, ",\"elapsed_ms\":");
+            df_jbuf_f64(out_json, rep.elapsed_ms);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    df_diag_add(diags, 0, DF_SEV_ERROR, "DF_WORLDEDIT_BAD_ACTION", act, 0,
+                "Unknown worldedit action (expected init, mutate, sculpt, preview, or export).");
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":false,\"command\":\"worldedit\",\"action\":");
+        df_jbuf_str(out_json, act);
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    return 0;
+}
+
+int df_cli_do_compose(df_core_ctx_t *core_opt, const char *action,
+                      const char *domain, const char *mod_dir,
+                      const char *name, const char *template_id,
+                      const char *sidecar_path_opt, const char *doc_json_opt,
+                      df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *act = (action && action[0]) ? action : "";
+    const char *dom = (domain && domain[0]) ? domain : "";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *nm = (name && name[0]) ? name : "";
+    char resolved_sidecar[1024] = "";
+    int ok = 0;
+
+    if ((!dom[0]) && sidecar_path_opt && sidecar_path_opt[0]) {
+        dom = composer_infer_domain_from_path(sidecar_path_opt);
+    }
+
+    if (_stricmp(act, "init") == 0) {
+        char out_path[1024] = "";
+        const char *eff_name = nm[0] ? nm : dom;
+        ok = df_composer_init_doc(core_opt, mdir, dom, eff_name,
+                                  (template_id && template_id[0]) ? template_id : NULL,
+                                  out_path, sizeof(out_path), diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"compose\",\"action\":\"init\",\"domain\":");
+            df_jbuf_str(out_json, dom);
+            df_jbuf_raw(out_json, ",\"name\":");
+            df_jbuf_str(out_json, eff_name);
+            df_jbuf_raw(out_json, ",\"template\":");
+            df_jbuf_str(out_json, (template_id && template_id[0]) ? template_id : "");
+            df_jbuf_raw(out_json, ",\"sidecar_path\":");
+            df_jbuf_str(out_json, out_path);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    if (sidecar_path_opt && sidecar_path_opt[0]) {
+        snprintf(resolved_sidecar, sizeof(resolved_sidecar), "%s", sidecar_path_opt);
+    } else if (dom[0] && nm[0]) {
+        const char *sub = composer_subdir_for_domain(dom);
+        if (sub) {
+            snprintf(resolved_sidecar, sizeof(resolved_sidecar), ".studio/%s/%s.%s.json", sub, nm, dom);
+        }
+    }
+
+    if (_stricmp(act, "compile") == 0) {
+        df_composer_report_t rep;
+        memset(&rep, 0, sizeof(rep));
+        ok = df_composer_compile_doc(core_opt, mdir, resolved_sidecar, &rep, diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"compose\",\"action\":\"compile\",\"domain\":");
+            df_jbuf_str(out_json, rep.domain[0] ? rep.domain : dom);
+            df_jbuf_raw(out_json, ",\"name\":");
+            df_jbuf_str(out_json, rep.name[0] ? rep.name : nm);
+            df_jbuf_raw(out_json, ",\"sidecar_path\":");
+            df_jbuf_str(out_json, rep.sidecar_path[0] ? rep.sidecar_path : resolved_sidecar);
+            df_jbuf_raw(out_json, ",\"primary_out_path\":");
+            df_jbuf_str(out_json, rep.primary_out_path);
+            df_jbuf_raw(out_json, ",\"script_out_path\":");
+            df_jbuf_str(out_json, rep.script_out_path);
+            df_jbuf_raw(out_json, ",\"extra_out_path\":");
+            df_jbuf_str(out_json, rep.extra_out_path);
+            df_jbuf_printf(out_json, ",\"files_written\":%d,\"elapsed_ms\":", rep.files_written);
+            df_jbuf_f64(out_json, rep.elapsed_ms);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    if (_stricmp(act, "preview") == 0) {
+        unsigned char *loaded_bytes = NULL;
+        size_t loaded_len = 0;
+        const char *eff_doc = (doc_json_opt && doc_json_opt[0]) ? doc_json_opt : NULL;
+        char *prev_str = NULL;
+
+        if (!eff_doc && resolved_sidecar[0]) {
+            char full_sc[1200];
+            if (mdir[0] && !df_cli_file_exists(resolved_sidecar)) {
+                df_cli_join_path(full_sc, sizeof(full_sc), mdir, resolved_sidecar);
+            } else {
+                snprintf(full_sc, sizeof(full_sc), "%s", resolved_sidecar);
+            }
+            if (df_cli_read_file(full_sc, &loaded_bytes, &loaded_len) && loaded_bytes) {
+                eff_doc = (const char *)loaded_bytes;
+            }
+        }
+
+        prev_str = df_composer_preview_json(core_opt, mdir[0] ? mdir : NULL, dom, eff_doc ? eff_doc : "", diags);
+        free(loaded_bytes);
+        ok = (prev_str != NULL);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"compose\",\"action\":\"preview\",\"domain\":");
+            df_jbuf_str(out_json, dom);
+            df_jbuf_raw(out_json, ",\"preview\":");
+            df_jbuf_raw(out_json, (prev_str && prev_str[0]) ? prev_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(prev_str);
+        return ok;
+    }
+
+    df_diag_add(diags, 0, DF_SEV_ERROR, "DF_COMPOSE_BAD_ACTION", act, 0,
+                "Unknown compose action (expected init, compile, or preview).");
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":false,\"command\":\"compose\",\"action\":");
+        df_jbuf_str(out_json, act);
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    return 0;
+}
+
 /* ---------------- Usage & Top-Level `df_cli_run` ---------------- */
 
 static void print_usage(void)
@@ -1579,6 +1881,8 @@ static void print_usage(void)
            "  doomforge sim <mod-dir> [--coop] [--ticks <n>] [--loss <pct>] [--reorder <pct>] [--seed <u32>] [--doom <root>] [--json]\n"
            "  doomforge episode <init|audit> <episode-dir> [--id <slug>] [--name <title>] [--author <author>] [--json]\n"
            "  doomforge vscript <catalog|init|compile|inspect> [options] [--json]\n"
+           "  doomforge worldedit <init|mutate|sculpt|preview|export> [options] [--json]\n"
+           "  doomforge compose <init|compile|preview> <hud|enemy|weapon|fx> [options] [--json]\n"
            "  doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--json]\n"
            "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--json]\n"
            "  doomforge debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json]\n"
@@ -2246,6 +2550,147 @@ int df_cli_run(int argc, char **argv)
         }
         df_diag_list_free(&diags);
         return 2;
+    }
+
+    /* 8a1b. worldedit <init|mutate|sculpt|preview|export> [options] [--json] */
+    if (strcmp(cmd, "worldedit") == 0) {
+        const char *sub = (argc >= 3 && argv[2][0] != '-') ? argv[2] : "";
+        const char *mdir = NULL;
+        const char *room = NULL;
+        const char *tpl = "arena_starter";
+        const char *op_json = NULL;
+        const char *hull = "monster48";
+        df_worldedit_brush_req_t stroke;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage:\n"
+                   "  doomforge worldedit init <mod-dir> [--room <name>] [--template <arena_starter|outdoor_canyon|two_floor_facility|empty_grid>] [--json]\n"
+                   "  doomforge worldedit mutate <mod-dir> [--room <name>] --op <op-json> [--json]\n"
+                   "  doomforge worldedit sculpt <mod-dir> [--room <name>] [--stroke-op <raise|lower|flatten|smooth|ramp_grade|noise_crags|paint_layer>] [--center <x,y>] [--end <x,y>] [--radius <f>] [--strength <f>] [--target-z <f>] [--layer <0..3>] [--seed <u32>] [--json]\n"
+                   "  doomforge worldedit preview <mod-dir> [--room <name>] [--hull <monster48|monster96|monster128|botplayer>] [--json]\n"
+                   "  doomforge worldedit export <mod-dir> [--room <name>] [--json]\n");
+            df_diag_list_free(&diags);
+            return argc < 3 ? 2 : 0;
+        }
+
+        memset(&stroke, 0, sizeof(stroke));
+        stroke.op = "raise";
+        stroke.radius = 256.0f;
+        stroke.strength = 32.0f;
+
+        for (i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+            else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) mdir = argv[++i];
+            else if (strcmp(argv[i], "--room") == 0 && i + 1 < argc) room = argv[++i];
+            else if (strcmp(argv[i], "--template") == 0 && i + 1 < argc) tpl = argv[++i];
+            else if (strcmp(argv[i], "--op") == 0 && i + 1 < argc) op_json = argv[++i];
+            else if (strcmp(argv[i], "--hull") == 0 && i + 1 < argc) hull = argv[++i];
+            else if (strcmp(argv[i], "--stroke-op") == 0 && i + 1 < argc) stroke.op = argv[++i];
+            else if (strcmp(argv[i], "--terrain") == 0 && i + 1 < argc) stroke.terrain_id = argv[++i];
+            else if (strcmp(argv[i], "--center") == 0 && i + 1 < argc) parse_xy_pair(argv[++i], stroke.center_xy);
+            else if (strcmp(argv[i], "--end") == 0 && i + 1 < argc) parse_xy_pair(argv[++i], stroke.end_xy);
+            else if (strcmp(argv[i], "--radius") == 0 && i + 1 < argc) stroke.radius = (float)atof(argv[++i]);
+            else if (strcmp(argv[i], "--strength") == 0 && i + 1 < argc) stroke.strength = (float)atof(argv[++i]);
+            else if (strcmp(argv[i], "--target-z") == 0 && i + 1 < argc) stroke.target_z = (float)atof(argv[++i]);
+            else if (strcmp(argv[i], "--layer") == 0 && i + 1 < argc) stroke.paint_layer = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) stroke.seed = (uint32_t)strtoul(argv[++i], NULL, 10);
+            else if (argv[i][0] != '-') {
+                if (!mdir) mdir = argv[i];
+                else if (!room) room = argv[i];
+            }
+        }
+
+        df_jbuf_init(&jb);
+        if (doom_root) {
+            df_core_ctx_t core;
+            df_core_init(&core, doom_root, mods_root, &diags);
+            ok = df_cli_do_worldedit(&core, sub, mdir, room, tpl, op_json, &stroke, hull, &jb, &diags);
+            df_core_shutdown(&core);
+        } else {
+            ok = df_cli_do_worldedit(NULL, sub, mdir, room, tpl, op_json, &stroke, hull, &jb, &diags);
+        }
+
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("worldedit %s succeeded (%s)\n", sub, room ? room : "arena_01");
+        } else if (diags.count > 0) {
+            fprintf(stderr, "worldedit %s failed: [%s] %s\n", sub, diags.items[0].code, diags.items[0].message);
+        } else {
+            fprintf(stderr, "worldedit %s failed\n", sub);
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 8a1c. compose <init|compile|preview> <hud|enemy|weapon|fx> [options] [--json] */
+    if (strcmp(cmd, "compose") == 0) {
+        const char *sub = (argc >= 3 && argv[2][0] != '-') ? argv[2] : "";
+        const char *dom = NULL;
+        const char *mdir = NULL;
+        const char *cname = NULL;
+        const char *tpl = NULL;
+        const char *sidecar = NULL;
+        const char *doc_json = NULL;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage:\n"
+                   "  doomforge compose init <hud|enemy|weapon|fx> <mod-dir> [--name <slug>] [--template <id>] [--json]\n"
+                   "  doomforge compose compile [<hud|enemy|weapon|fx>] <mod-dir> [--file <sidecar-json> | --name <slug>] [--json]\n"
+                   "  doomforge compose preview <hud|enemy|weapon|fx> [<mod-dir>] [--file <sidecar-json> | --doc-json <json> | --name <slug>] [--json]\n");
+            df_diag_list_free(&diags);
+            return argc < 3 ? 2 : 0;
+        }
+
+        for (i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
+            else if (strcmp(argv[i], "--domain") == 0 && i + 1 < argc) dom = argv[++i];
+            else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) mdir = argv[++i];
+            else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) cname = argv[++i];
+            else if (strcmp(argv[i], "--template") == 0 && i + 1 < argc) tpl = argv[++i];
+            else if ((strcmp(argv[i], "--file") == 0 || strcmp(argv[i], "--sidecar") == 0) && i + 1 < argc) sidecar = argv[++i];
+            else if (strcmp(argv[i], "--doc-json") == 0 && i + 1 < argc) doc_json = argv[++i];
+            else if (argv[i][0] != '-') {
+                if (!dom && composer_subdir_for_domain(argv[i]) != NULL) {
+                    dom = argv[i];
+                } else if (!mdir) {
+                    mdir = argv[i];
+                } else if (!cname && !sidecar) {
+                    if (strstr(argv[i], ".json") != NULL) sidecar = argv[i];
+                    else cname = argv[i];
+                }
+            }
+        }
+
+        df_jbuf_init(&jb);
+        if (doom_root) {
+            df_core_ctx_t core;
+            df_core_init(&core, doom_root, mods_root, &diags);
+            ok = df_cli_do_compose(&core, sub, dom, mdir, cname, tpl, sidecar, doc_json, &jb, &diags);
+            df_core_shutdown(&core);
+        } else {
+            ok = df_cli_do_compose(NULL, sub, dom, mdir, cname, tpl, sidecar, doc_json, &jb, &diags);
+        }
+
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("compose %s (%s) succeeded\n", sub, dom ? dom : "auto");
+        } else if (diags.count > 0) {
+            fprintf(stderr, "compose %s failed: [%s] %s\n", sub, diags.items[0].code, diags.items[0].message);
+        } else {
+            fprintf(stderr, "compose %s failed\n", sub);
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
     }
 
     /* 8a2. sandbox [<mod-dir>] [--preset <mode>] [--target <def>] [--out <rawmap>] [--seed <u32>] [--json] */

@@ -276,22 +276,23 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 16 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 18 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[16] = {
+        static const char *const k_expected_tools[18] = {
             "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
             "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
             "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload",
-            "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect"
+            "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect",
+            "doomforge_world_builder", "doomforge_compose_entity"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 16, "tools/list exposes all 16 tools");
-        for (kj = 0; kj < 16; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 18, "tools/list exposes all 18 tools");
+        for (kj = 0; kj < 18; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {
@@ -567,6 +568,73 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
             CHECK(sc && df_json_bool(sc, "has_visual_sidecar", 0) == 1,
                   "doomforge_vscript_inspect linked compiled Lua to its visual sidecar");
         }
+        df_json_free(resp);
+    }
+
+    /* 10d. tools/call: doomforge_world_builder & doomforge_compose_entity (Phase 7) */
+    {
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":27,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_world_builder\",\"arguments\":{\"action\":\"preview\","
+                          "\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"room_name\":\"arena_01\",\"nav_hull\":\"monster48\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_world_builder preview");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_world_builder preview isError == false");
+        {
+            const df_jval_t *sc = df_json_get(res, "structuredContent");
+            CHECK(sc && strcmp(df_json_str(sc, "command", ""), "worldedit") == 0 &&
+                  df_json_get(sc, "preview") != NULL,
+                  "doomforge_world_builder returned structured worldedit preview envelope");
+        }
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":28,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_compose_entity\",\"arguments\":{\"action\":\"init\","
+                          "\"domain\":\"weapon\",\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"name\":\"mcp_rail\",\"template_id\":\"arc_rail_cannon\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_compose_entity init");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_compose_entity init isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":29,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_compose_entity\",\"arguments\":{\"action\":\"preview\","
+                          "\"domain\":\"weapon\",\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"name\":\"mcp_rail\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_compose_entity preview");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_compose_entity preview isError == false");
+        {
+            const df_jval_t *sc = df_json_get(res, "structuredContent");
+            const df_jval_t *pv = sc ? df_json_get(sc, "preview") : NULL;
+            CHECK(pv && df_json_get(pv, "recoil") != NULL && df_json_get(pv, "spread_10m") != NULL,
+                  "doomforge_compose_entity preview returned weapon spread & recoil curves");
+        }
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_compose_entity\",\"arguments\":{\"action\":\"compile\","
+                          "\"domain\":\"weapon\",\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"name\":\"mcp_rail\"}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_compose_entity compile");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_compose_entity compile isError == false");
         df_json_free(resp);
     }
 

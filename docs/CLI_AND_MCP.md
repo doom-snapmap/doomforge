@@ -134,6 +134,40 @@ doomforge vscript inspect <lua-path-or-mod-dir> [<rel-lua-path>] [--mod <mod-dir
 
 ---
 
+### `doomforge worldedit`
+
+From-scratch 3D World & Terrain Builder (`.studio/worlds/<room>.world.json` -> Valve-220 `.map` + full 6-stage SnapMap room module cook):
+
+```powershell
+doomforge worldedit init <mod-dir> [--room <name>] [--template <arena_starter|outdoor_canyon|two_floor_facility|empty_grid>] [--json]
+doomforge worldedit mutate <mod-dir> [--room <name>] --op <op-json> [--json]
+doomforge worldedit sculpt <mod-dir> [--room <name>] [--stroke-op <raise|lower|flatten|smooth|ramp_grade|noise_crags|paint_layer>]
+                           [--terrain <id>] [--center <x,y>] [--end <x,y>] [--radius <f>] [--strength <f>] [--target-z <f>] [--layer <0..3>] [--seed <u32>] [--json]
+doomforge worldedit preview <mod-dir> [--room <name>] [--hull <monster48|monster96|monster128|botplayer>] [--json]
+doomforge worldedit export <mod-dir> [--room <name>] [--json]
+```
+
+---
+
+### `doomforge compose`
+
+From-scratch Visual HUD & 3D World-Screen, Enemy & Projectile, Weapon Feel, and Particle/Ribbon/Vector-Field FX Composers (`.studio/{huds,actors,weapons,fx}/<name>.<domain>.json`):
+
+```powershell
+doomforge compose init <hud|enemy|weapon|fx> <mod-dir> [--name <slug>] [--template <id>] [--json]
+doomforge compose preview <hud|enemy|weapon|fx> [<mod-dir>] [--file <sidecar-json> | --doc-json <json> | --name <slug>] [--json]
+doomforge compose compile [<hud|enemy|weapon|fx>] <mod-dir> [--file <sidecar-json> | --name <slug>] [--json]
+```
+
+Supported domain starter templates (`16` total):
+
+- **`hud`:** `visor_combat`, `boss_arena_hud`, `arcade_terminal_3d`, `coop_squad_hud`
+- **`enemy`:** `kitbash_shield_knight`, `kitbash_cyber_imp`, `custom_rig_boss`, `flying_artillery`
+- **`weapon`:** `plasma_burst_rifle`, `tactical_scatter_shotgun`, `arc_rail_cannon`, `melee_crucible`
+- **`fx`:** `vortex_portal_fga`, `plasma_muzzle_burst`, `hellfire_updraft`, `gore_blood_mist`
+
+---
+
 ### `doomforge sandbox`
 
 Synthesize a deterministic 1-click ephemeral SnapMap test `.rawmap` (`ind_totally_blank_room_4x` or custom room module) in `%TEMP%\doomforge-sandbox\` (or `--out <path>`) with embedded format-3 Rule-46 mod dependency headers and zero user-folder side effects:
@@ -201,7 +235,7 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 
 `doomforge mcp [--doom <root>] [--mods <root>]` runs a resident JSON-RPC 2.0 MCP server (`protocolVersion: "2024-11-05"`) over binary `stdin`/`stdout`. It automatically detects and replies in the caller's framing mode (`Content-Length: <N>\r\n\r\n` or newline-delimited JSON-RPC 2.0).
 
-### Exposed MCP Tools (`16` Tools in `tools/list`)
+### Exposed MCP Tools (`18` Tools in `tools/list`)
 
 | Tool Name | Required Arguments | Optional Arguments | Purpose |
 |---|---|---|---|
@@ -221,10 +255,12 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 | `doomforge_vscript_catalog` | -- | `query`, `module`, `realm` | Query the 784+ Snapmap+ Engine API + 16 SDK Kit + Structural visual node catalog. |
 | `doomforge_vscript_compile` | *(one of `path`, `doc_path`, `mod_dir`)* | `mod_dir`, `all` | Validate and compile `.graph.json`, `.state.json`, or `.timeline.json` visual documents into Lua 5.4.9 + sourcemaps and CST-merged `.decl` files. |
 | `doomforge_vscript_inspect` | *(one of `lua_path`, `path`, `rel_path`)* | `mod_dir`, `rel_path` | Read-only structural inspection of any `.lua` script (`requires`, `enemies`, `weapons`, `events`, `api_calls`, `realm_summary`, `node_line_map`). |
+| `doomforge_world_builder` | `action`, `mod_dir` | `room_name`, `template_id`, `op`, `stroke`, `nav_hull` | Initialize, mutate CSG/volumes, sculpt 3D terrain, preview AAS2 navmesh & traversal arcs, or export `.map` + 6-stage SnapMap room module. |
+| `doomforge_compose_entity` | `action` | `domain`, `mod_dir`, `name`, `template_id`, `sidecar_path`, `doc_json` | Initialize, preview, or compile visual `.hud.json`, `.enemy.json`, `.weapon.json`, and `.fx.json` sidecars into Rule-46 assets and co-op Lua scripts. |
 
 ### Exposed MCP Resources (`resources/list` & `resources/read`)
 
-- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`16`).
+- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`18`).
 - `doomforge://catalog/converters` -- Full catalog of all 17 converter verbs, inputs, outputs, and examples.
 - `doomforge://catalog/templates` -- Catalog of all 7 Rule-46 project starter templates.
 - `doomforge://stock/<resource_path>` -- Query existence and byte size of any stock resource inside DOOM 2016's `gameresources` / `snap_gameresources` archives.

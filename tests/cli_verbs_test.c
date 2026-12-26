@@ -554,6 +554,68 @@ int main(int argc, char **argv)
               "vscript inspect detected visual sidecar on generated Lua");
         df_json_free(doc);
         proc_res_free(&r);
+
+        /* Phase 7 `doomforge worldedit` & `doomforge compose` CLI verbs */
+        CHECK(run_exe_capture(exe_path, "worldedit --help", &r) && r.exit_code == 0, "worldedit --help exit 0");
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "worldedit preview \"%s\" --room arena_01 --hull monster48 --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "worldedit preview --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "command", ""), "worldedit") == 0 &&
+              df_json_get(doc, "preview") != NULL,
+              "worldedit preview returned structured JSON payload");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "worldedit mutate \"%s\" --room arena_01 --op \"{}\" --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "worldedit mutate --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "action", ""), "mutate") == 0,
+              "worldedit mutate returned structured JSON payload");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        {
+            char comp_mod[MAX_PATH + 96];
+            snprintf(comp_mod, sizeof(comp_mod), "%s\\cli_compose_mod", root_tmp);
+
+            snprintf(cmd, sizeof(cmd), "compose init fx \"%s\" --name rift_portal --template vortex_portal_fga --json", comp_mod);
+            CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "compose init fx --json exit 0");
+            doc = df_json_parse(r.out, r.out_len, NULL, 0);
+            CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+                  strcmp(df_json_str(doc, "domain", ""), "fx") == 0,
+                  "compose init fx returned ok=true");
+            df_json_free(doc);
+            proc_res_free(&r);
+
+            snprintf(cmd, sizeof(cmd), "compose preview fx \"%s\" --name rift_portal --json", comp_mod);
+            CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "compose preview fx --json exit 0");
+            doc = df_json_parse(r.out, r.out_len, NULL, 0);
+            CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_get(doc, "preview") != NULL,
+                  "compose preview fx returned 3D particle & vector-field preview");
+            df_json_free(doc);
+            proc_res_free(&r);
+
+            snprintf(cmd, sizeof(cmd), "compose compile fx \"%s\" --name rift_portal --json", comp_mod);
+            CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "compose compile fx --json exit 0");
+            doc = df_json_parse(r.out, r.out_len, NULL, 0);
+            CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+                  df_json_i64(doc, "files_written", 0) >= 4,
+                  "compose compile fx emitted effects, particles, .fga, and Lua script");
+            df_json_free(doc);
+            proc_res_free(&r);
+
+            snprintf(cmd, sizeof(cmd), "audit \"%s\" --coop --json", comp_mod);
+            CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "audit --coop passes on CLI-composed FX mod");
+            proc_res_free(&r);
+
+            snprintf(cmd, sizeof(cmd), "sim \"%s\" --coop --ticks 60 --json", comp_mod);
+            CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "sim --coop passes on CLI-composed FX mod");
+            proc_res_free(&r);
+        }
     }
 
     remove_tree_ascii(root_tmp);
