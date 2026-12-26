@@ -8,6 +8,7 @@
 - stb/stb_image.h (278442 bytes, SHA-256 dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h
 - stb/stb_image_write.h (80947 bytes, SHA-256 5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image_write.h
 - stb/stb_dxt.h (28421 bytes, SHA-256 8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_dxt.h
+- stb/stb_truetype.h (209182 bytes, SHA-256 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_truetype.h
 - stb/stb_vorbis.c (199371 bytes, SHA-256 97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_vorbis.c
 - stb/LICENSE (2588 bytes, SHA-256 eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/LICENSE
 - dr_libs/dr_wav.h (347697 bytes, SHA-256 b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969) from https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_wav.h
