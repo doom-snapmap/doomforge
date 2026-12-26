@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -168,6 +169,108 @@ static const TemplateCase kCases[16] = {
     { "fx",     "gore_blood_mist",          "arterial_mist",   "p7fxs004" }
 };
 
+static bool write_test_rig_glb(const std::string &abs_path)
+{
+    auto put_le32 = [](uint8_t *p, uint32_t v) {
+        p[0] = static_cast<uint8_t>(v & 0xFFu);
+        p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+        p[2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+        p[3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+    };
+    struct Vtx { float pos[3]; float nrm[3]; float uv[2]; uint16_t j[4]; float w[4]; };
+    std::vector<Vtx> verts(3);
+    verts[0] = { { 0, 0, 0 }, { 0, 0, 1 }, { 0, 0 }, { 0, 0, 0, 0 }, { 1, 0, 0, 0 } };
+    verts[1] = { { 20, 0, 0 }, { 0, 0, 1 }, { 1, 0 }, { 1, 0, 0, 0 }, { 1, 0, 0, 0 } };
+    verts[2] = { { 10, 80, 0 }, { 0, 0, 1 }, { 0.5f, 1 }, { 2, 0, 0, 0 }, { 1, 0, 0, 0 } };
+    uint16_t indices[3] = { 0, 1, 2 };
+    std::vector<float> ibms(7 * 16, 0.0f);
+    for (int j = 0; j < 7; ++j) {
+        ibms[j * 16 + 0] = 1.0f; ibms[j * 16 + 5] = 1.0f;
+        ibms[j * 16 + 10] = 1.0f; ibms[j * 16 + 15] = 1.0f;
+    }
+    std::vector<uint8_t> bin;
+    auto push_bin = [&](const void *ptr, size_t sz) -> std::pair<size_t, size_t> {
+        while (bin.size() % 4u != 0u) bin.push_back(0u);
+        size_t off = bin.size();
+        const uint8_t *b = static_cast<const uint8_t *>(ptr);
+        bin.insert(bin.end(), b, b + sz);
+        return { off, sz };
+    };
+    std::vector<float> pos, nrm, uv, wgt;
+    std::vector<uint16_t> jnt;
+    for (const auto &v : verts) {
+        pos.insert(pos.end(), { v.pos[0], v.pos[1], v.pos[2] });
+        nrm.insert(nrm.end(), { v.nrm[0], v.nrm[1], v.nrm[2] });
+        uv.insert(uv.end(), { v.uv[0], v.uv[1] });
+        jnt.insert(jnt.end(), { v.j[0], v.j[1], v.j[2], v.j[3] });
+        wgt.insert(wgt.end(), { v.w[0], v.w[1], v.w[2], v.w[3] });
+    }
+    auto bv0 = push_bin(pos.data(), pos.size() * 4u);
+    auto bv1 = push_bin(nrm.data(), nrm.size() * 4u);
+    auto bv2 = push_bin(uv.data(), uv.size() * 4u);
+    auto bv3 = push_bin(jnt.data(), jnt.size() * 2u);
+    auto bv4 = push_bin(wgt.data(), wgt.size() * 4u);
+    auto bv5 = push_bin(indices, sizeof(indices));
+    auto bv6 = push_bin(ibms.data(), ibms.size() * 4u);
+    while (bin.size() % 4u != 0u) bin.push_back(0u);
+
+    std::ostringstream js;
+    js << "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,7]}],"
+       << "\"nodes\":["
+       << "{\"name\":\"pelvis\",\"translation\":[0,38,0],\"children\":[1,6]},"
+       << "{\"name\":\"chest\",\"translation\":[0,18,0],\"children\":[2,3,4]},"
+       << "{\"name\":\"head\",\"translation\":[0,18,1]},"
+       << "{\"name\":\"arm_l\",\"translation\":[-16,2,0]},"
+       << "{\"name\":\"arm_r\",\"translation\":[16,2,0],\"children\":[5]},"
+       << "{\"name\":\"elbow_r\",\"translation\":[10,0,2]},"
+       << "{\"name\":\"leg_anchor\",\"translation\":[0,-18,0]},"
+       << "{\"name\":\"boss_mesh\",\"mesh\":0,\"skin\":0}],"
+       << "\"skins\":[{\"joints\":[0,1,2,3,4,5,6],\"inverseBindMatrices\":6,\"skeleton\":0}],"
+       << "\"meshes\":[{\"name\":\"body\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":3,\"WEIGHTS_0\":4},\"indices\":5}]}],"
+       << "\"buffers\":[{\"byteLength\":" << bin.size() << "}],"
+       << "\"bufferViews\":["
+       << "{\"buffer\":0,\"byteOffset\":" << bv0.first << ",\"byteLength\":" << bv0.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv1.first << ",\"byteLength\":" << bv1.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv2.first << ",\"byteLength\":" << bv2.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv3.first << ",\"byteLength\":" << bv3.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv4.first << ",\"byteLength\":" << bv4.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv5.first << ",\"byteLength\":" << bv5.second << "},"
+       << "{\"buffer\":0,\"byteOffset\":" << bv6.first << ",\"byteLength\":" << bv6.second << "}],"
+       << "\"accessors\":["
+       << "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[20,80,0]},"
+       << "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+       << "{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},"
+       << "{\"bufferView\":3,\"componentType\":5123,\"count\":3,\"type\":\"VEC4\"},"
+       << "{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
+       << "{\"bufferView\":5,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
+       << "{\"bufferView\":6,\"componentType\":5126,\"count\":7,\"type\":\"MAT4\"}]}";
+    std::string j = js.str();
+    while (j.size() % 4u != 0u) j.push_back(' ');
+    uint32_t total = 12u + 8u + static_cast<uint32_t>(j.size()) + 8u + static_cast<uint32_t>(bin.size());
+    std::vector<uint8_t> glb(total);
+    put_le32(glb.data() + 0, 0x46546C67u);
+    put_le32(glb.data() + 4, 2u);
+    put_le32(glb.data() + 8, total);
+    put_le32(glb.data() + 12, static_cast<uint32_t>(j.size()));
+    put_le32(glb.data() + 16, 0x4E4F534Au);
+    std::memcpy(glb.data() + 20, j.data(), j.size());
+    size_t bh = 20u + j.size();
+    put_le32(glb.data() + bh + 0, static_cast<uint32_t>(bin.size()));
+    put_le32(glb.data() + bh + 4, 0x004E4942u);
+    std::memcpy(glb.data() + bh + 8, bin.data(), bin.size());
+    for (size_t i = 0; i < abs_path.size(); ++i) {
+        if (abs_path[i] == '\\' || abs_path[i] == '/') {
+            std::string dir = abs_path.substr(0, i);
+            if (dir.size() > 2u) CreateDirectoryA(dir.c_str(), nullptr);
+        }
+    }
+    std::FILE *fp = nullptr;
+    if (fopen_s(&fp, abs_path.c_str(), "wb") != 0 || !fp) return false;
+    std::fwrite(glb.data(), 1, glb.size(), fp);
+    std::fclose(fp);
+    return true;
+}
+
 } /* namespace */
 
 int main()
@@ -268,6 +371,27 @@ int main()
                       prev.find("\"peak_hdr_color2\":0") == std::string::npos,
                       (label + ": FX preview evaluated 3D particles, ribbons, .fga velocity arrows & non-zero HDR color2").c_str());
             }
+        }
+
+        /* For custom_rig_boss: verify missing rig source fails honestly with DF_COMPOSER_MISSING_RIG_SOURCE,
+         * then supply an explicit test .glb fixture file in the temp test folder before compiling. */
+        if (std::strcmp(tc.template_id, "custom_rig_boss") == 0) {
+            df_composer_report_t miss_rep{};
+            df_diag_list_t md{};
+            df_diag_list_init(&md);
+            int mok = df_composer_compile_doc(&core, mod_dir.c_str(), sidecar_abs, &miss_rep, &md);
+            bool saw_missing = false;
+            for (size_t i = 0; i < md.count; ++i) {
+                if (md.items[i].code && std::strcmp(md.items[i].code, "DF_COMPOSER_MISSING_RIG_SOURCE") == 0) {
+                    saw_missing = true;
+                }
+            }
+            CHECK(mok == 0 && saw_missing,
+                  (label + ": missing custom_rig .glb fails with DF_COMPOSER_MISSING_RIG_SOURCE").c_str());
+            df_diag_list_free(&md);
+
+            std::string fixture_glb = join_win(mod_dir, std::string(".studio/sources/actors/") + tc.asset_slug + ".glb");
+            CHECK(write_test_rig_glb(fixture_glb), (label + ": wrote test .glb fixture").c_str());
         }
 
         /* 4. Compile visual sidecar into Rule-46 declarations, scripts & binaries */

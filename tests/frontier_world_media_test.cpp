@@ -291,6 +291,97 @@ bool verify_zip_and_extract(const std::vector<uint8_t> &z, const char *want_entr
  * 1. Studio 3 ("kiosk") Tests: Cursor Kiosk, BSW v23, Bink2 & .sh_prefab.zip
  * ========================================================================= */
 
+/* Test-only Bink2 ("KB2j") fixture builder (kept strictly inside test file). */
+void write_test_bink2_fixture(const std::string &abs_path, uint32_t width, uint32_t height,
+                              uint32_t frame_count, uint32_t fps_num, uint32_t fps_den,
+                              bool corrupt_size_field = false)
+{
+    std::vector<uint8_t> b;
+    const uint32_t payload_bytes = 64u;
+    uint32_t size_field = (44u - 8u + payload_bytes) + (corrupt_size_field ? 123u : 0u);
+    auto put32 = [&](uint32_t v) {
+        b.push_back(static_cast<uint8_t>(v & 0xFFu));
+        b.push_back(static_cast<uint8_t>((v >> 8u) & 0xFFu));
+        b.push_back(static_cast<uint8_t>((v >> 16u) & 0xFFu));
+        b.push_back(static_cast<uint8_t>((v >> 24u) & 0xFFu));
+    };
+    b.push_back('K'); b.push_back('B'); b.push_back('2'); b.push_back('j');
+    put32(size_field);
+    put32(frame_count);
+    put32(16384u);
+    put32(frame_count);
+    put32(width);
+    put32(height);
+    put32(fps_num);
+    put32(fps_den);
+    put32(0u);
+    put32(1u);
+    for (uint32_t i = 0; i < payload_bytes; ++i) b.push_back(static_cast<uint8_t>((i * 29u + 7u) & 0xFFu));
+    ensure_dirs_for(abs_path);
+    std::FILE *fp = nullptr;
+    if (fopen_s(&fp, abs_path.c_str(), "wb") == 0 && fp) {
+        std::fwrite(b.data(), 1, b.size(), fp);
+        std::fclose(fp);
+    }
+}
+
+/* Test-only 48 kHz PCM16 RIFF WAV fixture builder. */
+void write_test_wav_fixture(const std::string &abs_path, uint16_t channels, uint32_t frames, double freq_hz)
+{
+    const uint32_t sr = 48000u;
+    const uint32_t data_bytes = frames * static_cast<uint32_t>(channels) * 2u;
+    std::vector<uint8_t> buf;
+    auto put16 = [&](uint16_t v) {
+        buf.push_back(static_cast<uint8_t>(v & 0xFFu));
+        buf.push_back(static_cast<uint8_t>((v >> 8u) & 0xFFu));
+    };
+    auto put32 = [&](uint32_t v) {
+        put16(static_cast<uint16_t>(v & 0xFFFFu));
+        put16(static_cast<uint16_t>(v >> 16u));
+    };
+    buf.insert(buf.end(), { 'R','I','F','F' });
+    put32(36u + data_bytes);
+    buf.insert(buf.end(), { 'W','A','V','E','f','m','t',' ' });
+    put32(16u);
+    put16(1u); /* PCM */
+    put16(channels);
+    put32(sr);
+    put32(sr * static_cast<uint32_t>(channels) * 2u);
+    put16(static_cast<uint16_t>(channels * 2u));
+    put16(16u);
+    buf.insert(buf.end(), { 'd','a','t','a' });
+    put32(data_bytes);
+    for (uint32_t i = 0; i < frames; ++i) {
+        double t = static_cast<double>(i) / static_cast<double>(sr);
+        int16_t s = static_cast<int16_t>(std::sin(2.0 * 3.14159265358979323846 * freq_hz * t) * 12000.0);
+        for (uint16_t c = 0; c < channels; ++c) put16(static_cast<uint16_t>(s));
+    }
+    ensure_dirs_for(abs_path);
+    std::FILE *fp = nullptr;
+    if (fopen_s(&fp, abs_path.c_str(), "wb") == 0 && fp) {
+        std::fwrite(buf.data(), 1, buf.size(), fp);
+        std::fclose(fp);
+    }
+}
+
+bool has_diag_code(const df_diag_list_t *d, const char *code)
+{
+    if (!d || !code) return false;
+    for (size_t i = 0; i < d->count; ++i) {
+        if (d->items[i].code && std::strcmp(d->items[i].code, code) == 0) return true;
+    }
+    return false;
+}
+
+void replace_all_str(std::string &s, const std::string &from, const std::string &to)
+{
+    size_t pos = 0;
+    while ((pos = s.find(from, pos)) != std::string::npos) {
+        s.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+}
+
 void test_studio3_kiosk_and_prefab_kits(df_core_ctx_t *core, const std::string &root)
 {
     /* 1A. Zero-Flash Pure-Lua Cursor Touchscreen (armory_upgrade_kiosk) */
@@ -412,6 +503,34 @@ void test_studio3_kiosk_and_prefab_kits(df_core_ctx_t *core, const std::string &
               "security_bink2_monitor init succeeded");
 
         std::string sc_txt = read_text(mod_dir + "\\.studio\\frontier\\kiosk\\cctv_mon.kiosk.json");
+        std::string bk2_path = mod_dir + "\\.studio\\sources\\video\\cctv_mon.bk2";
+
+        /* Missing .bk2 MUST fail preview and compile with DF_KIOSK_VIDEO_MISSING */
+        {
+            df_diag_list_t mdiags{};
+            df_diag_list_init(&mdiags);
+            df_frontier_report_t mrep{};
+            int mok = df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &mrep, &mdiags);
+            CHECK(mok == 0 && has_diag_code(&mdiags, "DF_KIOSK_VIDEO_MISSING"),
+                  "missing Bink2 .bk2 fails compile with DF_KIOSK_VIDEO_MISSING");
+            df_diag_list_free(&mdiags);
+        }
+
+        /* Corrupt .bk2 (bad size field / 0 frames) MUST fail compile with DF_KIOSK_VIDEO_INVALID */
+        {
+            write_test_bink2_fixture(bk2_path, 1280u, 720u, 0u, 30u, 1u, true);
+            df_diag_list_t idiags{};
+            df_diag_list_init(&idiags);
+            df_frontier_report_t irep{};
+            int iok = df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &irep, &idiags);
+            CHECK(iok == 0 && has_diag_code(&idiags, "DF_KIOSK_VIDEO_INVALID"),
+                  "corrupt Bink2 .bk2 fails compile with DF_KIOSK_VIDEO_INVALID");
+            df_diag_list_free(&idiags);
+        }
+
+        /* Write valid test .bk2 fixture in temp test directory */
+        write_test_bink2_fixture(bk2_path, 1280u, 720u, 120u, 30u, 1u, false);
+
         char *prev_js = df_frontier_preview_json(core, mod_dir.c_str(), "kiosk", sc_txt.c_str(), &diags);
         CHECK(prev_js != nullptr, "Bink2 preview JSON returned");
         if (prev_js) {
@@ -429,6 +548,9 @@ void test_studio3_kiosk_and_prefab_kits(df_core_ctx_t *core, const std::string &
         df_frontier_report_t rep{};
         CHECK(df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &rep, &diags) == 1,
               "security_bink2_monitor compile succeeded");
+        std::vector<uint8_t> staged_bk2;
+        CHECK(read_bytes(mod_dir + "\\.studio\\media\\video\\cctv_mon.bk2", staged_bk2) && staged_bk2.size() == 108u,
+              "real Bink2 .bk2 staged to .studio/media/video/cctv_mon.bk2");
         std::string vmat = read_text(mod_dir + "\\materials\\cctv_mon_video.decl");
         CHECK(vmat.find("videoMap") != std::string::npos, "materials/<slug>_video.decl carries videoMap stage");
 
@@ -530,7 +652,25 @@ void test_studio4_narrative_music_dialogue_codex(df_core_ctx_t *core, const std:
                                    sc_rel, sizeof(sc_rel), &diags) == 1,
               "sentinel_combat_stems init succeeded");
 
-        std::string sc_txt = read_text(mod_dir + "\\.studio\\frontier\\narrative\\sentinel_ost.music.json");
+        std::string sc_abs = mod_dir + "\\.studio\\frontier\\narrative\\sentinel_ost.music.json";
+        std::string sc_txt = read_text(sc_abs);
+
+        /* Missing WAV source MUST fail compile with DF_AUDIO_SOURCE_MISSING (never synthesize sine wave). */
+        {
+            df_diag_list_t mdiags{};
+            df_diag_list_init(&mdiags);
+            df_frontier_report_t mrep{};
+            int mok = df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &mrep, &mdiags);
+            CHECK(mok == 0 && has_diag_code(&mdiags, "DF_AUDIO_SOURCE_MISSING"),
+                  "music stem without wavPath or stock soundEvent fails with DF_AUDIO_SOURCE_MISSING");
+            df_diag_list_free(&mdiags);
+        }
+
+        /* Write an explicit stereo PCM16 WAV fixture and bind every stem to it. */
+        write_test_wav_fixture(mod_dir + "\\.studio\\sources\\audio\\sentinel_stem.wav", 2u, 16000u, 220.0);
+        replace_all_str(sc_txt, "\"wavPath\": \"\"", "\"wavPath\": \".studio/sources/audio/sentinel_stem.wav\"");
+        write_text(sc_abs, sc_txt);
+
         char *prev_js = df_frontier_preview_json(core, mod_dir.c_str(), "narrative", sc_txt.c_str(), &diags);
         CHECK(prev_js != nullptr, "music preview JSON returned");
         if (prev_js) {
@@ -577,7 +717,26 @@ void test_studio4_narrative_music_dialogue_codex(df_core_ctx_t *core, const std:
                                    sc_rel, sizeof(sc_rel), &diags) == 1,
               "dialogue init succeeded");
 
-        std::string sc_txt = read_text(mod_dir + "\\.studio\\frontier\\narrative\\" + dlg_slugs[di] + ".dialogue.json");
+        std::string sc_abs = mod_dir + "\\.studio\\frontier\\narrative\\" + dlg_slugs[di] + ".dialogue.json";
+        std::string sc_txt = read_text(sc_abs);
+
+        /* Missing WAV source MUST fail dialogue compile with DF_AUDIO_SOURCE_MISSING. */
+        {
+            df_diag_list_t mdiags{};
+            df_diag_list_init(&mdiags);
+            df_frontier_report_t mrep{};
+            int mok = df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &mrep, &mdiags);
+            CHECK(mok == 0 && has_diag_code(&mdiags, "DF_AUDIO_SOURCE_MISSING"),
+                  "dialogue line without wavPath or stock soundEvent fails with DF_AUDIO_SOURCE_MISSING");
+            df_diag_list_free(&mdiags);
+        }
+
+        /* Write an explicit mono PCM16 WAV fixture and bind the dialogue line to it. */
+        write_test_wav_fixture(mod_dir + "\\.studio\\sources\\audio\\" + dlg_slugs[di] + ".wav", 1u, 16000u, 440.0);
+        replace_all_str(sc_txt, "\"wavPath\": \"\"",
+                        std::string("\"wavPath\": \".studio/sources/audio/") + dlg_slugs[di] + ".wav\"");
+        write_text(sc_abs, sc_txt);
+
         char *prev_js = df_frontier_preview_json(core, mod_dir.c_str(), "narrative", sc_txt.c_str(), &diags);
         CHECK(prev_js != nullptr, "dialogue preview JSON returned");
         if (prev_js) {

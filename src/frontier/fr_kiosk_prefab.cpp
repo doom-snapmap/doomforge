@@ -969,57 +969,6 @@ namespace {
 
 static constexpr double kPi = 3.14159265358979323846;
 
-/* Build a valid 44-byte Bink2 ("KB2j") header + deterministic stub payload so offline
- * header magic, dimensions, frame rate, and audio track inspection work hermetically. */
-void build_synthetic_bink2_header(uint32_t width, uint32_t height,
-                                  uint32_t frame_count, uint32_t fps_num, uint32_t fps_den,
-                                  std::vector<uint8_t> &out_bk2)
-{
-    out_bk2.clear();
-    if (width == 0) width = 1280u;
-    if (height == 0) height = 720u;
-    if (frame_count == 0) frame_count = 120u;
-    if (fps_num == 0) fps_num = 30u;
-    if (fps_den == 0) fps_den = 1u;
-
-    const uint32_t payload_bytes = 64u;
-    const uint32_t file_size_field = 44u - 8u + payload_bytes; /* RAD Bink2 stores file_size - 8 at offset 4 */
-
-    auto put32 = [&](uint32_t v) {
-        out_bk2.push_back(static_cast<uint8_t>(v & 0xFFu));
-        out_bk2.push_back(static_cast<uint8_t>((v >> 8u) & 0xFFu));
-        out_bk2.push_back(static_cast<uint8_t>((v >> 16u) & 0xFFu));
-        out_bk2.push_back(static_cast<uint8_t>((v >> 24u) & 0xFFu));
-    };
-
-    /* 0x00: Magic "KB2j" (Bink 2.2+) */
-    out_bk2.push_back('K'); out_bk2.push_back('B'); out_bk2.push_back('2'); out_bk2.push_back('j');
-    /* 0x04: File size minus 8 */
-    put32(file_size_field);
-    /* 0x08: Frame count */
-    put32(frame_count);
-    /* 0x0C: Largest frame size in bytes */
-    put32(16384u);
-    /* 0x10: Internal frame count */
-    put32(frame_count);
-    /* 0x14: Video width */
-    put32(width);
-    /* 0x18: Video height */
-    put32(height);
-    /* 0x1C: FPS dividend (numerator) */
-    put32(fps_num);
-    /* 0x20: FPS divisor (denominator) */
-    put32(fps_den);
-    /* 0x24: Video flags */
-    put32(0x00000000u);
-    /* 0x28: Audio track count */
-    put32(1u);
-    /* 0x2C..0x6B: Frame offset table & audio track descriptor stub */
-    for (uint32_t i = 0; i < payload_bytes; ++i) {
-        out_bk2.push_back(static_cast<uint8_t>((i * 29u + 7u) & 0xFFu));
-    }
-}
-
 JVal inspect_bink2_bytes(const std::vector<uint8_t> &b, const std::string &path_label)
 {
     JVal r = JVal::make_obj();
@@ -1041,6 +990,7 @@ JVal inspect_bink2_bytes(const std::vector<uint8_t> &b, const std::string &path_
     bool magic_ok = (b[0] == 'K' && b[1] == 'B' && b[2] == '2' &&
                      b[3] >= 'a' && b[3] <= 'z');
     uint32_t fsz_m8 = rd32(4u);
+    bool size_ok = (b.size() == static_cast<size_t>(fsz_m8) + 8u);
     uint32_t frames = rd32(8u);
     uint32_t max_fr = rd32(12u);
     uint32_t width  = rd32(20u);
@@ -1052,7 +1002,7 @@ JVal inspect_bink2_bytes(const std::vector<uint8_t> &b, const std::string &path_
     double fps = (fps_d > 0u) ? (static_cast<double>(fps_n) / static_cast<double>(fps_d)) : 0.0;
     bool dims_ok = (width >= 16u && width <= 8192u && height >= 16u && height <= 8192u && frames >= 1u && fps > 0.1);
 
-    r.set("valid", JVal::make_bool(magic_ok && dims_ok));
+    r.set("valid", JVal::make_bool(magic_ok && size_ok && dims_ok));
     r.set("magic", JVal::make_str(magic));
     r.set("header_size_field", JVal::make_int(fsz_m8));
     r.set("frame_count", JVal::make_int(frames));
@@ -1613,16 +1563,23 @@ JVal evaluate_kiosk_preview_dom(const char *mod_dir_opt, const JVal &doc, df_dia
             loaded = file_exists_abs(bk2_abs) && read_bytes_abs(bk2_abs, bk2_bytes);
         }
         if (!loaded) {
-            /* Inspect default synthesized Bink2 header when preview runs prior to disk write */
-            build_synthetic_bink2_header(1280u, 720u, 120u, 30u, 1u, bk2_bytes);
+            df_diag_add(diags, 3, DF_SEV_ERROR, "DF_KIOSK_VIDEO_MISSING", bk2_rel.c_str(), 0,
+                        "Bink2 (.bk2) source video file does not exist on disk.");
+            JVal b2 = JVal::make_obj();
+            b2.set("path", JVal::make_str(bk2_rel));
+            b2.set("valid", JVal::make_bool(false));
+            b2.set("from_disk", JVal::make_bool(false));
+            b2.set("error", JVal::make_cstr("Bink2 source video file is missing."));
+            out.set("bink2_info", std::move(b2));
+        } else {
+            JVal b2 = inspect_bink2_bytes(bk2_bytes, bk2_rel);
+            b2.set("from_disk", JVal::make_bool(true));
+            if (!b2.bool_or("valid", false)) {
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_KIOSK_VIDEO_INVALID", bk2_rel.c_str(), 0,
+                            "Invalid Bink2 (.bk2) file (expected KB2a..KB2z, size == rd32(0x04)+8, frame_count > 0).");
+            }
+            out.set("bink2_info", std::move(b2));
         }
-        JVal b2 = inspect_bink2_bytes(bk2_bytes, bk2_rel);
-        b2.set("from_disk", JVal::make_bool(loaded));
-        if (!b2.bool_or("valid", false)) {
-            df_diag_add(diags, 3, DF_SEV_ERROR, "DF_FRONTIER_BINK2_INVALID_HEADER", bk2_rel.c_str(), 0,
-                        "Invalid Bink2 (.bk2) header magic or dimensions (expected KB2a..KB2z).");
-        }
-        out.set("bink2_info", std::move(b2));
     }
 
     return out;
@@ -1888,8 +1845,8 @@ std::string build_kiosk_lua_script(const std::string &slug, const JVal &doc, con
         "    end\n"
         "end)\n\n"
         "on.tick(function()\n"
-        "    if not hud then return end\n"
-        "    if g_cursor_active and ui and type(ui.set_cursor) == \"function\" then\n"
+        "    if not g_cursor_active then return end\n"
+        "    if ui and type(ui.set_cursor) == \"function\" then\n"
         "        ui.set_cursor(true)\n"
         "    end\n"
         "    local cx, cy, clicked = 0.5, 0.5, false\n"
@@ -1902,9 +1859,6 @@ std::string build_kiosk_lua_script(const std::string &slug, const JVal &doc, con
         "    for i = 1, #HOTSPOTS do\n"
         "        local h = HOTSPOTS[i]\n"
         "        local hovered = hit_test_hotspot(h, cx, cy)\n"
-        "        if type(hud.box) == \"function\" and h.shape == \"rect\" then\n"
-        "            hud.box(h.x * 1280, h.y * 720, h.w * 1280, h.h * 720, 0.12, hovered and 0.85 or 0.55, 0.95, 0.85)\n"
-        "        end\n"
         "        if hovered and clicked then\n"
         "            client_click_hotspot(h.id)\n"
         "        end\n"
@@ -2020,20 +1974,6 @@ int kiosk_init_doc(df_core_ctx_t *core_opt, const char *mod_dir, const char *sub
     std::string rel = ".studio/frontier/kiosk/" + slug + ext;
     if (!write_text_tx(mod_dir, rel, json_stringify(doc, true), "frontier.kiosk.init", diags)) {
         return 0;
-    }
-
-    /* When initializing a Bink2 monitor template, also scaffold a deterministic valid KB2j header
-     * in .studio/sources/video/<slug>.bk2 so preview & compile inspect a real on-disk .bk2 stream. */
-    if (!is_kit && to_lower_ascii(doc.str_or("backend", "")) == "bink2_video") {
-        std::string bk2_rel = norm_rel_fwd(doc.str_or("videoBk2Path", (".studio/sources/video/" + slug + ".bk2").c_str()));
-        std::string bk2_abs = join_win_path(mod_dir, bk2_rel);
-        if (!file_exists_abs(bk2_abs)) {
-            std::vector<uint8_t> bk2;
-            build_synthetic_bink2_header(1280u, 720u, 120u, 30u, 1u, bk2);
-            if (!write_bytes_tx(mod_dir, bk2_rel, bk2.data(), bk2.size(), "frontier.kiosk.init_bk2", diags)) {
-                return 0;
-            }
-        }
     }
 
     if (out_sidecar_rel && out_cap > 0) {
@@ -2153,27 +2093,39 @@ int kiosk_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
             artifact_rel = bswf_rel;
         }
 
-        /* 2b. Bink2 (.bk2) header validation & videoMap material emission */
-        if (is_bink2) {
-            std::string bk2_rel = norm_rel_fwd(doc.str_or("videoBk2Path", (".studio/sources/video/" + slug + ".bk2").c_str()));
-            if (bk2_rel.empty()) bk2_rel = ".studio/sources/video/" + slug + ".bk2";
+        std::string raw_bk2 = norm_rel_fwd(doc.str_or("videoBk2Path", ""));
+        bool has_bk2 = is_bink2 || !raw_bk2.empty();
+
+        /* 2b. Bink2 (.bk2) strict validation & real file staging (no synthetic video fabrication). */
+        if (has_bk2) {
+            std::string bk2_rel = raw_bk2.empty() ? (".studio/sources/video/" + slug + ".bk2") : raw_bk2;
             std::string bk2_abs = join_win_path(mod_dir, bk2_rel);
             if (!file_exists_abs(bk2_abs)) {
-                std::vector<uint8_t> bk2;
-                build_synthetic_bink2_header(1280u, 720u, 120u, 30u, 1u, bk2);
-                if (!write_bytes_tx(mod_dir, bk2_rel, bk2.data(), bk2.size(), "frontier.kiosk.bk2", diags)) {
-                    return 0;
-                }
-                ++files_written;
-            }
-            std::vector<uint8_t> bk2_bytes;
-            if (!read_bytes_abs(bk2_abs, bk2_bytes)) return 0;
-            JVal b2 = inspect_bink2_bytes(bk2_bytes, bk2_rel);
-            if (!b2.bool_or("valid", false)) {
-                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_FRONTIER_BINK2_INVALID", bk2_rel.c_str(), 0,
-                            "Bink2 (.bk2) file failed KB2 header inspection.");
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_KIOSK_VIDEO_MISSING", bk2_rel.c_str(), 0,
+                            "Bink2 (.bk2) source video file does not exist on disk.");
                 return 0;
             }
+            std::vector<uint8_t> bk2_bytes;
+            if (!read_bytes_abs(bk2_abs, bk2_bytes)) {
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_KIOSK_VIDEO_INVALID", bk2_rel.c_str(), 0,
+                            "Failed reading Bink2 (.bk2) source video file.");
+                return 0;
+            }
+            JVal b2 = inspect_bink2_bytes(bk2_bytes, bk2_rel);
+            if (!b2.bool_or("valid", false)) {
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_KIOSK_VIDEO_INVALID", bk2_rel.c_str(), 0,
+                            "Bink2 (.bk2) file failed header validation (expected KB2a..KB2z, file_size == rd32(0x04)+8, frame_count > 0).");
+                return 0;
+            }
+
+            /* Stage validated real .bk2 under .studio/media/video/ (Rule-46 modauthor.c does not yet list
+             * a top-level video/ or videos/ folder for loose .bk2 files). */
+            std::string staged_bk2_rel = ".studio/media/video/" + slug + ".bk2";
+            if (!write_bytes_tx(mod_dir, staged_bk2_rel, bk2_bytes.data(), bk2_bytes.size(),
+                                "frontier.kiosk.bk2", diags)) {
+                return 0;
+            }
+            ++files_written;
 
             std::string mat_rel = "materials/" + slug + "_video.decl";
             char mat_buf[1024];
@@ -2192,7 +2144,7 @@ int kiosk_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
                 static_cast<long long>(b2.int_or("width", 1280)),
                 static_cast<long long>(b2.int_or("height", 720)),
                 b2.num_or("fps", 30.0),
-                escape_decl_str(bk2_rel).c_str());
+                escape_decl_str(staged_bk2_rel).c_str());
 
             if (!write_cooked_decl_merged(mod_dir, mat_rel, mat_buf, "frontier.kiosk.video_mat", nullptr, diags)) {
                 return 0;

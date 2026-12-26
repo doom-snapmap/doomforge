@@ -623,162 +623,6 @@ bool emit_custom_rig_bimage(const char *mod_dir, const std::string &rel, df_diag
     return write_bytes_transactional(mod_dir, rel, buf, sizeof(buf), "composer.enemy.bimage", diags);
 }
 
-/* Synthesize a clean skinned multi-bone .glb matching the mapped bone_roles if the user has not
- * yet dropped an external .glb/.fbx at rig_source_path, so custom_rig_boss compiles end-to-end! */
-bool emit_starter_custom_rig_glb(const char *mod_dir, const std::string &rel_glb,
-                                 const JVal &doc, df_diag_list_t *diags)
-{
-    const JVal *br = doc.get("bone_roles");
-    std::string j_hips   = (br && br->is_obj()) ? br->str_or("hips", "pelvis")    : "pelvis";
-    std::string j_spine  = (br && br->is_obj()) ? br->str_or("spine", "chest")    : "chest";
-    std::string j_head   = (br && br->is_obj()) ? br->str_or("head", "head")      : "head";
-    std::string j_hand_l = (br && br->is_obj()) ? br->str_or("hand_l", "arm_l")   : "arm_l";
-    std::string j_hand_r = (br && br->is_obj()) ? br->str_or("hand_r", "arm_r")   : "arm_r";
-    std::string j_muzzle = (br && br->is_obj()) ? br->str_or("muzzle", "elbow_r") : "elbow_r";
-
-    struct Vtx {
-        float pos[3];
-        float nrm[3];
-        float uv[2];
-        uint16_t j[4];
-        float w[4];
-    };
-
-    const float sc = static_cast<float>(std::clamp(doc.num_or("scale", 1.25), 0.5, 2.5));
-    const float x0 = -20.0f * sc, x1 = 20.0f * sc;
-    const float y0 = 0.0f,        y1 = 88.0f * sc;
-    const float z0 = -16.0f * sc, z1 = 16.0f * sc;
-
-    struct FaceDef { float n[3]; float c[4][3]; };
-    const FaceDef faces[6] = {
-        {{ 0, 0, 1}, {{x0,y0,z1}, {x1,y0,z1}, {x1,y1,z1}, {x0,y1,z1}}},
-        {{ 0, 0,-1}, {{x1,y0,z0}, {x0,y0,z0}, {x0,y1,z0}, {x1,y1,z0}}},
-        {{ 1, 0, 0}, {{x1,y0,z1}, {x1,y0,z0}, {x1,y1,z0}, {x1,y1,z1}}},
-        {{-1, 0, 0}, {{x0,y0,z0}, {x0,y0,z1}, {x0,y1,z1}, {x0,y1,z0}}},
-        {{ 0, 1, 0}, {{x0,y1,z1}, {x1,y1,z1}, {x1,y1,z0}, {x0,y1,z0}}},
-        {{ 0,-1, 0}, {{x0,y0,z0}, {x1,y0,z0}, {x1,y0,z1}, {x0,y0,z1}}}
-    };
-
-    std::vector<Vtx> verts;
-    std::vector<uint16_t> indices;
-    for (int f = 0; f < 6; ++f) {
-        uint16_t base = static_cast<uint16_t>(verts.size());
-        const float uvs[4][2] = {{0.1f,0.1f}, {0.9f,0.1f}, {0.9f,0.9f}, {0.1f,0.9f}};
-        for (int k = 0; k < 4; ++k) {
-            Vtx v{};
-            std::memcpy(v.pos, faces[f].c[k], 12);
-            std::memcpy(v.nrm, faces[f].n, 12);
-            v.uv[0] = uvs[k][0];
-            v.uv[1] = uvs[k][1];
-            if (v.pos[1] > 44.0f * sc) {
-                v.j[0] = 1; v.j[1] = 2; v.j[2] = 4; v.j[3] = 0;
-                v.w[0] = 0.60f; v.w[1] = 0.30f; v.w[2] = 0.10f; v.w[3] = 0.0f;
-            } else {
-                v.j[0] = 0; v.j[1] = 1; v.j[2] = 0; v.j[3] = 0;
-                v.w[0] = 0.75f; v.w[1] = 0.25f; v.w[2] = 0.0f; v.w[3] = 0.0f;
-            }
-            verts.push_back(v);
-        }
-        indices.push_back(base + 0); indices.push_back(base + 1); indices.push_back(base + 2);
-        indices.push_back(base + 0); indices.push_back(base + 2); indices.push_back(base + 3);
-    }
-
-    const int num_skin_joints = 7;
-    std::vector<float> ibms(num_skin_joints * 16, 0.0f);
-    for (int j = 0; j < num_skin_joints; ++j) {
-        ibms[j * 16 + 0]  = 1.0f;
-        ibms[j * 16 + 5]  = 1.0f;
-        ibms[j * 16 + 10] = 1.0f;
-        ibms[j * 16 + 15] = 1.0f;
-    }
-
-    std::vector<uint8_t> bin;
-    auto append_aligned = [&](const void *ptr, size_t sz) -> std::pair<size_t, size_t> {
-        while (bin.size() % 4u != 0u) bin.push_back(0u);
-        size_t off = bin.size();
-        const uint8_t *b = static_cast<const uint8_t *>(ptr);
-        bin.insert(bin.end(), b, b + sz);
-        return { off, sz };
-    };
-
-    std::vector<float> pos_buf, nrm_buf, uv_buf, wgt_buf;
-    std::vector<uint16_t> jnt_buf;
-    for (const auto &v : verts) {
-        pos_buf.insert(pos_buf.end(), { v.pos[0], v.pos[1], v.pos[2] });
-        nrm_buf.insert(nrm_buf.end(), { v.nrm[0], v.nrm[1], v.nrm[2] });
-        uv_buf.insert(uv_buf.end(),   { v.uv[0],  v.uv[1] });
-        jnt_buf.insert(jnt_buf.end(), { v.j[0], v.j[1], v.j[2], v.j[3] });
-        wgt_buf.insert(wgt_buf.end(), { v.w[0], v.w[1], v.w[2], v.w[3] });
-    }
-
-    auto bv_pos = append_aligned(pos_buf.data(), pos_buf.size() * 4u);
-    auto bv_nrm = append_aligned(nrm_buf.data(), nrm_buf.size() * 4u);
-    auto bv_uv  = append_aligned(uv_buf.data(),  uv_buf.size()  * 4u);
-    auto bv_jnt = append_aligned(jnt_buf.data(), jnt_buf.size() * 2u);
-    auto bv_wgt = append_aligned(wgt_buf.data(), wgt_buf.size() * 4u);
-    auto bv_idx = append_aligned(indices.data(), indices.size() * 2u);
-    auto bv_ibm = append_aligned(ibms.data(),    ibms.size()    * 4u);
-    while (bin.size() % 4u != 0u) bin.push_back(0u);
-
-    std::ostringstream js;
-    js << "{"
-       << "\"asset\":{\"version\":\"2.0\"},"
-       << "\"scene\":0,"
-       << "\"scenes\":[{\"nodes\":[0,7]}],"
-       << "\"nodes\":["
-       << "{\"name\":\"" << escape_decl_str(j_hips)   << "\",\"translation\":[0,38,0],\"children\":[1,6]},"
-       << "{\"name\":\"" << escape_decl_str(j_spine)  << "\",\"translation\":[0,18,0],\"children\":[2,3,4]},"
-       << "{\"name\":\"" << escape_decl_str(j_head)   << "\",\"translation\":[0,18,1]},"
-       << "{\"name\":\"" << escape_decl_str(j_hand_l) << "\",\"translation\":[-16,2,0]},"
-       << "{\"name\":\"" << escape_decl_str(j_hand_r) << "\",\"translation\":[16,2,0],\"children\":[5]},"
-       << "{\"name\":\"" << escape_decl_str(j_muzzle) << "\",\"translation\":[10,0,2]},"
-       << "{\"name\":\"leg_anchor\",\"translation\":[0,-18,0]},"
-       << "{\"name\":\"boss_skinned_mesh\",\"mesh\":0,\"skin\":0}"
-       << "],"
-       << "\"skins\":[{\"joints\":[0,1,2,3,4,5,6],\"inverseBindMatrices\":6,\"skeleton\":0}],"
-       << "\"meshes\":[{\"name\":\"boss_body\",\"primitives\":[{"
-       << "\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":3,\"WEIGHTS_0\":4},"
-       << "\"indices\":5}]}],"
-       << "\"buffers\":[{\"byteLength\":" << bin.size() << "}],"
-       << "\"bufferViews\":["
-       << "{\"buffer\":0,\"byteOffset\":" << bv_pos.first << ",\"byteLength\":" << bv_pos.second << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_nrm.first << ",\"byteLength\":" << bv_nrm.second << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_uv.first  << ",\"byteLength\":" << bv_uv.second  << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_jnt.first << ",\"byteLength\":" << bv_jnt.second << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_wgt.first << ",\"byteLength\":" << bv_wgt.second << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_idx.first << ",\"byteLength\":" << bv_idx.second << "},"
-       << "{\"buffer\":0,\"byteOffset\":" << bv_ibm.first << ",\"byteLength\":" << bv_ibm.second << "}"
-       << "],"
-       << "\"accessors\":["
-       << "{\"bufferView\":0,\"componentType\":5126,\"count\":" << verts.size() << ",\"type\":\"VEC3\","
-       << "\"min\":[" << x0 << "," << y0 << "," << z0 << "],\"max\":[" << x1 << "," << y1 << "," << z1 << "]},"
-       << "{\"bufferView\":1,\"componentType\":5126,\"count\":" << verts.size() << ",\"type\":\"VEC3\"},"
-       << "{\"bufferView\":2,\"componentType\":5126,\"count\":" << verts.size() << ",\"type\":\"VEC2\"},"
-       << "{\"bufferView\":3,\"componentType\":5123,\"count\":" << verts.size() << ",\"type\":\"VEC4\"},"
-       << "{\"bufferView\":4,\"componentType\":5126,\"count\":" << verts.size() << ",\"type\":\"VEC4\"},"
-       << "{\"bufferView\":5,\"componentType\":5123,\"count\":" << indices.size() << ",\"type\":\"SCALAR\"},"
-       << "{\"bufferView\":6,\"componentType\":5126,\"count\":" << num_skin_joints << ",\"type\":\"MAT4\"}"
-       << "]}";
-
-    std::string json_str = js.str();
-    while (json_str.size() % 4u != 0u) json_str.push_back(' ');
-
-    uint32_t total_len = 12u + 8u + static_cast<uint32_t>(json_str.size()) + 8u + static_cast<uint32_t>(bin.size());
-    std::vector<uint8_t> glb(total_len);
-    put_le32_u8(glb.data() + 0,  0x46546C67u); /* "glTF" */
-    put_le32_u8(glb.data() + 4,  2u);
-    put_le32_u8(glb.data() + 8,  total_len);
-    put_le32_u8(glb.data() + 12, static_cast<uint32_t>(json_str.size()));
-    put_le32_u8(glb.data() + 16, 0x4E4F534Au); /* "JSON" */
-    std::memcpy(glb.data() + 20, json_str.data(), json_str.size());
-    size_t bin_hdr = 20u + json_str.size();
-    put_le32_u8(glb.data() + bin_hdr + 0, static_cast<uint32_t>(bin.size()));
-    put_le32_u8(glb.data() + bin_hdr + 4, 0x004E4942u); /* "BIN\0" */
-    std::memcpy(glb.data() + bin_hdr + 8, bin.data(), bin.size());
-
-    return write_bytes_transactional(mod_dir, rel_glb, glb.data(), glb.size(), "composer.enemy.glb", diags);
-}
-
 std::string normalize_enemy_standin(const std::string &raw)
 {
     std::string s = to_lower_ascii(raw);
@@ -1184,8 +1028,13 @@ int enemy_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir, const std::s
         std::string glb_rel = doc.str_or("rig_source_path", (".studio/sources/actors/" + slug + ".glb").c_str());
         std::string glb_abs = join_win_path(mod_dir, glb_rel);
         if (!file_exists_abs(glb_abs)) {
-            if (!emit_starter_custom_rig_glb(mod_dir, glb_rel, doc, diags)) return 0;
-            ++files_written;
+            char emsg[512];
+            std::snprintf(emsg, sizeof(emsg),
+                          "Custom rig source file '%s' does not exist on disk. Supply a real .glb/.md6mesh asset.",
+                          glb_rel.c_str());
+            df_diag_add(diags, 3, DF_SEV_ERROR, "DF_COMPOSER_MISSING_RIG_SOURCE",
+                        glb_rel.c_str(), 0, emsg);
+            return 0;
         }
 
         std::string bim_rel = "images/" + slug + "_albedo.bimage";
