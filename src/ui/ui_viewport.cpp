@@ -636,15 +636,17 @@ bool df_ui_render_viewport_frame(DfUiApp *app,
                                      width, height, out_rgba.data(), &vdiags);
     df_diag_list_free(&vdiags);
 
-    /* Check if df_render_viewport_rgba wrote real D3D11/WARP pixels vs zeroed stub buffer */
+    /* Use D3D11/WARP output whenever it rendered actual shaded geometry (not a flat clear on an uncooked mod) */
     bool has_d3d11_pixels = false;
-    if (ok != 0) {
-        const uint64_t *q = reinterpret_cast<const uint64_t *>(out_rgba.data());
-        const size_t qcount = byte_len / sizeof(uint64_t);
-        for (size_t i = 0; i < qcount; i++) {
-            if (q[i] != 0ull) {
-                has_d3d11_pixels = true;
-                break;
+    if (ok != 0 && byte_len >= 16u) {
+        const size_t px_count = (size_t)width * (size_t)height;
+        size_t varied = 0;
+        for (size_t p = 1; p < px_count; p++) {
+            if (std::memcmp(&out_rgba[p * 4u], &out_rgba[0], 3u) != 0) {
+                if (++varied > 32u) {
+                    has_d3d11_pixels = true;
+                    break;
+                }
             }
         }
     }
