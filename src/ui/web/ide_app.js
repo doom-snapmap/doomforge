@@ -98,6 +98,7 @@
 
   var state = {
     theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+    windowMaximized: false,
     headlessSmoke: false,
     hasScreenshotTarget: false,
     hasScreenshotDir: false,
@@ -315,6 +316,7 @@
               }
             });
           }
+          viewport.setTargetAsset(sp);
         },
         onStockOverridden: function (msg) {
           var rp = msg.relPath;
@@ -387,6 +389,156 @@
     viewport.requestFrame();
   }
 
+  function applyWindowState(maximized) {
+    state.windowMaximized = !!maximized;
+    var rootEl = byId('ideRoot');
+    if (rootEl) rootEl.classList.toggle('is-maximized', state.windowMaximized);
+    var maxBtn = byId('winMax');
+    if (maxBtn) {
+      var lbl = state.windowMaximized ? 'Restore' : 'Maximize';
+      maxBtn.title = lbl;
+      maxBtn.setAttribute('aria-label', lbl);
+    }
+    var maxUse = byId('winMaxUse');
+    if (maxUse) {
+      maxUse.setAttribute('href', state.windowMaximized ? '#icon-copy' : '#icon-square');
+    }
+  }
+
+  function verifyWindowChromeDom() {
+    var bar = byId('topCommandBar');
+    var wc = byId('winControls');
+    var bMin = byId('winMin');
+    var bMax = byId('winMax');
+    var bClose = byId('winClose');
+    var rz = document.querySelectorAll('#ideRoot > .rz[data-hit]');
+    if (!bar || !wc || !bMin || !bMax || !bClose) {
+      throw new Error('Missing Snapmap+-styled .win-controls (#winMin, #winMax, #winClose) inside #topCommandBar');
+    }
+    if (wc.parentElement !== bar) {
+      throw new Error('.win-controls must sit directly inside #topCommandBar');
+    }
+    if (rz.length !== 8) {
+      throw new Error('Expected 8 frameless resize hit-strips (.rz), got ' + rz.length);
+    }
+    var barRc = bar.getBoundingClientRect();
+    var wcRc = wc.getBoundingClientRect();
+    var closeRc = bClose.getBoundingClientRect();
+    var minW = Math.round(bMin.getBoundingClientRect().width);
+    var maxW = Math.round(bMax.getBoundingClientRect().width);
+    var closeW = Math.round(closeRc.width);
+    var flushTop = Math.round(barRc.top) === 0 && Math.round(wcRc.top) === 0;
+    var flushRight = Math.abs(Math.round(closeRc.right) - Math.round(barRc.right)) <= 1;
+    if (!flushTop || !flushRight || minW !== 42 || maxW !== 42 || closeW !== 42 || Math.round(barRc.height) < 35) {
+      throw new Error('Frameless topCommandBar / .win-controls geometry mismatch: ' + JSON.stringify({
+        barTop: barRc.top, barRight: barRc.right, barHeight: barRc.height,
+        wcTop: wcRc.top, closeRight: closeRc.right, minW: minW, maxW: maxW, closeW: closeW
+      }));
+    }
+    return {
+      barTop: Math.round(barRc.top),
+      barWidth: Math.round(barRc.width),
+      barHeight: Math.round(barRc.height),
+      winControlsFlushRight: flushRight,
+      buttonWidths: [minW, maxW, closeW],
+      resizeStripCount: rz.length
+    };
+  }
+
+  async function runEmptyLaunchHeadlessSmoke() {
+    var receipt = {
+      cmd: 'headlessSmokeDone',
+      ok: false,
+      emptyLaunch: true,
+      theme: state.theme,
+      modDir: state.modDir,
+      activeModLabel: '',
+      windowChrome: null,
+      emptyViewport: null,
+      webglPerf: null,
+      screenshotsCaptured: [],
+      error: ''
+    };
+    try {
+      await waitFrames(80);
+      var chromeInfo = verifyWindowChromeDom();
+      var maxP1 = waitForKind('windowState', 3000);
+      byId('winMax').click();
+      var ws1 = await maxP1;
+      var rzHiddenWhenMax = getComputedStyle(document.querySelector('#ideRoot > .rz')).display === 'none';
+      var iconWhenMax = byId('winMaxUse').getAttribute('href');
+      var maxP2 = waitForKind('windowState', 3000);
+      byId('winMax').click();
+      var ws2 = await maxP2;
+      var iconWhenRestored = byId('winMaxUse').getAttribute('href');
+      if (!ws1.maximized || ws2.maximized || !rzHiddenWhenMax || iconWhenMax !== '#icon-copy' || iconWhenRestored !== '#icon-square') {
+        throw new Error('Window maximize/restore state toggle failed');
+      }
+      chromeInfo.maximizeToggleOk = true;
+      receipt.windowChrome = chromeInfo;
+
+      receipt.activeModLabel = byId('activeModLabel') ? byId('activeModLabel').textContent : '';
+      if (state.modDir !== '' || receipt.activeModLabel !== 'No Mod Open') {
+        throw new Error('Expected cold launch No Mod Open, got modDir=' + state.modDir + ' label=' + receipt.activeModLabel);
+      }
+
+      var vpSt = await viewport.requestFrame();
+      var footerSrc = byId('vpStatSource') ? byId('vpStatSource').textContent : '';
+      var footerTris = byId('vpStatTris') ? byId('vpStatTris').textContent : '';
+      receipt.emptyViewport = {
+        backend: vpSt.backend,
+        tris: vpSt.tris,
+        hasSubject: vpSt.hasSubject,
+        statusLabel: vpSt.statusLabel,
+        footerSource: footerSrc,
+        footerTris: footerTris,
+        nonBlank: vpSt.nonBlank,
+        rgbaFetchCount: vpSt.rgbaFetchCount
+      };
+      if (vpSt.backend !== 'webgl2' || vpSt.tris !== 0 || vpSt.hasSubject ||
+          footerSrc !== 'Empty stage' || footerTris !== '0 tris' || !vpSt.nonBlank || vpSt.rgbaFetchCount !== 0) {
+        throw new Error('Cold-launch empty 3D stage check failed: ' + JSON.stringify(receipt.emptyViewport));
+      }
+
+      /* 30-step WebGL2 orbit check on empty cold-launch stage */
+      var rgba0 = vpSt.rgbaFetchCount;
+      var scene0 = vpSt.sceneFetchCount;
+      var maxMs = 0.0, sumMs = 0.0;
+      for (var step = 0; step < 30; step++) {
+        var ost = await viewport.orbitDelta(6.0, (step % 2 === 0) ? 0.9 : -0.9);
+        if (ost.lastFrameMs > maxMs) maxMs = ost.lastFrameMs;
+        sumMs += ost.lastFrameMs;
+      }
+      var afterOrbit = viewport.getStats();
+      await viewport.resetCamera();
+      receipt.webglPerf = {
+        orbitSteps: 30,
+        avgFrameMs: Math.round((sumMs / 30.0) * 1000) / 1000,
+        maxFrameMs: Math.round(maxMs * 1000) / 1000,
+        rgbaFetchesDuringOrbit: afterOrbit.rgbaFetchCount - rgba0,
+        sceneFetchesDuringOrbit: afterOrbit.sceneFetchCount - scene0
+      };
+      if (receipt.webglPerf.rgbaFetchesDuringOrbit !== 0 ||
+          receipt.webglPerf.sceneFetchesDuringOrbit !== 0 ||
+          receipt.webglPerf.avgFrameMs >= 8.0) {
+        throw new Error('WebGL2 empty-stage orbit perf gate failed: ' + JSON.stringify(receipt.webglPerf));
+      }
+
+      var shotName = state.theme === 'dark' ? 'doomforge_empty_stage_dark.png' : 'doomforge_empty_stage_light.png';
+      if (state.hasScreenshotDir) {
+        await captureNamedScreenshot(shotName);
+        receipt.screenshotsCaptured.push(shotName);
+      } else if (state.hasScreenshotTarget) {
+        await captureNamedScreenshot('');
+      }
+      receipt.ok = true;
+    } catch (err) {
+      receipt.ok = false;
+      receipt.error = String(err && err.message ? err.message : err);
+    }
+    post(receipt);
+  }
+
   /* -------------------------------------------------------------------------
    * App Menus (.app-menus: File, Tools, View, Settings)
    * ------------------------------------------------------------------------- */
@@ -439,7 +591,9 @@
 
   function openProjectFile(relPath) {
     if (!relPath) return;
-    if (state.activeSubTab === 'visual' && state.activeDomain === 'scene') {
+    if (state.activeSubTab === 'visual' &&
+        (state.activeDomain === 'scene' ||
+         (state.activeDomain === 'world' && !/(\.world\.json|\.map)$/i.test(relPath)))) {
       switchSubTab('code');
     }
     post({ cmd: 'readFile', relPath: relPath });
@@ -1261,12 +1415,16 @@
     }
 
     if (prevDomain && prevDomain !== state.activeDomain) {
-      if (state.activeDomain !== 'world') {
-        post({ cmd: 'viewportSetWorldActive', active: false });
-      }
       if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
         window.DoomforgeViewport.setComposerOverlay('none', null);
       }
+      if (state.activeDomain === 'world') {
+        viewport.setWorldActive(true);
+      } else if (prevDomain === 'world') {
+        viewport.setWorldActive(false);
+      }
+    } else if (state.activeDomain === 'world') {
+      viewport.setWorldActive(true);
     }
 
     if (state.activeDomain === 'scene') {
@@ -1593,6 +1751,23 @@
         throw new Error('Expected semantic tone icons in Explorer, got ' + tonedIcons);
       }
 
+      /* 2b. Unified Frameless Top Bar + Snapmap+-Styled .win-controls + 8 .rz Resize Strips */
+      var winChrome = verifyWindowChromeDom();
+      var maxOnP = waitForKind('windowState', 3000);
+      byId('winMax').click();
+      var maxOnMsg = await maxOnP;
+      var rzHidden = getComputedStyle(document.querySelector('#ideRoot > .rz')).display === 'none';
+      var maxIcon = byId('winMaxUse').getAttribute('href');
+      var maxOffP = waitForKind('windowState', 3000);
+      byId('winMax').click();
+      var maxOffMsg = await maxOffP;
+      var restoreIcon = byId('winMaxUse').getAttribute('href');
+      if (!maxOnMsg.maximized || maxOffMsg.maximized || !rzHidden || maxIcon !== '#icon-copy' || restoreIcon !== '#icon-square') {
+        throw new Error('Snapmap+ .win-controls maximize/restore state check failed');
+      }
+      winChrome.maximizeToggleOk = true;
+      receipt.windowChrome = winChrome;
+
       /* 3. Flush docked layout: structural panes have 0px radius and no outer gutters */
       var flushIds = ['leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer', 'paneLogic', 'paneTimeline'];
       receipt.flushLayout = {
@@ -1903,6 +2078,12 @@
         }
         await viewport.setOverlay('bounds', true);
         await waitFrames(200);
+        var worldsVpSt = await viewport.requestFrame();
+        if (!worldsVpSt.worldActive || worldsVpSt.tris <= 0 || !worldsVpSt.nonBlank) {
+          throw new Error('Worlds tab must render active 3D world geometry (tris > 0), got: ' + JSON.stringify(worldsVpSt));
+        }
+        receipt.worldsViewportOk = true;
+        receipt.worldsViewportTris = worldsVpSt.tris;
         if (state.hasScreenshotDir) {
           await captureNamedScreenshot('doomforge_clean_worlds_light.png');
           receipt.screenshotsCaptured.push('doomforge_clean_worlds_light.png');
@@ -2065,9 +2246,85 @@
       byId('tabDomainFiles').click();
       await waitFrames(10);
 
-      /* 12. Shading passes, camera presets and gizmo overlays all render non-blank */
+      /* 12. Zero-Robot Empty Stage, Real 3D Asset WebGL2 Rendering, All 10 Passes & 30-Step Orbit Perf */
+      var non3dFile = state.files.some(function (f) { return f.path === 'mod.json'; }) ? 'mod.json' : '';
+      var emptyTextTris = -1;
+      var emptyTextLabel = '';
+      if (non3dFile) {
+        var modJsonP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: non3dFile });
+        await modJsonP;
+        var modJsonVp = await viewport.requestFrame();
+        emptyTextTris = modJsonVp.tris;
+        emptyTextLabel = modJsonVp.statusLabel;
+        if (modJsonVp.tris !== 0 || modJsonVp.hasSubject || modJsonVp.statusLabel !== 'Empty stage') {
+          throw new Error('Non-3D file mod.json spawned fake geometry instead of Empty stage: ' + JSON.stringify(modJsonVp));
+        }
+      }
+
+      /* Verify model-less entity .decl shows 0 tris ("No model assigned") instead of fake robot */
+      var unlinkedDeclTris = -1;
+      var unlinkedDeclLabel = '';
+      if (targetDecl) {
+        var declCheckP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await declCheckP;
+        var declVp = await viewport.requestFrame();
+        unlinkedDeclTris = declVp.tris;
+        unlinkedDeclLabel = declVp.statusLabel;
+        if (state.savedContent.indexOf('model') === -1 && declVp.tris !== 0) {
+          throw new Error('Model-less entity .decl spawned fake robot geometry: ' + JSON.stringify(declVp));
+        }
+      }
+
+      /* Select a real 3D mesh asset (.bmodel / .bmd6model / .obj / .glb) or material preview */
+      var real3dAsset = '';
+      for (var rfi = 0; rfi < state.files.length; rfi++) {
+        var rfp = state.files[rfi].path;
+        if (/\.(bmodel|bmd6model|obj|glb|gltf)$/i.test(rfp)) {
+          real3dAsset = rfp;
+          if (/\.bmodel$/i.test(rfp)) break;
+        }
+      }
+      if (!real3dAsset) {
+        for (var mfi = 0; mfi < state.files.length; mfi++) {
+          if (/^materials\/.*\.decl$/i.test(state.files[mfi].path)) {
+            real3dAsset = state.files[mfi].path;
+            break;
+          }
+        }
+      }
+      var realAssetTris = 0;
+      var realAssetSource = '';
+      if (real3dAsset) {
+        var load3dP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: real3dAsset });
+        await load3dP;
+        var realVp = await viewport.setDebugMode(0);
+        realAssetTris = realVp.tris;
+        realAssetSource = realVp.source;
+        if (realVp.tris <= 0 || !realVp.nonBlank || !realVp.hasSubject) {
+          throw new Error('Real 3D asset failed to render geometry in WebGL2: ' + real3dAsset + ' -> ' + JSON.stringify(realVp));
+        }
+        if (state.hasScreenshotDir) {
+          var realShot = dark ? 'doomforge_webgl_asset_dark.png' : 'doomforge_webgl_asset_light.png';
+          await captureNamedScreenshot(realShot);
+          receipt.screenshotsCaptured.push(realShot);
+        }
+      }
+      receipt.zeroRobotGate = {
+        modJsonTris: emptyTextTris,
+        modJsonLabel: emptyTextLabel,
+        unlinkedDeclTris: unlinkedDeclTris,
+        unlinkedDeclLabel: unlinkedDeclLabel,
+        real3dAsset: real3dAsset,
+        realAssetTris: realAssetTris,
+        realAssetSource: realAssetSource,
+        zeroRobotOk: (emptyTextTris === 0) && (!real3dAsset || realAssetTris > 0)
+      };
+
       var passSel = byId('viewportPassSelect');
-      var modesToTest = [0, 1, 5, 6, 7, 9];
+      var modesToTest = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
       for (var mi = 0; mi < modesToTest.length; mi++) {
         passSel.value = String(modesToTest[mi]);
         var stMode = await viewport.setDebugMode(modesToTest[mi]);
@@ -2075,8 +2332,49 @@
         if (!stMode.nonBlank) {
           throw new Error('Viewport rendered blank frame in shading pass ' + modesToTest[mi]);
         }
+        if (modesToTest[mi] === 7 && dark && state.hasScreenshotDir && real3dAsset) {
+          await viewport.setOverlay('wire', true);
+          await captureNamedScreenshot('doomforge_webgl_normals_wire_dark.png');
+          receipt.screenshotsCaptured.push('doomforge_webgl_normals_wire_dark.png');
+          await viewport.setOverlay('wire', false);
+        }
       }
       await viewport.setDebugMode(0);
+
+      /* 30-step interactive camera orbit WebGL2 performance & zero-HTTP-fetch gate */
+      var preOrbit = viewport.getStats();
+      if (preOrbit.backend !== 'webgl2') {
+        throw new Error('Expected hardware-accelerated WebGL2 backend, got ' + preOrbit.backend);
+      }
+      var orbitMaxMs = 0.0;
+      var orbitSumMs = 0.0;
+      var checksumsSeen = {};
+      for (var oi = 0; oi < 30; oi++) {
+        var ost = await viewport.orbitDelta(7.5, (oi % 2 === 0) ? 1.1 : -1.1);
+        if (ost.lastFrameMs > orbitMaxMs) orbitMaxMs = ost.lastFrameMs;
+        orbitSumMs += ost.lastFrameMs;
+        checksumsSeen[String(ost.checksum)] = true;
+      }
+      var postOrbit = viewport.getStats();
+      var rgbaDuringOrbit = postOrbit.rgbaFetchCount - preOrbit.rgbaFetchCount;
+      var sceneDuringOrbit = postOrbit.sceneFetchCount - preOrbit.sceneFetchCount;
+      var orbitAvgMs = orbitSumMs / 30.0;
+      receipt.webglPerf = {
+        backend: postOrbit.backend,
+        orbitSteps: 30,
+        avgFrameMs: Math.round(orbitAvgMs * 1000) / 1000,
+        maxFrameMs: Math.round(orbitMaxMs * 1000) / 1000,
+        totalRgbaFetches: postOrbit.rgbaFetchCount,
+        rgbaFetchesDuringOrbit: rgbaDuringOrbit,
+        sceneFetchesDuringOrbit: sceneDuringOrbit,
+        distinctFrameChecksums: Object.keys(checksumsSeen).length,
+        webglPerfOk: postOrbit.backend === 'webgl2' && postOrbit.rgbaFetchCount === 0 &&
+                     rgbaDuringOrbit === 0 && sceneDuringOrbit === 0 && orbitAvgMs < 8.0 && orbitMaxMs < 8.0
+      };
+      if (!receipt.webglPerf.webglPerfOk) {
+        throw new Error('WebGL2 30-step camera orbit performance gate failed: ' + JSON.stringify(receipt.webglPerf));
+      }
+
       var topSt = await viewport.setCameraView('top');
       await viewport.setOverlay('wire', true);
       var wireSt = await viewport.setOverlay('sockets', true);
@@ -2092,6 +2390,12 @@
       };
       if (!receipt.viewportExtras.viewportExtrasOk) {
         throw new Error('Viewport camera/overlay check failed: ' + JSON.stringify(receipt.viewportExtras));
+      }
+
+      if (targetDecl && state.openRelPath !== targetDecl) {
+        var restoreDeclAfterVp = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await restoreDeclAfterVp;
       }
 
       /* 13. File / Tools / View menus & focused modals */
@@ -2215,7 +2519,13 @@
       /* 17. Post-pipe Phase 7 1440x900 visual verification screenshots (after pipe_client finished) */
       if (state.hasScreenshotDir) {
         byId('tabDomainWorlds').click();
-        await waitFrames(8);
+        await waitFrames(40);
+        var p7WorldSt = await viewport.requestFrame();
+        if (!p7WorldSt.worldActive || p7WorldSt.tris <= 0 || !p7WorldSt.nonBlank) {
+          throw new Error('Worlds tab dark/light post-pipe render must have tris > 0, got: ' + JSON.stringify(p7WorldSt));
+        }
+        receipt.worldsViewportOk = true;
+        receipt.worldsViewportTris = p7WorldSt.tris;
         await captureNamedScreenshot(dark ? 'doomforge_phase7_world_dark.png' : 'doomforge_phase7_world_light.png');
         if (!dark) {
           var tBtn2 = document.querySelector('#workbenchMount [data-wmode="terrain"]');
@@ -2404,6 +2714,7 @@
       state.hasScreenshotDir = !!msg.hasScreenshotDir;
       state.studioPipeListening = !!msg.studioPipeListening;
       state.installedMods = msg.installedMods || [];
+      applyWindowState(!!msg.maximized);
       applyThemeUi(msg.theme || 'dark', false);
       modals.setTemplates(msg.templates || []);
       modals.syncHostInfo(msg);
@@ -2416,6 +2727,14 @@
       renderActiveModHeader();
       post({ cmd: 'codeIntelBootstrap' });
       viewport.requestFrame();
+
+      if (state.headlessSmoke && !msg.hasInitialProject && !smokeStarted) {
+        smokeStarted = true;
+        setTimeout(runEmptyLaunchHeadlessSmoke, 80);
+      }
+    }
+    else if (msg.kind === 'windowState') {
+      applyWindowState(!!msg.maximized);
     }
     else if (msg.kind === 'projectOpened' || msg.kind === 'projectTreeUpdated') {
       state.modDir = msg.modDir || '';
@@ -2423,6 +2742,17 @@
       state.modSalt = msg.modSalt || '';
       state.undoCount = msg.undoCount || 0;
       state.files = msg.files || [];
+      if (msg.kind === 'projectOpened' && !state.modDir) {
+        state.openRelPath = '';
+        state.openEditable = false;
+        state.savedContent = '';
+        state.cstFields = [];
+        var eta = byId('codeTextarea');
+        if (eta) { eta.value = ''; eta.readOnly = true; }
+        setDirtyState(false);
+        syncEditorHeader();
+        mountCstTypedInspector([]);
+      }
       renderActiveModHeader();
       renderProjectTree();
       if (Array.isArray(msg.proposals)) renderProposals(msg.proposals);
@@ -2432,9 +2762,13 @@
       if (msg.kind === 'projectOpened') {
         if (vscript) vscript.onProjectOpened();
         if (timeline) timeline.onProjectOpened();
-        logOutput('Opened workspace ' + (state.modName || '') + ' (' + state.modDir + ')', '');
+        if (state.modDir) {
+          logOutput('Opened workspace ' + (state.modName || '') + ' (' + state.modDir + ')', '');
+        }
+        viewport.setTargetAsset(state.openRelPath, true);
+      } else {
+        viewport.invalidateScene(false);
       }
-      viewport.requestFrame();
 
       if (state.headlessSmoke && !smokeStarted && msg.kind === 'projectOpened') {
         smokeStarted = true;
@@ -2472,7 +2806,12 @@
       syncEditorHighlightAndGutter();
       mountCstTypedInspector(state.cstFields);
       renderProjectTree();
-      viewport.setTargetAsset(state.openRelPath);
+      if (state.activeDomain === 'world' && state.activeSubTab === 'visual' &&
+          !/(\.world\.json|\.map)$/i.test(state.openRelPath)) {
+        viewport.setWorldActive(true);
+      } else {
+        viewport.setTargetAsset(state.openRelPath);
+      }
       if (vscript && /\.lua$/i.test(state.openRelPath)) {
         vscript.onLuaOpened(state.openRelPath);
       }
@@ -2532,6 +2871,7 @@
         size: msg.size || 0
       });
       mountCstTypedInspector([]);
+      viewport.setTargetAsset(state.openRelPath);
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
       logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
@@ -2646,6 +2986,41 @@
    * Wire UI Controls
    * ------------------------------------------------------------------------- */
   function bindUi() {
+    /* Frameless Win32 resize hit-strips (.rz), caption drag (Aero Snap), & Snapmap+ .win-controls */
+    var rzStrips = document.querySelectorAll('#ideRoot > .rz[data-hit]');
+    for (var rzi = 0; rzi < rzStrips.length; rzi++) {
+      rzStrips[rzi].addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || state.windowMaximized) return;
+        e.preventDefault();
+        e.stopPropagation();
+        post({ cmd: 'windowNcDrag', hit: this.getAttribute('data-hit') });
+      });
+    }
+
+    var btnWinMin = byId('winMin');
+    var btnWinMax = byId('winMax');
+    var btnWinClose = byId('winClose');
+    if (btnWinMin) btnWinMin.addEventListener('click', function () { post({ cmd: 'windowControl', action: 'minimize' }); });
+    if (btnWinMax) btnWinMax.addEventListener('click', function () { post({ cmd: 'windowControl', action: 'toggleMaximize' }); });
+    if (btnWinClose) btnWinClose.addEventListener('click', function () { post({ cmd: 'windowControl', action: 'close' }); });
+
+    var topBar = byId('topCommandBar');
+    function isMenubarControl(el) {
+      return !!(el && el.closest && el.closest('button, input, select, textarea, a, .menu, .menu-popup, .win-controls'));
+    }
+    if (topBar) {
+      topBar.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || isMenubarControl(e.target)) return;
+        closeMenus();
+        post({ cmd: 'windowNcDrag', hit: 'caption' });
+      });
+      topBar.addEventListener('dblclick', function (e) {
+        if (isMenubarControl(e.target)) return;
+        e.preventDefault();
+        post({ cmd: 'windowControl', action: 'toggleMaximize' });
+      });
+    }
+
     /* App menus: File, Tools, View, Settings */
     var menuLabels = document.querySelectorAll('#appMenus .menu-label[data-menu]');
     for (var mi = 0; mi < menuLabels.length; mi++) {

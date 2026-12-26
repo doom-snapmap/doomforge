@@ -1509,6 +1509,52 @@ static void test_bake_icon_dual_backdrop(const char *root_tmp, df_core_ctx_t *co
     }
 }
 
+/* ============================================================================
+ * 4. Zero-Proxy Geometry Refusal (DF_RENDER_NO_GEOMETRY on Mesh-Less Mods)
+ * ============================================================================ */
+static void test_no_geometry_refusal(const char *root_tmp, df_core_ctx_t *core)
+{
+    const char *tpls[3] = { "enemy", "weapon", "hud" };
+    for (int ti = 0; ti < 3; ++ti) {
+        char empty_mod[1200], decl_p[1200], out_png[1200], out_bim[1200];
+        std::snprintf(empty_mod, sizeof(empty_mod), "%s\\no_geom_%s", root_tmp, tpls[ti]);
+        std::snprintf(decl_p, sizeof(decl_p), "%s\\entities\\bare_%s.decl", empty_mod, tpls[ti]);
+        char decl_txt[128];
+        std::snprintf(decl_txt, sizeof(decl_txt), "{\n    type = \"%s\";\n}\n", tpls[ti]);
+        write_text_file(decl_p, decl_txt);
+
+        std::snprintf(out_png, sizeof(out_png), "%s\\out\\no_geom_%s_sheet.png", root_tmp, tpls[ti]);
+        df_render_sheet_req_t sreq{};
+        sreq.mod_dir = empty_mod;
+        sreq.preset = DF_SHEET_AUTO;
+        sreq.out_png_path = out_png;
+        sreq.prefer_warp = 1;
+        df_render_sheet_report_t srep{};
+        df_diag_list_t sdiags{};
+        df_diag_list_init(&sdiags);
+        int sok = df_render_sheet(core, &sreq, &srep, &sdiags);
+        CHECK(sok == 0 && diag_has_error_code(&sdiags, "DF_RENDER_NO_GEOMETRY"),
+              "df_render_sheet refuses mesh-less mod with DF_RENDER_NO_GEOMETRY instead of starter_proxy/hud_visor_proxy");
+        df_diag_list_free(&sdiags);
+
+        std::snprintf(out_png, sizeof(out_png), "%s\\out\\no_geom_%s_icon.png", root_tmp, tpls[ti]);
+        std::snprintf(out_bim, sizeof(out_bim), "%s\\out\\no_geom_%s_icon.bimage", root_tmp, tpls[ti]);
+        df_bake_icon_req_t breq{};
+        breq.mod_dir = empty_mod;
+        breq.out_png_path = out_png;
+        breq.out_bimage_path = out_bim;
+        breq.size_px = 128;
+        breq.prefer_warp = 1;
+        df_bake_icon_report_t brep{};
+        df_diag_list_t bdiags{};
+        df_diag_list_init(&bdiags);
+        int bok = df_bake_icon(core, &breq, &brep, &bdiags);
+        CHECK(bok == 0 && diag_has_error_code(&bdiags, "DF_RENDER_NO_GEOMETRY"),
+              "df_bake_icon refuses mesh-less mod with DF_RENDER_NO_GEOMETRY instead of baking fake boxes");
+        df_diag_list_free(&bdiags);
+    }
+}
+
 int main()
 {
     char tmp_base[MAX_PATH];
@@ -1527,6 +1573,7 @@ int main()
     test_clean_presets_and_perf(root_tmp, &core);
     test_all_six_historical_faults(root_tmp, &core);
     test_bake_icon_dual_backdrop(root_tmp, &core);
+    test_no_geometry_refusal(root_tmp, &core);
 
     df_core_shutdown(&core);
     df_diag_list_free(&boot_diags);
