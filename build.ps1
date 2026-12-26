@@ -16,6 +16,30 @@ $outDir = Join-Path $here "build"
 $objRoot = Join-Path $outDir "obj"
 New-Item -ItemType Directory -Force $objRoot | Out-Null
 
+# Pinned Microsoft.Web.WebView2 NuGet SDK (same verified SHA-256 pin as snapmap-plus)
+$wvVer = "1.0.4078.44"
+$wvSha = "dc4d1d9168df26b830398303e50210b6e1729f6ce5a7ac69d2c766852f489962"
+$wvSdkDir = Join-Path $outDir "webview2sdk"
+$wvInclude = Join-Path $wvSdkDir "build\native\include"
+$wvLoaderDll = Join-Path $wvSdkDir "build\native\x64\WebView2Loader.dll"
+if (-not (Test-Path (Join-Path $wvInclude "WebView2.h"))) {
+    Write-Host "[doomforge] Fetching Microsoft.Web.WebView2 SDK $wvVer..."
+    $url = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$wvVer/microsoft.web.webview2.$wvVer.nupkg"
+    $zip = Join-Path $outDir "webview2.$wvVer.zip"
+    Invoke-WebRequest -Uri $url -OutFile $zip
+    $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+    if ($got -ne $wvSha) {
+        Remove-Item $zip -Force
+        throw "WebView2 SDK $wvVer SHA-256 mismatch ($got != $wvSha)"
+    }
+    if (Test-Path $wvSdkDir) { Remove-Item -Recurse -Force $wvSdkDir }
+    Expand-Archive -Path $zip -DestinationPath $wvSdkDir -Force
+    Remove-Item $zip -Force
+}
+if (Test-Path $wvLoaderDll) {
+    Copy-Item -LiteralPath $wvLoaderDll -Destination (Join-Path $outDir "WebView2Loader.dll") -Force
+}
+
 $spSrc = Join-Path $here "third_party\snapmap-plus\src"
 if (-not (Test-Path (Join-Path $spSrc "migrator\sources.txt"))) {
     throw "third_party\snapmap-plus submodule is missing; run git submodule update --init --recursive"
@@ -108,6 +132,7 @@ $srcDir = Join-Path $here "src"
 $dfInc = @(
     $srcDir,
     $tpDir,
+    $wvInclude,
     (Join-Path $spSrc "backend"),
     (Join-Path $spSrc "common"),
     (Join-Path $spSrc "migrator"),
@@ -153,7 +178,7 @@ $mainObjs = Invoke-CbCompile -WorkDir $srcDir -Sources @("cli\main.c") `
 
 $exeOut = Join-Path $outDir "doomforge.exe"
 $pdbOut = Join-Path $outDir "doomforge.pdb"
-$sysLibs = "shell32.lib ole32.lib user32.lib gdi32.lib advapi32.lib winhttp.lib ws2_32.lib bcrypt.lib crypt32.lib d3d11.lib dxgi.lib d3dcompiler.lib"
+$sysLibs = "shell32.lib ole32.lib oleaut32.lib shlwapi.lib version.lib user32.lib gdi32.lib dwmapi.lib dcomp.lib windowscodecs.lib advapi32.lib winhttp.lib ws2_32.lib bcrypt.lib crypt32.lib d3d11.lib dxgi.lib d3dcompiler.lib"
 $linkCmd = "cl /nologo /O2 /MT /Z7 /Brepro `"$($mainObjs[0])`" `"$libOut`" /Fe:`"$exeOut`" " +
            "/link $sysLibs /DEBUG:FULL /INCREMENTAL:NO /OPT:REF /OPT:ICF /Brepro /PDBALTPATH:%_PDB%"
 Invoke-CbLink -WorkDir $here -Command $linkCmd -Objects ($mainObjs + $allLibObjs) `

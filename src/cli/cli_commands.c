@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "cli_internal.h"
+#include "../render/df_render.h"
+#include "../ui/df_ui.h"
 
 /* ---------------- Template catalog & `doomforge init` ---------------- */
 
@@ -1708,9 +1710,154 @@ int df_cli_run(int argc, char **argv)
         return 0;
     }
 
-    /* 9. Forward-compatible Phase 2/3 verbs: render-sheet, bake-icon, import, publish */
-    if (strcmp(cmd, "render-sheet") == 0 || strcmp(cmd, "bake-icon") == 0 ||
-        strcmp(cmd, "import") == 0 || strcmp(cmd, "publish") == 0) {
+    /* 8b. Phase 2 Desktop IDE Shell: `doomforge ui [<mod-dir>]` */
+    if (strcmp(cmd, "ui") == 0 || strcmp(cmd, "--ui") == 0) {
+        df_ui_opts_t uopts;
+        int ok;
+        memset(&uopts, 0, sizeof(uopts));
+        uopts.doom_root = doom_root;
+        uopts.mods_root = mods_root;
+        uopts.theme = "dark";
+        uopts.width = 1440;
+        uopts.height = 900;
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) uopts.theme = argv[++i];
+            else if (strcmp(argv[i], "--warp") == 0) uopts.prefer_warp = 1;
+            else if (strcmp(argv[i], "--headless-smoke") == 0) uopts.headless_smoke = 1;
+            else if (strcmp(argv[i], "--headless-dump") == 0 && i + 1 < argc) uopts.headless_dump_json_path = argv[++i];
+            else if (strcmp(argv[i], "--width") == 0 && i + 1 < argc) uopts.width = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--height") == 0 && i + 1 < argc) uopts.height = atoi(argv[++i]);
+            else if (argv[i][0] != '-' && !uopts.mod_dir) uopts.mod_dir = argv[i];
+        }
+        ok = df_ui_run(&uopts, &diags);
+        if (json_out) {
+            char *js = df_diag_list_to_json(&diags, ok);
+            printf("%s\n", js ? js : "{\"ok\":false}");
+            free(js);
+        }
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 8c. Phase 2 D3D11/WARP Offscreen `render-sheet` & `bake-icon` */
+    if (strcmp(cmd, "render-sheet") == 0) {
+        df_render_sheet_req_t rreq;
+        df_render_sheet_report_t rrep;
+        df_core_ctx_t core;
+        df_jbuf_t jb;
+        const char *preset_str = "auto";
+        int ok;
+        memset(&rreq, 0, sizeof(rreq));
+        rreq.tile_width = 320;
+        rreq.tile_height = 240;
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+                print_usage();
+                df_diag_list_free(&diags);
+                return 0;
+            }
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) preset_str = argv[++i];
+            else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) rreq.out_png_path = argv[++i];
+            else if (strcmp(argv[i], "--out-json") == 0 && i + 1 < argc) rreq.out_json_path = argv[++i];
+            else if (strcmp(argv[i], "--assert") == 0) rreq.run_assertions = 1;
+            else if (strcmp(argv[i], "--warp") == 0) rreq.prefer_warp = 1;
+            else if (strcmp(argv[i], "--debug-mode") == 0 && i + 1 < argc) rreq.debug_mode = (df_view_debug_mode_t)atoi(argv[++i]);
+            else if (strcmp(argv[i], "--tile-width") == 0 && i + 1 < argc) rreq.tile_width = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--tile-height") == 0 && i + 1 < argc) rreq.tile_height = atoi(argv[++i]);
+            else if (argv[i][0] != '-') {
+                if (!rreq.mod_dir) rreq.mod_dir = argv[i];
+                else if (!rreq.target_name) rreq.target_name = argv[i];
+            }
+        }
+        if (_stricmp(preset_str, "enemy-sheet") == 0 || _stricmp(preset_str, "enemy") == 0) rreq.preset = DF_SHEET_ENEMY;
+        else if (_stricmp(preset_str, "weapon-sheet") == 0 || _stricmp(preset_str, "weapon") == 0) rreq.preset = DF_SHEET_WEAPON;
+        else if (_stricmp(preset_str, "module-sheet") == 0 || _stricmp(preset_str, "module") == 0) rreq.preset = DF_SHEET_MODULE;
+        else if (_stricmp(preset_str, "prop-sheet") == 0 || _stricmp(preset_str, "prop") == 0) rreq.preset = DF_SHEET_PROP;
+        else if (_stricmp(preset_str, "hud-sheet") == 0 || _stricmp(preset_str, "hud") == 0) rreq.preset = DF_SHEET_HUD;
+        else rreq.preset = DF_SHEET_AUTO;
+
+        df_core_init(&core, doom_root, mods_root, &diags);
+        ok = df_render_sheet(&core, &rreq, &rrep, &diags);
+        df_core_shutdown(&core);
+
+        if (json_out) {
+            df_jbuf_init(&jb);
+            df_jbuf_raw(&jb, "{\"ok\":");
+            df_jbuf_bool(&jb, ok);
+            df_jbuf_raw(&jb, ",\"command\":\"render-sheet\",\"using_warp\":");
+            df_jbuf_bool(&jb, rrep.using_warp);
+            df_jbuf_printf(&jb, ",\"tiles\":%d,\"width\":%d,\"height\":%d,\"anomalies\":%d,\"elapsed_ms\":%.2f",
+                           rrep.tile_count, rrep.atlas_width, rrep.atlas_height, rrep.anomaly_count, rrep.elapsed_ms);
+            df_jbuf_raw(&jb, ",\"out_png\":");
+            df_jbuf_str(&jb, rrep.out_png_path);
+            df_jbuf_append_diag_fields(&jb, &diags);
+            df_jbuf_raw(&jb, "}");
+            printf("%s\n", jb.p ? jb.p : "{}");
+            df_jbuf_free(&jb);
+        } else if (ok) {
+            printf("render-sheet %s: %d tiles (%dx%d) in %.1f ms -> %s\n",
+                   rrep.using_warp ? "(WARP)" : "(GPU)",
+                   rrep.tile_count, rrep.atlas_width, rrep.atlas_height, rrep.elapsed_ms, rrep.out_png_path);
+        }
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    if (strcmp(cmd, "bake-icon") == 0) {
+        df_bake_icon_req_t breq;
+        df_bake_icon_report_t brep;
+        df_core_ctx_t core;
+        df_jbuf_t jb;
+        int ok;
+        memset(&breq, 0, sizeof(breq));
+        breq.size_px = 256;
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+                print_usage();
+                df_diag_list_free(&diags);
+                return 0;
+            }
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) breq.out_png_path = argv[++i];
+            else if (strcmp(argv[i], "--bimage") == 0 && i + 1 < argc) breq.out_bimage_path = argv[++i];
+            else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) breq.size_px = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--warp") == 0) breq.prefer_warp = 1;
+            else if (argv[i][0] != '-') {
+                if (!breq.mod_dir) breq.mod_dir = argv[i];
+                else if (!breq.target_name) breq.target_name = argv[i];
+            }
+        }
+        df_core_init(&core, doom_root, mods_root, &diags);
+        ok = df_bake_icon(&core, &breq, &brep, &diags);
+        df_core_shutdown(&core);
+
+        if (json_out) {
+            df_jbuf_init(&jb);
+            df_jbuf_raw(&jb, "{\"ok\":");
+            df_jbuf_bool(&jb, ok);
+            df_jbuf_printf(&jb, ",\"command\":\"bake-icon\",\"size\":%d,\"alpha_coverage_pct\":%.2f,\"elapsed_ms\":%.2f",
+                           brep.size_px, brep.alpha_coverage_pct, brep.elapsed_ms);
+            df_jbuf_raw(&jb, ",\"out_png\":");
+            df_jbuf_str(&jb, brep.out_png_path);
+            df_jbuf_raw(&jb, ",\"out_bimage\":");
+            df_jbuf_str(&jb, brep.out_bimage_path);
+            df_jbuf_append_diag_fields(&jb, &diags);
+            df_jbuf_raw(&jb, "}");
+            printf("%s\n", jb.p ? jb.p : "{}");
+            df_jbuf_free(&jb);
+        } else if (ok) {
+            printf("bake-icon: %dx%d (%.1f%% alpha) in %.1f ms -> %s\n",
+                   brep.size_px, brep.size_px, brep.alpha_coverage_pct, brep.elapsed_ms, brep.out_png_path);
+        }
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 9. Forward-compatible Phase 3 verbs: import, publish */
+    if (strcmp(cmd, "import") == 0 || strcmp(cmd, "publish") == 0) {
         const char *pos0 = "";
         const char *pos1 = "";
         const char *preset = "default-sheet";

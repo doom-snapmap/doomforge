@@ -492,8 +492,11 @@ int main(int argc, char **argv)
         proc_res_free(&r);
         CHECK(!df_cli_file_exists(extra_lua), "patch --undo removed newly created helper.lua");
 
-        /* Cook domain dispatch (--json returns structured diagnostic JSON even when Phase 0 codec stub is active) */
+        /* Cook domain dispatch (--json returns structured diagnostic JSON) */
         {
+            char prev_cwd[MAX_PATH] = {0};
+            GetCurrentDirectoryA(sizeof(prev_cwd), prev_cwd);
+            SetCurrentDirectoryA(root_tmp);
             static const char *const k_cook_cmds[] = {
                 "cook model --input a.glb --output b.bmodel --kind bmodel --json",
                 "cook image --input a.png --output b.bimage --usage albedo --json",
@@ -515,6 +518,7 @@ int main(int argc, char **argv)
                 df_json_free(doc);
                 proc_res_free(&r);
             }
+            if (prev_cwd[0]) SetCurrentDirectoryA(prev_cwd);
         }
     }
 

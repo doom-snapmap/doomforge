@@ -22,6 +22,7 @@ $spSrc = Join-Path $repo "third_party\snapmap-plus\src"
 $incDirs = @(
     (Join-Path $repo "src"),
     (Join-Path $repo "third_party"),
+    (Join-Path $repo "build\webview2sdk\build\native\include"),
     (Join-Path $spSrc "backend"),
     (Join-Path $spSrc "common"),
     (Join-Path $spSrc "migrator"),
@@ -29,7 +30,7 @@ $incDirs = @(
 )
 $incFlags = '/I"' + ($incDirs -join '" /I"') + '"'
 $libPath = Join-Path $repo "build\obj\doomforge_lib.lib"
-$sysLibs = "shell32.lib ole32.lib user32.lib gdi32.lib advapi32.lib winhttp.lib ws2_32.lib bcrypt.lib crypt32.lib d3d11.lib dxgi.lib d3dcompiler.lib"
+$sysLibs = "shell32.lib ole32.lib oleaut32.lib shlwapi.lib version.lib user32.lib gdi32.lib dwmapi.lib dcomp.lib windowscodecs.lib advapi32.lib winhttp.lib ws2_32.lib bcrypt.lib crypt32.lib d3d11.lib dxgi.lib d3dcompiler.lib"
 
 $testFiles = @(Get-ChildItem -Path $here -File | Where-Object { $_.Name -match '_test\.(c|cpp)$' } | Sort-Object Name)
 if ($Only.Count -gt 0) {
