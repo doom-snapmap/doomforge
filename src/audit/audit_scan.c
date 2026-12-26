@@ -108,6 +108,19 @@ typedef struct prefetch_pool_s {
     volatile LONG next_idx;
 } prefetch_pool_t;
 
+static HANDLE open_wide_seq_read(const char *abs_path)
+{
+    wchar_t *w = sh_mb_wpath(abs_path);
+    if (w) {
+        HANDLE h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        free(w);
+        if (h != INVALID_HANDLE_VALUE) return h;
+    }
+    return CreateFileA(abs_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                       NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+}
+
 static DWORD WINAPI prefetch_worker_proc(LPVOID param)
 {
     prefetch_pool_t *pool = (prefetch_pool_t *)param;
@@ -119,8 +132,7 @@ static DWORD WINAPI prefetch_worker_proc(LPVOID param)
         int full_read = 0;
         if (!is_prefetch_candidate(f->rel_path, f->size, &full_read)) continue;
 
-        HANDLE h = CreateFileA(f->abs_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                               NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        HANDLE h = open_wide_seq_read(f->abs_path);
         if (h == INVALID_HANDLE_VALUE) continue;
 
         if (full_read) {
@@ -303,10 +315,9 @@ const unsigned char *df_audit_read_file(df_audit_ctx_t *ctx, size_t file_idx, si
         if (out_len) *out_len = f->cached_len;
         return f->cached_bytes;
     }
-    /* Cap full in-memory caching at 64 MiB; larger files use prefix or memory-mapped readers. */
-    if (f->size > (64ull << 20)) return NULL;
-    HANDLE h = CreateFileA(f->abs_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    /* Cap full in-memory caching at 256 MiB for large multi-surface room .bmodel / .bcm binaries. */
+    if (f->size > (256ull << 20)) return NULL;
+    HANDLE h = open_wide_seq_read(f->abs_path);
     if (h == INVALID_HANDLE_VALUE) return NULL;
     size_t n = (size_t)f->size;
     unsigned char *buf = (unsigned char *)malloc(n + 1);
@@ -361,8 +372,7 @@ int df_audit_read_prefix(const char *abs_path, unsigned char *buf, size_t want, 
 {
     if (out_got) *out_got = 0;
     if (!abs_path || !buf || want == 0) return 0;
-    HANDLE h = CreateFileA(abs_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE h = open_wide_seq_read(abs_path);
     if (h == INVALID_HANDLE_VALUE) return 0;
     DWORD got = 0;
     BOOL ok = ReadFile(h, buf, (DWORD)want, &got, NULL);
@@ -450,6 +460,30 @@ int df_audit_decl_exists_anywhere(const df_audit_ctx_t *ctx, const char *type, c
 {
     if (!name || !name[0]) return 0;
     if (df_audit_find_decl(ctx, type, name) >= 0) return 1;
+    if (ctx && ctx->salt[0]) {
+        /* Rule-46 author-folder relative inherit spellings (e.g. "entities/foo", "decls/weapon/bar") */
+        static const char *const k_auth_folders[] = {
+            "entities/", "materials/", "effects/", "particles/",
+            "environments/", "wounds/", "sounds/", "weapons/",
+            "editor/templates/", "editor/inspectors/"
+        };
+        for (size_t i = 0; i < sizeof(k_auth_folders) / sizeof(k_auth_folders[0]); i++) {
+            size_t fl = strlen(k_auth_folders[i]);
+            if (_strnicmp(name, k_auth_folders[i], fl) == 0) {
+                char salted[384];
+                snprintf(salted, sizeof(salted), "mods/%s/%s", ctx->salt, name + fl);
+                if (df_audit_find_decl(ctx, type, salted) >= 0) return 1;
+            }
+        }
+        if (_strnicmp(name, "decls/", 6) == 0) {
+            const char *sl = strchr(name + 6, '/');
+            if (sl) {
+                char salted[384];
+                snprintf(salted, sizeof(salted), "mods/%s/%s", ctx->salt, sl + 1);
+                if (df_audit_find_decl(ctx, type, salted) >= 0 || df_audit_find_decl(ctx, NULL, sl + 1) >= 0) return 1;
+            }
+        }
+    }
     if (type && _stricmp(type, "entityDef") == 0) {
         /* Common SnapMap built-in entityDef roots always resident in engine / SnapMap */
         if (df_audit_starts_with_ci(name, "snap_") ||

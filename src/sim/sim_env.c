@@ -1055,6 +1055,15 @@ static int l_net_player_peer(lua_State *L)
     return 1;
 }
 
+static void se_push_cancel_handle(lua_State *L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_ent_noop_true);
+    lua_setfield(L, -2, "remove");
+    lua_pushcfunction(L, l_ent_noop_true);
+    lua_setfield(L, -2, "cancel");
+}
+
 static int l_net_on(lua_State *L)
 {
     df_sim_peer_t *peer = se_peer(L);
@@ -1067,7 +1076,7 @@ static int l_net_on(lua_State *L)
         lua_pushvalue(L, 2);
         ls->fn_ref = luaL_ref(L, LUA_REGISTRYINDEX);
     }
-    lua_newtable(L);
+    se_push_cancel_handle(L);
     return 1;
 }
 
@@ -1230,7 +1239,7 @@ static int l_net_on_var(lua_State *L)
         lua_pushvalue(L, 2);
         peer->var_watcher_refs[idx] = luaL_ref(L, LUA_REGISTRYINDEX);
     }
-    lua_newtable(L);
+    se_push_cancel_handle(L);
     return 1;
 }
 
@@ -1315,7 +1324,7 @@ static int l_timer_after(lua_State *L)
         lua_pushvalue(L, 2);
         tm->fn_ref = luaL_ref(L, LUA_REGISTRYINDEX);
     }
-    lua_newtable(L);
+    se_push_cancel_handle(L);
     return 1;
 }
 
@@ -1333,13 +1342,42 @@ static int l_timer_every(lua_State *L)
         lua_pushvalue(L, 2);
         tm->fn_ref = luaL_ref(L, LUA_REGISTRYINDEX);
     }
-    lua_newtable(L);
+    se_push_cancel_handle(L);
     return 1;
 }
 
 static int l_game_now(lua_State *L) { lua_pushnumber(L, se_peer(L)->now_s); return 1; }
 static int l_game_dt(lua_State *L) { lua_pushnumber(L, se_peer(L)->dt_s); return 1; }
 static int l_game_frame(lua_State *L) { lua_pushinteger(L, se_peer(L)->frame); return 1; }
+static int l_game_difficulty(lua_State *L) { lua_pushinteger(L, 2); return 1; }
+
+static int l_ent_active_weapon(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e && peer && peer->rigs && peer->rigs->weapon_count > 0 && peer->rigs->weapons[0].name[0]) {
+        lua_pushstring(L, peer->rigs->weapons[0].name);
+    } else {
+        lua_pushstring(L, "weapons/pistol");
+    }
+    return 1;
+}
+
+static int l_ent_weapon_magazine(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushinteger(L, e ? e->clip_ammo : 12);
+    lua_pushinteger(L, e ? e->max_clip_cap : 30);
+    lua_pushinteger(L, e ? e->reserve_ammo : 60);
+    return 3;
+}
+
+static int l_ent_hands_state(lua_State *L)
+{
+    lua_newtable(L);
+    return 1;
+}
 
 static int l_game_set_server_only(lua_State *L)
 {
@@ -1507,7 +1545,7 @@ static const char *k_sim_bootstrap_lua =
     "snapmap = { node = function(n) return { name = n, fire = function() return true end } end,\n"
     "            modules = function() return {} end, module_entities = function() return {} end }\n"
     "vars = { get = function() return nil end, set = function() return true end, fire = function() return true end }\n"
-    "fsm = setmetatable({}, { __index = function() return function() return true end end })\n"
+    "fsm = setmetatable({ new = function() return { mem = {}, step = function() return true end, stop = function() return true end, pipe = function() return true end, state = function() return 'idle' end, transition = function() return true end } end }, { __index = function() return function() return true end end })\n"
     "events = { info = function() return nil end }\n"
     "anim = { pose_program = function(...) return {...} end }\n"
     "bot = { add = function() return true, 1 end, remove = function() return true end }\n"
@@ -1680,6 +1718,11 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
         { "set_clip_ammo", l_ent_set_clip_ammo },
         { "ammo", l_ent_ammo },
         { "clip_ammo", l_ent_clip_ammo },
+        { "weapon_ammo", l_ent_clip_ammo },
+        { "weapon", l_ent_active_weapon },
+        { "active_weapon", l_ent_active_weapon },
+        { "weapon_magazine", l_ent_weapon_magazine },
+        { "hands_state", l_ent_hands_state },
         { "set_cheat", l_ent_set_cheat },
         { "set", l_ent_set_field },
         { "set_field", l_ent_set_field },
@@ -1715,6 +1758,7 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
     lua_pushcfunction(L, l_game_now); lua_setfield(L, -2, "real_time");
     lua_pushcfunction(L, l_game_dt); lua_setfield(L, -2, "frame_time");
     lua_pushcfunction(L, l_game_frame); lua_setfield(L, -2, "frame");
+    lua_pushcfunction(L, l_game_difficulty); lua_setfield(L, -2, "difficulty");
     lua_pushcfunction(L, l_game_set_server_only); lua_setfield(L, -2, "set_time_scale");
     lua_pushcfunction(L, l_game_set_server_only); lua_setfield(L, -2, "set_paused");
     lua_pushcfunction(L, l_game_set_server_only); lua_setfield(L, -2, "set_state");

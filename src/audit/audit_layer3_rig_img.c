@@ -235,36 +235,50 @@ void df_audit_preindex_skels_and_anims(df_audit_ctx_t *ctx)
                         if (avail_blob > blob_sz) avail_blob = blob_sz;
                         const unsigned char *blob = d ? (d + head) : NULL;
                         if (blob && avail_blob >= 0xA4u) {
+                            uint32_t inner_sz = rd_be32(blob + 0x08);
                             frames = rd_be16(blob + 0x10);
                             fps = rd_be16(blob + 0x12);
                             unsigned sets = rd_be16(blob + 0x14);
+                            unsigned table = rd_be16(blob + 0x16);
+                            unsigned offsets = rd_be16(blob + 0x18);
+                            unsigned remap_end = rd_be16(blob + 0x1a);
                             unsigned skel_checks = rd_be16(blob + 0x90);
-                            unsigned hdr_nj = rd_be16(blob + 0x1c);
-                            if (frames > 0 && sets > 0 && skel_checks > 0 &&
-                                0x92u + 2u * skel_checks + 16u * skel_checks <= blob_sz &&
+                            unsigned end_off = offsets + 2u * (sets + 1u);
+                            if (inner_sz == blob_sz && frames > 0 && sets > 0 && skel_checks > 0 &&
+                                table <= offsets && end_off <= blob_sz &&
+                                remap_end >= 0xA4u && remap_end <= table &&
                                 0x92u + 2u * skel_checks + 16u <= avail_blob) {
-                                unsigned char maps[8][256];
-                                unsigned counts[8] = {0};
-                                unsigned max_j_plus1 = 0;
-                                int rle_ok = 1;
                                 size_t off_tbl = 0x92u + 2u * skel_checks;
+                                int maps_in_bounds = 1;
                                 for (int m = 0; m < 8; m++) {
-                                    unsigned rel_off = rd_be16(blob + off_tbl + (size_t)m * 2u);
-                                    if (!anim_rle_decode(blob, avail_blob, 0x90u + rel_off, maps[m], &counts[m])) {
-                                        rle_ok = 0;
+                                    unsigned at = 0x90u + rd_be16(blob + off_tbl + (size_t)m * 2u);
+                                    if (at >= remap_end || at >= avail_blob) {
+                                        maps_in_bounds = 0;
                                         break;
                                     }
-                                    if (m != 3 && m != 7) {
-                                        for (unsigned k = 0; k < counts[m]; k++) {
-                                            if ((unsigned)maps[m][k] + 1u > max_j_plus1) {
-                                                max_j_plus1 = (unsigned)maps[m][k] + 1u;
+                                }
+                                if (maps_in_bounds) {
+                                    valid = 1;
+                                    unsigned char maps[8][256];
+                                    unsigned counts[8] = {0};
+                                    unsigned max_j_plus1 = 0;
+                                    int rle_ok = 1;
+                                    for (int m = 0; m < 8; m++) {
+                                        unsigned rel_off = rd_be16(blob + off_tbl + (size_t)m * 2u);
+                                        if (!anim_rle_decode(blob, remap_end <= avail_blob ? remap_end : avail_blob,
+                                                             0x90u + rel_off, maps[m], &counts[m])) {
+                                            rle_ok = 0;
+                                            break;
+                                        }
+                                        if (m != 3 && m != 7) {
+                                            for (unsigned k = 0; k < counts[m]; k++) {
+                                                if ((unsigned)maps[m][k] + 1u > max_j_plus1) {
+                                                    max_j_plus1 = (unsigned)maps[m][k] + 1u;
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                if (rle_ok) {
-                                    valid = 1;
-                                    num_anim_joints = max_j_plus1 > hdr_nj ? max_j_plus1 : hdr_nj;
+                                    if (rle_ok) num_anim_joints = max_j_plus1;
                                 }
                             }
                         }
@@ -327,36 +341,118 @@ void df_audit_preindex_skels_and_anims(df_audit_ctx_t *ctx)
 
 /* ---------------- Static .bmodel, .dmodel, .pmodel & .bmd6model Checks ---------------- */
 
+static void normalize_asset_subpath(const char *raw, char *out, size_t cap)
+{
+    if (!out || !cap) return;
+    out[0] = '\0';
+    if (!raw || !raw[0]) return;
+    char tmp[512];
+    strncpy_s(tmp, sizeof(tmp), raw, _TRUNCATE);
+    for (char *p = tmp; *p; p++) {
+        if (*p == '\\') *p = '/';
+    }
+    df_audit_strtolower(tmp);
+    const char *s = tmp;
+    static const char *const k_prefixes[] = {
+        "native/generated/skeleton/md6/",
+        "assets/generated/skeleton/md6/",
+        "generated/skeleton/md6/",
+        "native/generated/model/md6/",
+        "assets/generated/model/md6/",
+        "generated/model/md6/",
+        "native/cooked/anim/md6/",
+        "native/generated/anim/md6/",
+        "assets/generated/anim/md6/",
+        "generated/anim/md6/",
+        "md6/",
+        "meshes/",
+        "animations/"
+    };
+    int stripped = 1;
+    while (stripped) {
+        stripped = 0;
+        for (size_t i = 0; i < sizeof(k_prefixes) / sizeof(k_prefixes[0]); i++) {
+            size_t pl = strlen(k_prefixes[i]);
+            if (strncmp(s, k_prefixes[i], pl) == 0) {
+                s += pl;
+                stripped = 1;
+                break;
+            }
+        }
+        if (strncmp(s, "mods/", 5) == 0) {
+            const char *sl = strchr(s + 5, '/');
+            if (sl) { s = sl + 1; stripped = 1; }
+        }
+    }
+    strncpy_s(out, cap, s, _TRUNCATE);
+    char *dot = strrchr(out, '.');
+    if (dot) *dot = '\0';
+}
+
+static int subpath_suffix_match(const char *cand_norm, const char *want_norm)
+{
+    if (!cand_norm || !want_norm || !want_norm[0]) return 0;
+    size_t cl = strlen(cand_norm), wl = strlen(want_norm);
+    if (cl == wl) return strcmp(cand_norm, want_norm) == 0;
+    if (cl > wl && cand_norm[cl - wl - 1] == '/') {
+        return strcmp(cand_norm + (cl - wl), want_norm) == 0;
+    }
+    return 0;
+}
+
 static int find_skel_by_ref(const df_audit_ctx_t *ctx, const char *skl_ref)
 {
     if (!skl_ref || !skl_ref[0]) return -1;
+    char want_sub[260];
+    normalize_asset_subpath(skl_ref, want_sub, sizeof(want_sub));
+    /* Pass 1: exact normalized subpath match */
+    for (size_t i = 0; i < ctx->skel_count; i++) {
+        char csub[260];
+        normalize_asset_subpath(ctx->skels[i].rel_path, csub, sizeof(csub));
+        if (strcmp(csub, want_sub) == 0) return (int)i;
+    }
+    /* Pass 2: suffix match where candidate path contains want_sub */
+    for (size_t i = 0; i < ctx->skel_count; i++) {
+        char csub[260];
+        normalize_asset_subpath(ctx->skels[i].rel_path, csub, sizeof(csub));
+        if (subpath_suffix_match(csub, want_sub)) return (int)i;
+    }
+    /* Only fall back to bare stem when unambiguous (single match in mod) */
     char stem[128];
     extract_stem_lower(skl_ref, stem, sizeof(stem));
+    int hit = -1, hits = 0;
     for (size_t i = 0; i < ctx->skel_count; i++) {
-        if (_stricmp(ctx->skels[i].logical_name, stem) == 0) return (int)i;
+        if (_stricmp(ctx->skels[i].logical_name, stem) == 0) {
+            hit = (int)i;
+            hits++;
+        }
     }
-    for (size_t i = 0; i < ctx->skel_count; i++) {
-        if (strstr(ctx->skels[i].rel_path, stem) != NULL) return (int)i;
-    }
-    return -1;
+    return hits == 1 ? hit : -1;
 }
 
 static const df_audit_anim_t *find_anim_by_ref(const df_audit_ctx_t *ctx, const char *anim_ref)
 {
     if (!anim_ref || !anim_ref[0]) return NULL;
-    char stem[128];
+    char stem[128], want_sub[260];
     extract_stem_lower(anim_ref, stem, sizeof(stem));
+    normalize_asset_subpath(anim_ref, want_sub, sizeof(want_sub));
+    int has_dir = strchr(want_sub, '/') != NULL;
     if (ctx->anim_buckets && ctx->anim_bucket_mask > 0) {
         uint32_t h = df_audit_hash_ci(stem) & (uint32_t)ctx->anim_bucket_mask;
         const df_audit_anim_t *first_stem_hit = NULL;
+        int stem_hits = 0;
         for (int idx = ctx->anim_buckets[h]; idx >= 0; idx = ctx->anims[idx].next_by_stem) {
             if (_stricmp(ctx->anims[idx].logical_name, stem) == 0) {
                 if (!first_stem_hit) first_stem_hit = &ctx->anims[idx];
-                /* Prefer exact subpath match if multiple subdirs share a clip stem */
-                if (strstr(ctx->anims[idx].rel_path, stem) != NULL) return &ctx->anims[idx];
+                stem_hits++;
+                char csub[260];
+                normalize_asset_subpath(ctx->anims[idx].rel_path, csub, sizeof(csub));
+                if (subpath_suffix_match(csub, want_sub) || subpath_suffix_match(want_sub, csub)) {
+                    return &ctx->anims[idx];
+                }
             }
         }
-        return first_stem_hit;
+        return (!has_dir || stem_hits == 1) ? first_stem_hit : NULL;
     }
     for (size_t i = 0; i < ctx->anim_count; i++) {
         if (_stricmp(ctx->anims[i].logical_name, stem) == 0) return &ctx->anims[i];
@@ -395,7 +491,22 @@ static void audit_model_binaries(df_audit_ctx_t *ctx)
                 char mat_name[256] = {0};
                 size_t mcp = mlen < sizeof(mat_name) - 1 ? mlen : sizeof(mat_name) - 1;
                 memcpy(mat_name, d + at, mcp);
-                at += mlen + 16; /* 12 + 4 */
+                at += mlen + 12;
+                uint32_t extra_names = rd_be32(d + at);
+                at += 4;
+                int extra_ok = 1;
+                for (uint32_t en = 0; en < extra_names; en++) {
+                    if (at + 4 > n) { extra_ok = 0; break; }
+                    uint32_t elen = rd_le32(d + at);
+                    at += 4;
+                    if (elen > n - at) { extra_ok = 0; break; }
+                    at += elen;
+                }
+                if (!extra_ok || at + 8 + 44 > n) {
+                    df_diag_add(ctx->diags, 3, DF_SEV_ERROR, "L3_BMODEL_CORRUPT", rel, 0,
+                                "Truncated .bmodel surface extra-texture table or vertex/index counts.");
+                    break;
+                }
                 uint32_t nv = rd_be32(d + at);
                 uint32_t ni = rd_be32(d + at + 4);
                 at += 8;
@@ -526,37 +637,38 @@ static int rig_has_socket_or_joint(const df_audit_ctx_t *ctx, const df_audit_rig
 static int resolve_mesh_to_skel(df_audit_ctx_t *ctx, const char *mesh_ref)
 {
     if (!mesh_ref || !mesh_ref[0]) return -1;
-    /* Find matching .bmd6model file in mod and read its skeleton string at +12 */
-    char stem[128];
-    extract_stem_lower(mesh_ref, stem, sizeof(stem));
-    for (size_t i = 0; i < ctx->file_count; i++) {
-        if (!df_audit_ends_with_ci(ctx->files[i].rel_path, ".bmd6model")) continue;
-        char fstem[128];
-        extract_stem_lower(ctx->files[i].rel_path, fstem, sizeof(fstem));
-        if (_stricmp(fstem, stem) == 0) {
-            size_t got = 0;
-            const unsigned char *hdr = df_audit_peek_prefix(ctx, i, 512, &got);
-            if (hdr && got >= 20 && rd_be32(hdr) == 0x2b024d4du) {
-                uint32_t sl = rd_le32(hdr + 12);
-                if (sl > 0 && 16ull + sl <= got) {
-                    char skl_ref[260] = {0};
-                    size_t cp = sl < sizeof(skl_ref) - 1 ? sl : sizeof(skl_ref) - 1;
-                    memcpy(skl_ref, hdr + 16, cp);
-                    int sidx = find_skel_by_ref(ctx, skl_ref);
-                    if (sidx >= 0) return sidx;
+    char want_sub[260];
+    normalize_asset_subpath(mesh_ref, want_sub, sizeof(want_sub));
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t i = 0; i < ctx->file_count; i++) {
+            if (!df_audit_ends_with_ci(ctx->files[i].rel_path, ".bmd6model")) continue;
+            char fsub[260];
+            normalize_asset_subpath(ctx->files[i].rel_path, fsub, sizeof(fsub));
+            int match = (pass == 0) ? (strcmp(fsub, want_sub) == 0) : subpath_suffix_match(fsub, want_sub);
+            if (match) {
+                size_t got = 0;
+                const unsigned char *hdr = df_audit_peek_prefix(ctx, i, 512, &got);
+                if (hdr && got >= 20 && rd_be32(hdr) == 0x2b024d4du) {
+                    uint32_t sl = rd_le32(hdr + 12);
+                    if (sl > 0 && 16ull + sl <= got) {
+                        char skl_ref[260] = {0};
+                        size_t cp = sl < sizeof(skl_ref) - 1 ? sl : sizeof(skl_ref) - 1;
+                        memcpy(skl_ref, hdr + 16, cp);
+                        int sidx = find_skel_by_ref(ctx, skl_ref);
+                        if (sidx >= 0) return sidx;
+                    }
                 }
             }
         }
     }
-    /* Fallback: match .bmd6skl with same stem (stripping _snapeditor if needed) */
-    int sidx = find_skel_by_ref(ctx, stem);
+    int sidx = find_skel_by_ref(ctx, want_sub);
     if (sidx >= 0) return sidx;
-    char base_stem[128];
-    strncpy_s(base_stem, sizeof(base_stem), stem, _TRUNCATE);
-    char *se = strstr(base_stem, "_snapeditor");
+    char base_sub[260];
+    strncpy_s(base_sub, sizeof(base_sub), want_sub, _TRUNCATE);
+    char *se = strstr(base_sub, "_snapeditor");
     if (se) {
         *se = '\0';
-        sidx = find_skel_by_ref(ctx, base_stem);
+        sidx = find_skel_by_ref(ctx, base_sub);
     }
     return sidx;
 }

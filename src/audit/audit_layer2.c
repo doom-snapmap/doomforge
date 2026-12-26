@@ -75,14 +75,16 @@ static int classify_decl_path(const df_audit_ctx_t *ctx, int file_idx, const cha
     const char *salt = ctx->salt[0] ? ctx->salt : "dfaud001";
 
     static const struct { const char *folder; const char *dtype; } k_author_map[] = {
-        { "entities/",      "entityDef" },
-        { "materials/",     "material" },
-        { "effects/",       "fx" },
-        { "particles/",     "particle" },
-        { "environments/",  "env" },
-        { "wounds/",        "gorewounds" },
-        { "sounds/",        "sound" },
-        { "weapons/",       "weapon" }
+        { "editor/templates/",  "snapEditorEntityDef" },
+        { "editor/inspectors/", "snapPropertyInspectorEntityDef" },
+        { "entities/",          "entityDef" },
+        { "materials/",         "material" },
+        { "effects/",           "fx" },
+        { "particles/",         "particle" },
+        { "environments/",      "env" },
+        { "wounds/",            "gorewounds" },
+        { "sounds/",            "sound" },
+        { "weapons/",           "weapon" }
     };
     for (size_t i = 0; i < sizeof(k_author_map) / sizeof(k_author_map[0]); i++) {
         size_t flen = strlen(k_author_map[i].folder);
@@ -116,6 +118,8 @@ static int classify_decl_path(const df_audit_ctx_t *ctx, int file_idx, const cha
     const char *gen_prefix = NULL;
     if (df_audit_starts_with_ci(stem, "assets/generated/decls/")) {
         gen_prefix = stem + strlen("assets/generated/decls/");
+    } else if (df_audit_starts_with_ci(stem, "native/generated/decls/")) {
+        gen_prefix = stem + strlen("native/generated/decls/");
     } else if (df_audit_starts_with_ci(stem, "generated/decls/")) {
         gen_prefix = stem + strlen("generated/decls/");
     } else if (df_audit_starts_with_ci(stem, "decls/")) {

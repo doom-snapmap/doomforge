@@ -720,11 +720,13 @@ static void check_bswf(df_audit_ctx_t *ctx, size_t file_idx)
     } else {
         size_t got = 0;
         const unsigned char *hdr = df_audit_peek_prefix(ctx, (size_t)bimg_idx, 42, &got);
-        if (!hdr || got < 42 || wm_be32(hdr + 4) != 0x074d4942u || hdr[32] != 11u) {
+        unsigned fmt = (hdr && got >= 33) ? (unsigned)hdr[32] : 0u;
+        if (!hdr || got < 42 || wm_be32(hdr + 4) != 0x074d4942u ||
+            (fmt != 11u && fmt != 23u)) {
             char msg[320];
             snprintf(msg, sizeof(msg),
-                     "Companion SWF atlas '%s' must be a BIM v7 .bimage in FMT_DXT5 / BC3 format (format code 11, got %u).",
-                     ctx->files[bimg_idx].rel_path, got >= 33 ? (unsigned)hdr[32] : 0u);
+                     "Companion SWF atlas '%s' must be a 4x4 block-compressed BIM v7 .bimage in FMT_DXT5/BC3 (11) or FMT_BC7 (23) format (got %u).",
+                     ctx->files[bimg_idx].rel_path, fmt);
             df_diag_add(ctx->diags, 3, DF_SEV_ERROR, "L3_BSWF_ATLAS_NOT_DXT5",
                         ctx->files[bimg_idx].rel_path, 0, msg);
         }
