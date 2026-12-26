@@ -627,7 +627,7 @@ int df_cook_vt_family(const df_cook_vt_req_t *req, df_diag_list_t *diags)
     return 1;
 }
 
-int df_mega2_inspect_file(const char *path, df_mega2_info_t *out_info, df_diag_list_t *diags)
+int df_mega2_inspect_file(const char *path, df_vt_mega2_info_t *out_info, df_diag_list_t *diags)
 {
     if (!out_info || !path) return 0;
     memset(out_info, 0, sizeof(*out_info));
@@ -684,7 +684,7 @@ int df_mega2_read_cell_page(const char *path, uint32_t level, uint32_t gx, uint3
 {
     if (out_page) *out_page = NULL;
     if (out_len) *out_len = 0;
-    df_mega2_info_t info;
+    df_vt_mega2_info_t info;
     if (!df_mega2_inspect_file(path, &info, diags)) return 0;
     if (level >= DF_MEGA2_LEVELS || !out_page || !out_len) return 0;
 

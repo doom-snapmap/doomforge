@@ -104,16 +104,16 @@ typedef struct df_mega2_level_s {
     uint32_t cell_count;
 } df_mega2_level_t;
 
-typedef struct df_mega2_info_s {
+typedef struct df_vt_mega2_info_s {
     uint32_t square;
     uint32_t page_count;
     uint32_t cell_count;
     uint64_t table_offset;
     uint64_t index_offset;
     df_mega2_level_t levels[DF_MEGA2_LEVELS];
-} df_mega2_info_t;
+} df_vt_mega2_info_t;
 
-int df_mega2_inspect_file(const char *path, df_mega2_info_t *out_info, df_diag_list_t *diags);
+int df_mega2_inspect_file(const char *path, df_vt_mega2_info_t *out_info, df_diag_list_t *diags);
 int df_mega2_read_cell_page(const char *path, uint32_t level, uint32_t gx, uint32_t gy,
                             uint8_t **out_page, size_t *out_len, df_diag_list_t *diags);
 int df_vt_page_decode_planes(const uint8_t *page_bytes, size_t page_len,

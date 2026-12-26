@@ -418,7 +418,7 @@ static void test_vt_family_mega2_hdp_roundtrip(const char *tmp_dir)
     free(vmtr_txt);
 
     /* Inspect .mega2 12-level pyramid header & cell index */
-    df_mega2_info_t minfo;
+    df_vt_mega2_info_t minfo;
     CHECK(df_mega2_inspect_file(out_mega2, &minfo, &diags) == 1, "df_mega2_inspect_file accepted cooked .mega2");
     CHECK(minfo.cell_count == DF_MEGA2_CELLS && minfo.page_count >= 12u,
           ".mega2 has 349,527 pyramid cells and populated all 12 pyramid levels");
