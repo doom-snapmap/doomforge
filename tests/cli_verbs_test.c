@@ -527,8 +527,8 @@ int main(int argc, char **argv)
         doc = df_json_parse(r.out, r.out_len, NULL, 0);
         CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
               df_json_i64(doc, "engine_api_nodes", 0) >= 784 &&
-              df_json_i64(doc, "sdk_kits", 0) == 16,
-              "vscript catalog reports >= 784 API nodes and 16 SDK kits");
+              df_json_i64(doc, "sdk_kits", 0) == 18,
+              "vscript catalog reports >= 784 API nodes and 18 SDK kits");
         df_json_free(doc);
         proc_res_free(&r);
 

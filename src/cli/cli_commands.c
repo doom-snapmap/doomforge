@@ -2116,7 +2116,28 @@ int df_cli_do_frontier(df_core_ctx_t *core_opt, const char *action,
         snprintf(resolved_sc, sizeof(resolved_sc), "%s", sidecar_path_opt);
     } else if (sl[0]) {
         const char *eff_sk = sk[0] ? sk : st;
+        char probe_abs[1200];
         snprintf(resolved_sc, sizeof(resolved_sc), ".studio/frontier/%s/%s.%s.json", st, sl, eff_sk);
+        if (mdir[0]) {
+            df_cli_join_path(probe_abs, sizeof(probe_abs), mdir, resolved_sc);
+            if (!df_cli_file_exists(probe_abs)) {
+                static const char *const kAltExts[] = {
+                    "playable", "vehicle", "turret", "equipment", "powerup", "perk", "loot",
+                    "kiosk", "prefab_kit", "music", "dialogue", "codex", "atmosphere",
+                    "squadmate", "wave_director"
+                };
+                size_t ei;
+                for (ei = 0; ei < sizeof(kAltExts) / sizeof(kAltExts[0]); ei++) {
+                    char cand_rel[1024];
+                    snprintf(cand_rel, sizeof(cand_rel), ".studio/frontier/%s/%s.%s.json", st, sl, kAltExts[ei]);
+                    df_cli_join_path(probe_abs, sizeof(probe_abs), mdir, cand_rel);
+                    if (df_cli_file_exists(probe_abs)) {
+                        snprintf(resolved_sc, sizeof(resolved_sc), "%s", cand_rel);
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     if (_stricmp(act, "preview") == 0) {

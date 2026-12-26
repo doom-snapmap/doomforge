@@ -109,8 +109,8 @@ static void test_catalog()
           "catalog loaded from third_party/snapmap-plus");
     CHECK(df_json_i64(doc, "engine_api_files", 0) == 49, "parsed all 49 sdk/api JSON files");
     CHECK(df_json_i64(doc, "engine_api_nodes", 0) >= 784, "loaded >= 784 engine Lua API nodes");
-    CHECK(df_json_i64(doc, "sdk_kits", 0) == 16, "loaded all 16 SDK kits from kit_types.json");
-    CHECK(df_json_i64(doc, "total_nodes", 0) >= 950, "catalog includes API + 16 kits + structural nodes");
+    CHECK(df_json_i64(doc, "sdk_kits", 0) == 18, "loaded all 18 SDK kits from kit_types.json");
+    CHECK(df_json_i64(doc, "total_nodes", 0) >= 950, "catalog includes API + 18 kits + structural nodes");
 
     const std::set<std::string> valid_tones = {
         "rust", "violet", "blue", "module", "teal", "green", "gold"

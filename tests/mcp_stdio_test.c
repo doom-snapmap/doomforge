@@ -535,8 +535,8 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
         CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_vscript_catalog isError == false");
         {
             const df_jval_t *sc = df_json_get(res, "structuredContent");
-            CHECK(sc && df_json_i64(sc, "engine_api_nodes", 0) >= 784 && df_json_i64(sc, "sdk_kits", 0) == 16,
-                  "doomforge_vscript_catalog reports >= 784 API nodes and 16 SDK kits");
+            CHECK(sc && df_json_i64(sc, "engine_api_nodes", 0) >= 784 && df_json_i64(sc, "sdk_kits", 0) == 18,
+                  "doomforge_vscript_catalog reports >= 784 API nodes and 18 SDK kits");
         }
         df_json_free(resp);
 
