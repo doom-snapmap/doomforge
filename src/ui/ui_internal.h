@@ -114,6 +114,10 @@ struct DfUiApp {
     std::string livelink_pipe;
     std::string last_proposals_sig;
 
+    /* Non-blocking \\.\pipe\doomforge-studio listener for Snapmap+ "Open in Doomforge" */
+    HANDLE studio_pipes[2] = { INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE };
+    bool studio_pipe_listening = false;
+
     /* Cached 7-layer verification state & cold/warm timings */
     bool has_last_audit = false;
     df_audit_report_t last_audit_report = {};
@@ -138,6 +142,7 @@ struct DfUiApp {
     std::string smoke_receipt_json;
     std::string smoke_error;
     std::string screenshot_target_path;
+    std::string screenshot_dir;
     bool screenshot_captured = false;
     bool screenshot_in_flight = false;
     bool pending_quit_after_screenshot = false;
@@ -157,12 +162,28 @@ void df_ui_on_bus_event(void *user_data, const char *event_kind,
                         const char *rel_path, const char *payload_json);
 void df_ui_poll_background(DfUiApp *app, unsigned tick);
 
-/* ui_viewport.cpp */
+/* ui_viewport.cpp -- shading passes 0..5 match df_view_debug_mode_t; 6..9 are studio-only:
+ * 6 Base Color, 7 Normals, 8 Roughness, 9 Hit Zones. */
+enum DfViewportOverlay : unsigned {
+    DF_VP_OVERLAY_GRID = 1u,
+    DF_VP_OVERLAY_BOUNDS = 2u,
+    DF_VP_OVERLAY_WIRE = 4u,
+    DF_VP_OVERLAY_SOCKETS = 8u
+};
+
+struct DfViewportStats {
+    int tris = 0;
+    int surfaces = 0;
+};
+
 bool df_ui_render_viewport_frame(DfUiApp *app,
                                  const std::string &target_asset,
                                  const df_viewport_camera_t &cam,
+                                 int shade_mode,
+                                 unsigned overlay_flags,
                                  int width, int height,
                                  std::vector<uint8_t> &out_rgba,
-                                 std::string &out_source);
+                                 std::string &out_source,
+                                 DfViewportStats *out_stats);
 
 #endif /* DF_UI_INTERNAL_H */

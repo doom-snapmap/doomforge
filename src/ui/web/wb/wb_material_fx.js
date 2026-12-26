@@ -1,5 +1,5 @@
-/* wb_material_fx.js -- Material/Shader/VT Workbench & FX/Particle/Vector-Field Workbench UI.
- * Owned by p3-wb-material-fx. Pure 7-bit ASCII. Styled strictly with studio.css tokens.
+/* wb_material_fx.js -- Materials & Shader Workbench and FX & Particles Workbench UI.
+ * Pure 7-bit ASCII. Styled strictly with studio.css tokens and flat hairline .st-section rows.
  */
 (function () {
   'use strict';
@@ -7,39 +7,38 @@
   window.DfWorkbenches = window.DfWorkbenches || {};
 
   var SHADER_FAMILIES = [
-    { id: 'layered', label: 'layered (4-Layer Blend PBR)' },
-    { id: 'basicemissive', label: 'basicemissive (HDR Color2 Emissive)' },
-    { id: 'skinvmtr', label: 'skinvmtr (Skinned Actor / Weapon)' },
-    { id: 'outside', label: 'outside (World / Virtual Texture)' },
-    { id: 'particle', label: 'particle (Billboard Sprite)' },
-    { id: 'hair', label: 'hair (Alpha-Tested Hair / Fur)' },
-    { id: 'ribbon', label: 'ribbon (Trail / Beam Ribbon)' },
-    { id: 'modelframes', label: 'modelframes (Animated Mesh Frames)' },
-    { id: 'softsurface', label: 'softsurface (Depth-Softened Surface)' },
-    { id: 'refraction', label: 'refraction (Screen-Space Distortion)' }
+    { id: 'layered',       label: 'Layered PBR Surface' },
+    { id: 'basicemissive', label: 'Emissive Surface' },
+    { id: 'skinvmtr',      label: 'Skinned Character / Weapon' },
+    { id: 'outside',       label: 'World / Virtual Texture' },
+    { id: 'particle',      label: 'Particle Sprite' },
+    { id: 'hair',          label: 'Alpha-Tested Hair / Foliage' },
+    { id: 'ribbon',        label: 'Beam / Trail Ribbon' },
+    { id: 'modelframes',   label: 'Animated Mesh Frames' },
+    { id: 'softsurface',   label: 'Soft Translucent Surface' },
+    { id: 'refraction',    label: 'Glass / Heat Refraction' }
   ];
 
   var FX_STAGE_TYPES = [
-    'FX_PARTICLE',
-    'FX_RENDERPARM',
-    'FX_LIGHT',
-    'FX_SOUND',
-    'FX_MODEL',
-    'FX_RIBBON',
-    'FX_DECAL',
-    'FX_FLARE',
-    'FX_HURT_TRIGGER'
+    { id: 'FX_PARTICLE',     label: 'Particle Burst' },
+    { id: 'FX_RENDERPARM',   label: 'Glow / Color Curve' },
+    { id: 'FX_LIGHT',        label: 'Dynamic Light' },
+    { id: 'FX_SOUND',        label: 'Sound Event' },
+    { id: 'FX_MODEL',        label: 'Shockwave Mesh' },
+    { id: 'FX_RIBBON',       label: 'Trail Ribbon' },
+    { id: 'FX_DECAL',        label: 'Impact Decal' },
+    { id: 'FX_FLARE',        label: 'Lens Flare' },
+    { id: 'FX_HURT_TRIGGER', label: 'Damage Volume' }
   ];
 
   var FGA_PRESETS = [
-    { id: 'vortex', label: 'vortex (Tangential Cyclone + Lift)' },
-    { id: 'curl_turbulence', label: 'curl_turbulence (Divergence-Free Curl)' },
-    { id: 'radial_burst', label: 'radial_burst (Outward Shockwave)' },
-    { id: 'updraft_column', label: 'updraft_column (Thermal Plume)' },
-    { id: 'directional_wind', label: 'directional_wind (Shear Gusts)' }
+    { id: 'vortex',           label: 'Vortex Cyclone' },
+    { id: 'curl_turbulence',  label: 'Curl Turbulence' },
+    { id: 'radial_burst',     label: 'Radial Shockwave' },
+    { id: 'updraft_column',   label: 'Thermal Updraft' },
+    { id: 'directional_wind', label: 'Directional Wind' }
   ];
 
-  /* Serialize workbenchAction RPC calls so waitForKind('workbenchResult') never races. */
   var rpcChain = Promise.resolve();
   function callWbSerial(api, wbId, action, params) {
     var run = function () {
@@ -63,24 +62,18 @@
     var st = document.createElement('style');
     st.id = 'df-wbmf-styles';
     st.textContent = [
-      '.wbmf-root { display:flex; flex-direction:column; gap:6px; max-height:265px; overflow-y:auto; padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:var(--panel2); }',
+      '.wbmf-root { display:flex; flex-direction:column; min-width:0; color:var(--text); }',
       '.wbmf-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }',
-      '.wbmf-bar select { min-width:140px; flex:1 1 140px; height:24px; font-size:11px; }',
-      '.wbmf-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:5px 8px; }',
-      '.wbmf-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:5px 6px; }',
-      '.wbmf-grid-4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px 6px; }',
-      '.wbmf-field { display:flex; flex-direction:column; gap:2px; min-width:0; }',
-      '.wbmf-field.span2 { grid-column:span 2; }',
-      '.wbmf-field label { font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
-      '.wbmf-field input[type=text], .wbmf-field input[type=number], .wbmf-field select { width:100%; height:23px; font-size:11px; padding:1px 6px; }',
-      '.wbmf-checks { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:2px 0; font-size:11px; }',
-      '.wbmf-checks label { display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:var(--text); }',
-      '.wbmf-section { border:1px solid var(--border); border-radius:5px; background:var(--panel); padding:6px; display:flex; flex-direction:column; gap:5px; }',
-      '.wbmf-sec-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px; font-weight:600; color:var(--text); }',
-      '.wbmf-stage-row { display:grid; grid-template-columns:118px minmax(80px,1fr) 56px 56px auto; gap:4px; align-items:center; }',
-      '.wbmf-stage-row select, .wbmf-stage-row input { height:22px; font-size:10.5px; padding:1px 4px; min-width:0; }',
-      '.wbmf-muted { font-size:10px; color:var(--muted); }',
-      '.wbmf-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; padding-top:2px; }'
+      '.wbmf-bar select { min-width:150px; flex:1 1 150px; height:26px; }',
+      '.wbmf-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 10px; }',
+      '.wbmf-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }',
+      '.wbmf-grid-4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }',
+      '.wbmf-field { display:flex; flex-direction:column; gap:3px; min-width:0; }',
+      '.wbmf-field label { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+      '.wbmf-field input[type=text], .wbmf-field input[type=number], .wbmf-field select { width:100%; height:26px; }',
+      '.wbmf-stage-row { display:grid; grid-template-columns:130px minmax(80px,1fr) 58px 58px auto; gap:5px; align-items:center; padding:3px 0; }',
+      '.wbmf-stage-row select, .wbmf-stage-row input { height:25px; min-width:0; }',
+      '.wbmf-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; padding-top:6px; }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -91,22 +84,25 @@
     return isFinite(n) ? n : fallback;
   }
 
-  /* =========================================================================
-   * Workbench 1: Material, Shader (.rp) & Virtual-Texture Baker ('material')
-   * ========================================================================= */
+  function toggleRowHtml(id, label, checked) {
+    return '<div class="df-wb-toggle-row">' +
+      '<span>' + escHtml(label) + '</span>' +
+      '<label class="ti-toggle">' +
+        '<input type="checkbox" class="ti-toggle-input" id="' + id + '"' + (checked ? ' checked' : '') + '>' +
+        '<span class="ti-toggle-track"></span>' +
+      '</label>' +
+    '</div>';
+  }
 
+  /* =========================================================================
+   * Material & Shader Workbench ('material')
+   * ========================================================================= */
   function mountMaterialWorkbench(el, api) {
     if (!el) return;
     ensureStyles();
 
     if (!api || !api.getModDir || !api.getModDir()) {
-      el.innerHTML =
-        '<div class="wbmf-root">' +
-          '<div class="wbmf-bar">' +
-            '<strong>Material &amp; VT Baker</strong>' +
-            '<span class="wbmf-muted">Open or initialize a mod project to author materials and bake .mega2 virtual textures.</span>' +
-          '</div>' +
-        '</div>';
+      el.innerHTML = '<div class="list-empty">Open or create a mod workspace to author materials and textures.</div>';
       return;
     }
 
@@ -116,74 +112,88 @@
 
     el.innerHTML =
       '<div class="wbmf-root" data-wb="material">' +
-        '<div class="wbmf-bar">' +
-          '<strong style="font-size:11px;">Material &amp; VT</strong>' +
-          '<select id="wbmfMatSelect" title="Materials in project"><option value="">(New Material)</option></select>' +
-          '<button type="button" class="btn st-btn small" id="wbmfMatNewBtn">New</button>' +
-          '<button type="button" class="btn st-btn small" id="wbmfMatOpenBtn">Open .decl</button>' +
-          '<span class="st-pill" id="wbmfMatBadge">layered</span>' +
-        '</div>' +
-        '<div class="wbmf-grid">' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatName">Material Name</label>' +
-            '<input type="text" id="wbmfMatName" placeholder="e.g. marauder_axe" value="custom_surface" />' +
+        '<div class="st-section">' +
+          '<div class="wbmf-bar">' +
+            '<select id="wbmfMatSelect" aria-label="Materials in mod"><option value="">New Material</option></select>' +
+            '<button type="button" class="btn st-btn" id="wbmfMatNewBtn">New</button>' +
+            '<button type="button" class="btn st-btn" id="wbmfMatOpenBtn">Open Declaration</button>' +
           '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatFamily">Shader (.rp) Family</label>' +
-            '<select id="wbmfMatFamily">' + famOpts + '</select>' +
-          '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatAlbedo">Albedo / Cutout PNG or TGA</label>' +
-            '<input type="text" id="wbmfMatAlbedo" placeholder="sources/albedo.png" />' +
-          '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatNormal">Normal Map PNG or TGA</label>' +
-            '<input type="text" id="wbmfMatNormal" placeholder="sources/normal.png" />' +
-          '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatMR">Metallic-Roughness (glTF ORM/MR)</label>' +
-            '<input type="text" id="wbmfMatMR" placeholder="sources/orm.png" />' +
-          '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatMask">Alpha Mask / Light Cookie</label>' +
-            '<input type="text" id="wbmfMatMask" placeholder="sources/mask.png" />' +
+          '<div class="wbmf-grid">' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatName">Material Name</label>' +
+              '<input type="text" id="wbmfMatName" placeholder="marauder_axe" value="custom_surface">' +
+            '</div>' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatFamily">Surface Type</label>' +
+              '<select id="wbmfMatFamily">' + famOpts + '</select>' +
+            '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="wbmf-field">' +
-          '<label>HDR Emissive color2 (R, G, B, A -- non-zero enforced on basicemissive/particle/ribbon)</label>' +
-          '<div class="wbmf-grid-4">' +
-            '<input type="number" id="wbmfMatC2R" step="0.1" value="1.5" title="color2.r" />' +
-            '<input type="number" id="wbmfMatC2G" step="0.1" value="1.2" title="color2.g" />' +
-            '<input type="number" id="wbmfMatC2B" step="0.1" value="1.0" title="color2.b" />' +
-            '<input type="number" id="wbmfMatC2A" step="0.1" value="1.0" title="color2.a" />' +
-          '</div>' +
-        '</div>' +
-        '<div class="wbmf-grid">' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfMatVideo">Bink2 videoMap (.bk2) Stage</label>' +
-            '<div style="display:flex;gap:4px;">' +
-              '<input type="text" id="wbmfMatVideo" placeholder="video/uac/feed.bk2" />' +
-              '<select id="wbmfMatVideoMode" style="width:74px;flex:none;">' +
-                '<option value="loop">loop</option>' +
-                '<option value="clamp">clamp</option>' +
-              '</select>' +
+
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Texture Maps</h3></div>' +
+          '<div class="wbmf-grid">' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatAlbedo">Base Color / Cutout (.png, .tga)</label>' +
+              '<input type="text" id="wbmfMatAlbedo" placeholder=".studio/sources/textures/albedo.png">' +
+            '</div>' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatNormal">Normal Map (.png, .tga)</label>' +
+              '<input type="text" id="wbmfMatNormal" placeholder=".studio/sources/textures/normal.png">' +
+            '</div>' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatMR">Metallic &amp; Roughness (.png, .tga)</label>' +
+              '<input type="text" id="wbmfMatMR" placeholder=".studio/sources/textures/orm.png">' +
+            '</div>' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfMatMask">Alpha Mask / Light Cookie</label>' +
+              '<input type="text" id="wbmfMatMask" placeholder=".studio/sources/textures/mask.png">' +
             '</div>' +
           '</div>' +
           '<div class="wbmf-field">' +
-            '<label for="wbmfMatFga">Light Atlas / .fga Binding</label>' +
-            '<input type="text" id="wbmfMatFga" placeholder="lights/gaus or .studio/sources/vectorfields/v.fga" />' +
+            '<label>Emissive Tint &amp; Intensity (R, G, B, A)</label>' +
+            '<div class="wbmf-grid-4">' +
+              '<input type="number" id="wbmfMatC2R" step="0.1" value="1.5" aria-label="Red">' +
+              '<input type="number" id="wbmfMatC2G" step="0.1" value="1.2" aria-label="Green">' +
+              '<input type="number" id="wbmfMatC2B" step="0.1" value="1.0" aria-label="Blue">' +
+              '<input type="number" id="wbmfMatC2A" step="0.1" value="1.0" aria-label="Alpha">' +
+            '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="wbmf-checks">' +
-          '<label><input type="checkbox" id="wbmfMatFlipY" /> Flip DirectX Normal Y</label>' +
-          '<label><input type="checkbox" id="wbmfMatAlpha" /> Alphatest (auto on cutout cards)</label>' +
-          '<label><input type="checkbox" id="wbmfMatTwoSided" /> Two-Sided</label>' +
-          '<label><input type="checkbox" id="wbmfMatVT" /> 1-Click Bake VT (.vmtr + .mega2)</label>' +
+
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Surface Options</h3></div>' +
+          toggleRowHtml('wbmfMatFlipY', 'Flip DirectX Normal Green Channel', false) +
+          toggleRowHtml('wbmfMatAlpha', 'Alpha Cutout Masking', false) +
+          toggleRowHtml('wbmfMatTwoSided', 'Render Two-Sided', false) +
+          toggleRowHtml('wbmfMatVT', 'Bake Streamed Virtual Texture', false) +
+          '<details class="st-disclosure">' +
+            '<summary>Animated video &amp; vector-field bindings</summary>' +
+            '<div class="st-disclosure-body wbmf-grid" style="padding-top:8px;">' +
+              '<div class="wbmf-field">' +
+                '<label for="wbmfMatVideo">Video Texture (.bk2)</label>' +
+                '<div style="display:flex;gap:4px;">' +
+                  '<input type="text" id="wbmfMatVideo" placeholder="video/uac/feed.bk2">' +
+                  '<select id="wbmfMatVideoMode" style="width:82px;flex:none;">' +
+                    '<option value="loop">Loop</option>' +
+                    '<option value="clamp">Play Once</option>' +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+              '<div class="wbmf-field">' +
+                '<label for="wbmfMatFga">Light Projection / Vector Field</label>' +
+                '<input type="text" id="wbmfMatFga" placeholder="lights/gaus">' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
-        '<div class="wbmf-actions">' +
-          '<span class="wbmf-muted" id="wbmfMatStatus" style="margin-right:auto;">CST comments &amp; hand edits preserved on re-cook.</span>' +
-          '<button type="button" class="btn st-btn small" id="wbmfMatSaveBtn">Save Recipe</button>' +
-          '<button type="button" class="btn st-btn primary small" id="wbmfMatCookBtn">Cook Material &amp; VT</button>' +
+
+        '<div class="st-section">' +
+          '<div class="wbmf-actions">' +
+            '<span class="st-note" id="wbmfMatStatus" style="margin-right:auto;">Hand-authored comments preserved on cook.</span>' +
+            '<button type="button" class="btn st-btn" id="wbmfMatSaveBtn">Save Recipe</button>' +
+            '<button type="button" class="btn st-btn primary" id="wbmfMatCookBtn">Cook Material</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -206,15 +216,7 @@
     var chkAlpha = q('#wbmfMatAlpha');
     var chkTwo = q('#wbmfMatTwoSided');
     var chkVT = q('#wbmfMatVT');
-    var badge = q('#wbmfMatBadge');
     var statusEl = q('#wbmfMatStatus');
-
-    function updateBadge() {
-      var parts = [selFam.value];
-      if (chkVT.checked) parts.push('VT');
-      if (chkAlpha.checked) parts.push('alphatest');
-      badge.textContent = parts.join(' | ');
-    }
 
     function collectRecipe() {
       var fgaOrLight = (inFga.value || '').trim();
@@ -234,11 +236,8 @@
         video_loop_mode: selVideoMode.value
       };
       if (fgaOrLight) {
-        if (fgaOrLight.toLowerCase().indexOf('.fga') >= 0) {
-          rec.vectorfield_fga = fgaOrLight;
-        } else {
-          rec.lightatlas = fgaOrLight;
-        }
+        if (fgaOrLight.toLowerCase().indexOf('.fga') >= 0) rec.vectorfield_fga = fgaOrLight;
+        else rec.lightatlas = fgaOrLight;
       }
       return rec;
     }
@@ -264,28 +263,21 @@
       inVideo.value = r.videomap || d.videomap || '';
       selVideoMode.value = r.video_loop_mode || d.video_loop_mode || 'loop';
       inFga.value = r.vectorfield_fga || d.vectorfield_fga || r.lightatlas || d.lightprojectmap || '';
-      updateBadge();
     }
 
     function refreshCatalog(selectName) {
       return callWbSerial(api, 'material', 'list_materials', {}).then(function (resp) {
-        if (!el.isConnected) return;
-        if (!resp || !resp.ok || !resp.data) return;
+        if (!el.isConnected || !resp || !resp.ok || !resp.data) return;
         var list = resp.data.materials || [];
         var cur = selectName || selMat.value;
-        var html = '<option value="">(New Material)</option>';
+        var html = '<option value="">New Material</option>';
         for (var i = 0; i < list.length; ++i) {
           var m = list[i];
-          var tag = m.name + ' [' + (m.shader_family || 'layered') + (m.has_vt ? '+VT' : '') + ']';
-          html += '<option value="' + escHtml(m.name) + '"' + (m.name === cur ? ' selected' : '') + '>' + escHtml(tag) + '</option>';
+          html += '<option value="' + escHtml(m.name) + '"' + (m.name === cur ? ' selected' : '') + '>' + escHtml(m.name) + '</option>';
         }
         selMat.innerHTML = html;
       });
     }
-
-    selFam.addEventListener('change', updateBadge);
-    chkVT.addEventListener('change', updateBadge);
-    chkAlpha.addEventListener('change', updateBadge);
 
     selMat.addEventListener('change', function () {
       var nm = selMat.value;
@@ -313,7 +305,6 @@
       chkAlpha.checked = false;
       chkTwo.checked = false;
       chkVT.checked = false;
-      updateBadge();
       inName.focus();
     });
 
@@ -325,10 +316,7 @@
 
     q('#wbmfMatSaveBtn').addEventListener('click', function () {
       var rec = collectRecipe();
-      if (!rec.name) {
-        api.toast('Enter a material name first.', 'err');
-        return;
-      }
+      if (!rec.name) { api.toast('Enter a material name first.', 'err'); return; }
       statusEl.textContent = 'Saving recipe...';
       callWbSerial(api, 'material', 'save_material_recipe', rec).then(function (resp) {
         if (!el.isConnected) return;
@@ -341,18 +329,14 @@
         var d = resp.data || {};
         statusEl.textContent = 'Saved ' + (d.recipe_rel_path || rec.name);
         if (api.toast) api.toast('Saved material recipe ' + (d.name || rec.name), 'ok');
-        if (api.refreshTree) api.refreshTree();
         refreshCatalog(d.name || rec.name);
       });
     });
 
     q('#wbmfMatCookBtn').addEventListener('click', function () {
       var rec = collectRecipe();
-      if (!rec.name) {
-        api.toast('Enter a material name first.', 'err');
-        return;
-      }
-      statusEl.textContent = 'Cooking .bimage + .decl' + (rec.bake_vt ? ' + .mega2 VT...' : '...');
+      if (!rec.name) { api.toast('Enter a material name first.', 'err'); return; }
+      statusEl.textContent = 'Cooking material...';
       callWbSerial(api, 'material', 'cook_material', rec).then(function (resp) {
         if (!el.isConnected) return;
         if (!resp || !resp.ok || !resp.data) {
@@ -366,47 +350,32 @@
           chkAlpha.checked = true;
           chkTwo.checked = true;
         }
-        updateBadge();
-        var notes = [d.decl_rel_path];
-        if (d.auto_alphatest_applied) notes.push('auto-cutout alphatest');
-        if (d.color2_enforced) notes.push('color2 clamped > 0');
-        if (d.vt_baked) notes.push('VT ' + (d.vt_page_count || 0) + ' pages');
-        statusEl.textContent = 'Cooked: ' + notes.join(' | ');
-        if (api.toast) api.toast('Cooked ' + d.name + ' (' + d.shader_family + ')', 'ok');
-        if (api.refreshTree) api.refreshTree();
-        if (d.decl_rel_path && api.openFile) api.openFile(d.decl_rel_path);
+        statusEl.textContent = 'Cooked ' + (d.decl_rel_path || d.name);
+        if (api.toast) api.toast('Cooked material ' + d.name, 'ok');
         if (api.requestViewportRefresh) api.requestViewportRefresh();
         refreshCatalog(d.name);
       });
     });
 
-    updateBadge();
     refreshCatalog('');
   }
 
   /* =========================================================================
-   * Workbench 5: FX, Particle, Ribbon, Vector-Field (.fga) & Timeline ('fx')
+   * FX & Particles Workbench ('fx')
    * ========================================================================= */
-
   function mountFxWorkbench(el, api) {
     if (!el) return;
     ensureStyles();
 
     if (!api || !api.getModDir || !api.getModDir()) {
-      el.innerHTML =
-        '<div class="wbmf-root">' +
-          '<div class="wbmf-bar">' +
-            '<strong>FX, Particle &amp; .fga Vector-Field Workbench</strong>' +
-            '<span class="wbmf-muted">Open or initialize a mod project to author multi-stage FX and 3D .fga vector fields.</span>' +
-          '</div>' +
-        '</div>';
+      el.innerHTML = '<div class="list-empty">Open or create a mod workspace to author visual effects and particles.</div>';
       return;
     }
 
     var stagesState = [
-      { type: 'FX_PARTICLE', target: 'weapons/plasma_rifle/impact_default', delay: 0.0, duration: 1.5, color2: [2.0, 1.0, 0.4, 1.0] },
-      { type: 'FX_RENDERPARM', target: 'color2', delay: 0.0, duration: 0.6, color2: [4.0, 1.8, 0.5, 1.0] },
-      { type: 'FX_LIGHT', target: 'lights/gaus', delay: 0.0, duration: 0.5, color2: [1.0, 0.8, 0.5, 1.0] }
+      { type: 'FX_PARTICLE',   target: 'weapons/plasma_rifle/impact_default', delay: 0.0, duration: 1.5 },
+      { type: 'FX_RENDERPARM', target: 'color2',                              delay: 0.0, duration: 0.6 },
+      { type: 'FX_LIGHT',      target: 'lights/gaus',                         delay: 0.0, duration: 0.5 }
     ];
 
     var presetOpts = FGA_PRESETS.map(function (p) {
@@ -415,65 +384,71 @@
 
     el.innerHTML =
       '<div class="wbmf-root" data-wb="fx">' +
-        '<div class="wbmf-bar">' +
-          '<strong style="font-size:11px;">FX &amp; Particles</strong>' +
-          '<select id="wbmfFxSelect" title="FX assets in project"><option value="">(New FX)</option></select>' +
-          '<button type="button" class="btn st-btn small" id="wbmfFxNewBtn">New</button>' +
-          '<button type="button" class="btn st-btn small" id="wbmfFxOpenBtn">Open .decl</button>' +
-          '<span class="st-pill" id="wbmfFxBadge">3 stages</span>' +
-        '</div>' +
-        '<div class="wbmf-grid">' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfFxName">FX Name (effects/&lt;name&gt;.decl)</label>' +
-            '<input type="text" id="wbmfFxName" value="argent_burst" placeholder="e.g. argent_burst" />' +
+        '<div class="st-section">' +
+          '<div class="wbmf-bar">' +
+            '<select id="wbmfFxSelect" aria-label="Visual effects in mod"><option value="">New Effect</option></select>' +
+            '<button type="button" class="btn st-btn" id="wbmfFxNewBtn">New</button>' +
+            '<button type="button" class="btn st-btn" id="wbmfFxOpenBtn">Open Declaration</button>' +
           '</div>' +
-          '<div class="wbmf-field">' +
-            '<label for="wbmfFxBoundFga">GPU Particle Vector-Field (.fga)</label>' +
-            '<input type="text" id="wbmfFxBoundFga" placeholder=".studio/sources/vectorfields/vortex.fga" />' +
+          '<div class="wbmf-grid">' +
+            '<div class="wbmf-field">' +
+              '<label for="wbmfFxName">Effect Name</label>' +
+              '<input type="text" id="wbmfFxName" value="argent_burst" placeholder="argent_burst">' +
+            '</div>' +
+            '<div class="wbmf-field">' +
+              '<label>Glow Peak Color (R, G, B)</label>' +
+              '<div class="wbmf-grid-3">' +
+                '<input type="number" id="wbmfFxC2R" step="0.2" value="4.0" aria-label="Peak Red">' +
+                '<input type="number" id="wbmfFxC2G" step="0.2" value="1.8" aria-label="Peak Green">' +
+                '<input type="number" id="wbmfFxC2B" step="0.2" value="0.5" aria-label="Peak Blue">' +
+              '</div>' +
+            '</div>' +
           '</div>' +
+          toggleRowHtml('wbmfFxEmitPrt', 'Generate Companion Particle Declaration', true) +
         '</div>' +
-        '<div class="wbmf-checks">' +
-          '<label><input type="checkbox" id="wbmfFxEmitPrt" checked /> Emit Companion particles/&lt;name&gt;.decl</label>' +
-          '<label>HDR color2 Peak:' +
-            '<input type="number" id="wbmfFxC2R" step="0.2" value="4.0" style="width:52px;height:21px;" title="R" />' +
-            '<input type="number" id="wbmfFxC2G" step="0.2" value="1.8" style="width:52px;height:21px;" title="G" />' +
-            '<input type="number" id="wbmfFxC2B" step="0.2" value="0.5" style="width:52px;height:21px;" title="B" />' +
-          '</label>' +
-        '</div>' +
-        '<div class="wbmf-section">' +
-          '<div class="wbmf-sec-head">' +
-            '<span>Multi-Stage Event Timeline (Decl / delay s / duration s)</span>' +
-            '<button type="button" class="btn st-btn small" id="wbmfFxAddStageBtn">+ Add Stage</button>' +
+
+        '<div class="st-section">' +
+          '<div class="st-section-head">' +
+            '<h3 class="st-section-title">Effect Stages</h3>' +
+            '<button type="button" class="btn st-btn small" id="wbmfFxAddStageBtn">Add Stage</button>' +
           '</div>' +
-          '<div id="wbmfFxStagesHost" style="display:flex;flex-direction:column;gap:4px;"></div>' +
+          '<div id="wbmfFxStagesHost"></div>' +
         '</div>' +
-        '<div class="wbmf-section">' +
-          '<div class="wbmf-sec-head">' +
-            '<span>3D Fluid Grid Vector-Field Baker (.fga F-805 CSV)</span>' +
-            '<button type="button" class="btn st-btn small" id="wbmfFgaBakeBtn">Bake .fga Field</button>' +
+
+        '<div class="st-section">' +
+          '<div class="st-section-head">' +
+            '<h3 class="st-section-title">3D Particle Vector Field</h3>' +
+            '<button type="button" class="btn st-btn small" id="wbmfFgaBakeBtn">Bake Vector Field</button>' +
           '</div>' +
           '<div class="wbmf-grid-3">' +
             '<div class="wbmf-field">' +
               '<label for="wbmfFgaName">Field Name</label>' +
-              '<input type="text" id="wbmfFgaName" value="argent_vortex" />' +
+              '<input type="text" id="wbmfFgaName" value="argent_vortex">' +
             '</div>' +
             '<div class="wbmf-field">' +
-              '<label for="wbmfFgaPreset">Preset</label>' +
+              '<label for="wbmfFgaPreset">Motion Preset</label>' +
               '<select id="wbmfFgaPreset">' + presetOpts + '</select>' +
             '</div>' +
             '<div class="wbmf-field">' +
-              '<label for="wbmfFgaRes">Grid Res &amp; Intensity</label>' +
+              '<label for="wbmfFgaRes">Resolution &amp; Force</label>' +
               '<div style="display:flex;gap:4px;">' +
-                '<input type="number" id="wbmfFgaRes" min="2" max="64" value="16" title="Cubic resolution N x N x N" />' +
-                '<input type="number" id="wbmfFgaIntensity" step="10" value="140" title="Velocity intensity" />' +
+                '<input type="number" id="wbmfFgaRes" min="2" max="64" value="16" title="Grid resolution">' +
+                '<input type="number" id="wbmfFgaIntensity" step="10" value="140" title="Velocity force">' +
               '</div>' +
             '</div>' +
           '</div>' +
+          '<div class="wbmf-field">' +
+            '<label for="wbmfFxBoundFga">Active Vector Field Path</label>' +
+            '<input type="text" id="wbmfFxBoundFga" placeholder=".studio/sources/vectorfields/argent_vortex.fga">' +
+          '</div>' +
         '</div>' +
-        '<div class="wbmf-actions">' +
-          '<span class="wbmf-muted" id="wbmfFxStatus" style="margin-right:auto;">Ready.</span>' +
-          '<button type="button" class="btn st-btn small" id="wbmfFxSaveBtn">Save FX Recipe</button>' +
-          '<button type="button" class="btn st-btn primary small" id="wbmfFxCookBtn">Cook FX &amp; Particles</button>' +
+
+        '<div class="st-section">' +
+          '<div class="wbmf-actions">' +
+            '<span class="st-note" id="wbmfFxStatus" style="margin-right:auto;">Ready.</span>' +
+            '<button type="button" class="btn st-btn" id="wbmfFxSaveBtn">Save Recipe</button>' +
+            '<button type="button" class="btn st-btn primary" id="wbmfFxCookBtn">Cook Effect</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -486,24 +461,22 @@
     var inC2G = q('#wbmfFxC2G');
     var inC2B = q('#wbmfFxC2B');
     var stagesHost = q('#wbmfFxStagesHost');
-    var badge = q('#wbmfFxBadge');
     var statusEl = q('#wbmfFxStatus');
 
     function renderStages() {
-      badge.textContent = stagesState.length + (stagesState.length === 1 ? ' stage' : ' stages');
       var html = '';
       for (var i = 0; i < stagesState.length; ++i) {
         var st = stagesState[i];
         var tOpts = FX_STAGE_TYPES.map(function (t) {
-          return '<option value="' + t + '"' + (st.type === t ? ' selected' : '') + '>' + t + '</option>';
+          return '<option value="' + t.id + '"' + (st.type === t.id ? ' selected' : '') + '>' + escHtml(t.label) + '</option>';
         }).join('');
         html +=
           '<div class="wbmf-stage-row" data-idx="' + i + '">' +
             '<select class="wbmf-st-type">' + tOpts + '</select>' +
-            '<input type="text" class="wbmf-st-target" value="' + escHtml(st.target || '') + '" placeholder="decl / parm / sound" />' +
-            '<input type="number" class="wbmf-st-delay" step="0.05" value="' + Number(st.delay || 0) + '" title="Start delay (s)" />' +
-            '<input type="number" class="wbmf-st-dur" step="0.1" value="' + Number(st.duration || 1) + '" title="Duration (s)" />' +
-            '<button type="button" class="btn st-btn small wbmf-st-del" title="Remove stage">x</button>' +
+            '<input type="text" class="wbmf-st-target" value="' + escHtml(st.target || '') + '" placeholder="Target asset or parameter">' +
+            '<input type="number" class="wbmf-st-delay" step="0.05" value="' + Number(st.delay || 0) + '" title="Start delay (seconds)">' +
+            '<input type="number" class="wbmf-st-dur" step="0.1" value="' + Number(st.duration || 1) + '" title="Duration (seconds)">' +
+            '<button type="button" class="btn st-btn small danger wbmf-st-del" title="Remove stage">Remove</button>' +
           '</div>';
       }
       stagesHost.innerHTML = html;
@@ -598,15 +571,13 @@
 
     function refreshCatalog(selectName) {
       return callWbSerial(api, 'fx', 'list_fx', {}).then(function (resp) {
-        if (!el.isConnected) return;
-        if (!resp || !resp.ok || !resp.data) return;
+        if (!el.isConnected || !resp || !resp.ok || !resp.data) return;
         var list = resp.data.fx || [];
         var cur = selectName || selFx.value;
-        var html = '<option value="">(New FX)</option>';
+        var html = '<option value="">New Effect</option>';
         for (var i = 0; i < list.length; ++i) {
           var f = list[i];
-          var lbl = f.name + ' (' + (f.stage_count || 0) + ' ev' + (f.has_color2_driver ? ', color2' : '') + ')';
-          html += '<option value="' + escHtml(f.name) + '"' + (f.name === cur ? ' selected' : '') + '>' + escHtml(lbl) + '</option>';
+          html += '<option value="' + escHtml(f.name) + '"' + (f.name === cur ? ' selected' : '') + '>' + escHtml(f.name) + '</option>';
         }
         selFx.innerHTML = html;
       });
@@ -616,8 +587,7 @@
       var nm = selFx.value;
       if (!nm) return;
       callWbSerial(api, 'fx', 'inspect_fx', { name: nm }).then(function (resp) {
-        if (!el.isConnected) return;
-        if (!resp || !resp.ok || !resp.data) return;
+        if (!el.isConnected || !resp || !resp.ok || !resp.data) return;
         var d = resp.data;
         inName.value = d.name || nm;
         var r = (d.recipe && typeof d.recipe === 'object') ? d.recipe : null;
@@ -639,10 +609,6 @@
               delay: Number(s.delay || 0),
               duration: Number(s.duration || 1.0)
             };
-          });
-        } else if (Array.isArray(d.stage_types) && d.stage_types.length > 0) {
-          stagesState = d.stage_types.map(function (st) {
-            return { type: st, target: st === 'FX_RENDERPARM' ? 'color2' : '', delay: 0, duration: 1.0 };
           });
         }
         renderStages();
@@ -674,14 +640,11 @@
 
     q('#wbmfFgaBakeBtn').addEventListener('click', function () {
       var fname = (q('#wbmfFgaName').value || '').trim();
-      if (!fname) {
-        api.toast('Enter a .fga vector-field name.', 'err');
-        return;
-      }
+      if (!fname) { api.toast('Enter a vector field name.', 'err'); return; }
       var resN = Math.max(2, Math.min(64, Math.round(numVal(q('#wbmfFgaRes'), 16))));
       var inten = numVal(q('#wbmfFgaIntensity'), 140);
       var preset = q('#wbmfFgaPreset').value;
-      statusEl.textContent = 'Baking 3D .fga vector field (' + resN + '^3)...';
+      statusEl.textContent = 'Baking 3D vector field...';
       callWbSerial(api, 'fx', 'cook_vectorfield_fga', {
         name: fname,
         preset: preset,
@@ -692,26 +655,22 @@
       }).then(function (resp) {
         if (!el.isConnected) return;
         if (!resp || !resp.ok || !resp.data) {
-          var msg = (resp && (resp.error || (resp.data && resp.data.error))) || '.fga bake failed';
+          var msg = (resp && (resp.error || (resp.data && resp.data.error))) || 'Vector field bake failed';
           statusEl.textContent = msg;
           api.toast(msg, 'err');
           return;
         }
         var d = resp.data;
         inBoundFga.value = d.rel_path || '';
-        statusEl.textContent = 'Baked ' + d.rel_path + ' (' + d.vector_count + ' vectors, avg |v|=' + Number(d.avg_magnitude || 0).toFixed(1) + ')';
-        if (api.toast) api.toast('Baked 3D vector field ' + d.name + '.fga', 'ok');
-        if (api.refreshTree) api.refreshTree();
+        statusEl.textContent = 'Baked ' + d.rel_path;
+        if (api.toast) api.toast('Baked vector field ' + d.name, 'ok');
       });
     });
 
     q('#wbmfFxSaveBtn').addEventListener('click', function () {
       var rec = buildFxRecipe();
-      if (!rec.name) {
-        api.toast('Enter an FX name first.', 'err');
-        return;
-      }
-      statusEl.textContent = 'Saving FX recipe...';
+      if (!rec.name) { api.toast('Enter an effect name first.', 'err'); return; }
+      statusEl.textContent = 'Saving recipe...';
       callWbSerial(api, 'fx', 'save_fx_recipe', rec).then(function (resp) {
         if (!el.isConnected) return;
         if (!resp || !resp.ok) {
@@ -722,33 +681,26 @@
         }
         var d = resp.data || {};
         statusEl.textContent = 'Saved ' + (d.recipe_rel_path || rec.name);
-        if (api.toast) api.toast('Saved FX recipe ' + (d.name || rec.name), 'ok');
-        if (api.refreshTree) api.refreshTree();
+        if (api.toast) api.toast('Saved effect recipe ' + (d.name || rec.name), 'ok');
         refreshCatalog(d.name || rec.name);
       });
     });
 
     q('#wbmfFxCookBtn').addEventListener('click', function () {
       var rec = buildFxRecipe();
-      if (!rec.name) {
-        api.toast('Enter an FX name first.', 'err');
-        return;
-      }
-      statusEl.textContent = 'Cooking effects/' + rec.name + '.decl...';
+      if (!rec.name) { api.toast('Enter an effect name first.', 'err'); return; }
+      statusEl.textContent = 'Cooking effect...';
       callWbSerial(api, 'fx', 'cook_fx', rec).then(function (resp) {
         if (!el.isConnected) return;
         if (!resp || !resp.ok || !resp.data) {
-          var msg = (resp && (resp.error || (resp.data && resp.data.error))) || 'FX cook failed';
+          var msg = (resp && (resp.error || (resp.data && resp.data.error))) || 'Effect cook failed';
           statusEl.textContent = msg;
           api.toast(msg, 'err');
           return;
         }
         var d = resp.data;
-        statusEl.textContent = 'Cooked ' + d.decl_rel_path + ' (' + d.event_count + ' events' +
-          (d.has_particle_decl ? ' + ' + d.particle_rel_path : '') + ')';
-        if (api.toast) api.toast('Cooked FX ' + d.name, 'ok');
-        if (api.refreshTree) api.refreshTree();
-        if (d.decl_rel_path && api.openFile) api.openFile(d.decl_rel_path);
+        statusEl.textContent = 'Cooked ' + d.decl_rel_path;
+        if (api.toast) api.toast('Cooked effect ' + d.name, 'ok');
         if (api.requestViewportRefresh) api.requestViewportRefresh();
         refreshCatalog(d.name);
       });

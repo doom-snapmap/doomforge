@@ -356,23 +356,33 @@ static HRESULT handle_web_resource_requested(DfUiApp *app, ICoreWebView2WebResou
         cam.target[1] = (float)atof(query_param(query_str, "ty", "0").c_str());
         cam.target[2] = (float)atof(query_param(query_str, "tz", "36").c_str());
         cam.fov_y_deg = (float)atof(query_param(query_str, "fov", "50").c_str());
-        cam.debug_mode = (df_view_debug_mode_t)std::clamp(atoi(query_param(query_str, "mode", "0").c_str()), 0, 5);
+        int shade = std::clamp(atoi(query_param(query_str, "mode", "0").c_str()), 0, 9);
+        cam.debug_mode = (df_view_debug_mode_t)(shade <= 5 ? shade : 0);
         cam.time_s = (float)atof(query_param(query_str, "t", "0").c_str());
         std::string asset = query_param(query_str, "asset", "");
+        unsigned overlays = 0u;
+        if (query_param(query_str, "grid", "1") != "0") overlays |= DF_VP_OVERLAY_GRID;
+        if (query_param(query_str, "bounds", "0") == "1") overlays |= DF_VP_OVERLAY_BOUNDS;
+        if (query_param(query_str, "wire", "0") == "1") overlays |= DF_VP_OVERLAY_WIRE;
+        if (query_param(query_str, "sockets", "0") == "1") overlays |= DF_VP_OVERLAY_SOCKETS;
 
         std::vector<uint8_t> rgba;
         std::string source_kind;
-        df_ui_render_viewport_frame(app, asset, cam, w, h, rgba, source_kind);
+        DfViewportStats vstats;
+        df_ui_render_viewport_frame(app, asset, cam, shade, overlays, w, h, rgba, source_kind, &vstats);
 
-        wchar_t hdr_buf[512];
+        wchar_t hdr_buf[640];
         _snwprintf_s(hdr_buf, _countof(hdr_buf), _TRUNCATE,
             L"Content-Type: application/octet-stream\r\n"
             L"Cache-Control: no-store\r\n"
             L"Access-Control-Allow-Origin: https://app.doomforge.local\r\n"
+            L"Access-Control-Expose-Headers: X-Viewport-Width, X-Viewport-Height, X-Viewport-Source, X-Viewport-Tris, X-Viewport-Surfaces\r\n"
             L"X-Viewport-Width: %d\r\n"
             L"X-Viewport-Height: %d\r\n"
+            L"X-Viewport-Tris: %d\r\n"
+            L"X-Viewport-Surfaces: %d\r\n"
             L"X-Viewport-Source: %ls",
-            w, h, df_ui_widen(source_kind).c_str());
+            w, h, vstats.tris, vstats.surfaces, df_ui_widen(source_kind).c_str());
 
         ComPtr<ICoreWebView2WebResourceResponse> resp;
         if (SUCCEEDED(make_stream_response(app->wv_env, rgba.data(), rgba.size(), 200, L"OK", hdr_buf, resp.GetAddressOf())) && resp) {
@@ -460,7 +470,7 @@ static LRESULT CALLBACK DfIdeWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 if (!app->smoke_finished) {
                     app->smoke_finished = true;
                     app->smoke_passed = false;
-                    app->smoke_error = "Headless UI smoke watchdog timeout (25s).";
+                    app->smoke_error = "Headless UI smoke watchdog timeout (45s).";
                 }
                 DestroyWindow(hwnd);
             }
@@ -469,11 +479,23 @@ static LRESULT CALLBACK DfIdeWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_KEYDOWN:
         if (app && app->webview_ready) {
             bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            if (ctrl && wp == 'S') { df_ui_post_json(app, "{\"kind\":\"hostShortcut\",\"key\":\"Ctrl+S\"}"); return 0; }
-            if (ctrl && wp == 'Z') { df_ui_post_json(app, "{\"kind\":\"hostShortcut\",\"key\":\"Ctrl+Z\"}"); return 0; }
-            if (ctrl && wp == 'Y') { df_ui_post_json(app, "{\"kind\":\"hostShortcut\",\"key\":\"Ctrl+Y\"}"); return 0; }
-            if (ctrl && wp == 'B') { df_ui_post_json(app, "{\"kind\":\"hostShortcut\",\"key\":\"Ctrl+B\"}"); return 0; }
-            if (!ctrl && wp == VK_F5) { df_ui_post_json(app, "{\"kind\":\"hostShortcut\",\"key\":\"F5\"}"); return 0; }
+            bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            const char *key_name = nullptr;
+            if (ctrl && shift && wp == 'B') key_name = "Ctrl+Shift+B";
+            else if (ctrl && wp == 'S') key_name = "Ctrl+S";
+            else if (ctrl && wp == 'Z') key_name = "Ctrl+Z";
+            else if (ctrl && wp == 'Y') key_name = "Ctrl+Y";
+            else if (ctrl && wp == 'B') key_name = "Ctrl+B";
+            else if (ctrl && wp == 'J') key_name = "Ctrl+J";
+            else if (ctrl && (wp == 'K' || wp == 'P')) key_name = "Ctrl+K";
+            else if (!ctrl && wp == VK_F5) key_name = "F5";
+            else if (!ctrl && wp == VK_F9) key_name = "F9";
+            if (key_name) {
+                char buf[96];
+                snprintf(buf, sizeof(buf), "{\"kind\":\"hostShortcut\",\"key\":\"%s\"}", key_name);
+                df_ui_post_json(app, buf);
+                return 0;
+            }
         }
         break;
     case WM_CLOSE:
@@ -579,10 +601,14 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
     app.current_theme = (app.opts.theme && _stricmp(app.opts.theme, "light") == 0) ? "light" : "dark";
     app.boot_tick_ms = GetTickCount64();
 
-    /* Optional screenshot target env var (used for zero-focus-steal 1440x900 PNG capture) */
+    /* Optional screenshot target env vars (used for zero-focus-steal 1440x900 PNG capture) */
     char shot_env[1400] = {0};
     if (GetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_PATH", shot_env, sizeof(shot_env)) > 0 && shot_env[0]) {
         app.screenshot_target_path = shot_env;
+    }
+    char shot_dir_env[1400] = {0};
+    if (GetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", shot_dir_env, sizeof(shot_dir_env)) > 0 && shot_dir_env[0]) {
+        app.screenshot_dir = shot_dir_env;
     }
 
     if (!resolve_repo_asset_dirs(&app)) {
@@ -643,7 +669,7 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
     int win_y = app.headless_smoke ? -16000 : CW_USEDEFAULT;
 
     app.hwnd = CreateWindowExW(
-        ex_style, kClassName, L"Doomforge Studio -- DOOM 2016 Mod Authoring IDE",
+        ex_style, kClassName, L"Doomforge",
         style, win_x, win_y, win_w, win_h,
         nullptr, nullptr, GetModuleHandleW(nullptr), &app);
 
@@ -662,7 +688,7 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
 
     SetTimer(app.hwnd, kTimerPollId, 150, nullptr);
     if (app.headless_smoke) {
-        SetTimer(app.hwnd, kTimerSmokeWatchdogId, 25000, nullptr);
+        SetTimer(app.hwnd, kTimerSmokeWatchdogId, 45000, nullptr);
     }
 
     app.user_data_folder = choose_user_data_folder(app.headless_smoke, app.cleanup_udf_on_exit);

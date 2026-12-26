@@ -1,7 +1,7 @@
-/* ide_app.js -- Main Doomforge Desktop IDE Shell frontend controller & automated
- * headless_smoke end-to-end UI verifier.
- * Reuses /shared/{studio.css,schema_slice.js,decl_language.js,typed_inspector.js,
- * timeline_canvas.js,page_keys.js,publishing_key.js}. Pure 7-bit ASCII.
+/* ide_app.js -- Main Doomforge Desktop Studio Shell frontend controller &
+ * headless_smoke end-to-end UI + 1440x900 multi-screen screenshot verifier.
+ * Reuses /shared/{studio.css,schema_slice.js,decl_language.js,typed_inspector.js,page_keys.js}.
+ * Pure 7-bit ASCII.
  */
 (function () {
   'use strict';
@@ -38,18 +38,41 @@
     }, 3400);
   }
 
-  /* Shared Snapmap+ Decl tokenizer/highlighter & schema engine */
   var declSvc = (typeof SnapmapDecl !== 'undefined' && SnapmapDecl.create)
     ? SnapmapDecl.create(typeof DECL_SCHEMA !== 'undefined' ? DECL_SCHEMA : null)
     : null;
 
   var viewport = DfIdeViewport.create({ canvas: byId('viewportCanvas') });
-  var modals = DfIdeModals.create({ byId: byId, post: post, toast: toast });
+  var ws = DfIdeWorkspace;
+
+  var DOMAIN_VISUALS = {
+    scene:    { icon: 'folder-tree', tone: 'blue' },
+    md6:      { icon: 'skull', tone: 'rust' },
+    weapons:  { icon: 'crosshair', tone: 'rust' },
+    material: { icon: 'swatch-book', tone: 'violet' },
+    audio:    { icon: 'volume-2', tone: 'teal' },
+    world:    { icon: 'layers', tone: 'module' },
+    hud:      { icon: 'film', tone: 'violet' },
+    gameplay: { icon: 'workflow', tone: 'gold' }
+  };
+
+  var DOMAIN_TITLES = {
+    scene:    'Files',
+    md6:      'Actors',
+    weapons:  'Weapons & Skins',
+    material: 'Materials & FX',
+    audio:    'Audio',
+    world:    'Worlds',
+    hud:      'HUD & UI',
+    gameplay: 'Gameplay'
+  };
 
   var state = {
     theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
     headlessSmoke: false,
     hasScreenshotTarget: false,
+    hasScreenshotDir: false,
+    studioPipeListening: false,
     modDir: '',
     modName: '',
     modSalt: '',
@@ -68,23 +91,40 @@
     typedInspectorInst: null,
     lastVerify: null,
     problemFilter: 'all',
+    problemsExpanded: false,
     proposals: [],
     activeDomain: 'scene',
-    tlView: null,
+    matFxMode: 'material',
+    activeSubTab: 'code',
+    openMenuId: '',
+    coopSimEnabled: true,
+    autoExpandProblems: true,
+    explorerMode: 'tree',
+    collapsedFolders: {},
+    dockTab: 'problems',
+    lastFixCount: 0,
+    propFilter: '',
+    propModifiedOnly: false,
+    propCollapsed: {},
+    propBaseline: {},
+    propGridStats: null,
+    crumbParts: [],
+    breakpoints: {},
     eventWaiters: {}
   };
 
-  var DOMAIN_META = {
-    scene:    { title: 'Scene & Decl Authoring Workbench', desc: 'Orbit with Left-Drag, Pan with Right-Drag or Shift+Drag, Zoom with Wheel. CST edits preserve every comment.' },
-    material: { title: 'Material & Virtual Texture Workbench', desc: 'Inspect Graphics SDK 7 .rp shader families (layered, softsurface, particle, hair, ribbon, modelframes, refraction) & .mega2 tiles.' },
-    md6:      { title: 'MD6Doc Skeletal Actor & Socket Workbench', desc: 'Inspect .bmd6skl joints, attachment socket triads, meshKits, and frame-accurate .bmd6anim clip events.' },
-    weapons:  { title: 'First-Person Weapons & Player Skins Workbench', desc: 'Preview 1P fp_hands_mp subweb alignment, tag_flash muzzle pitch rays, and multiplayer armor skins.' },
-    audio:    { title: 'Audio & Wwise v113 Soundbank Workbench', desc: 'Verify post-order HIRC Sound -> ActorMixer -> Action -> Event topology and 48 kHz WEM streams.' },
-    fx:       { title: 'FX & SnapMap Timeline Graph Workbench', desc: 'Author FX_RENDERPARM emissive curves, particle stages, and chronological event node graphs.' },
-    gameplay: { title: 'Gameplay, Ragdolls & 20-Sphere Gore Wounds', desc: 'Validate idDeclAF child-local-Y hinge axes (<= 25.1 u anchor) and wound3PosA..T living wound volumes.' },
-    world:    { title: 'WorldDoc Blueprint Room Module Workbench', desc: 'Inspect 512x256 portal sockets, BCM8 shoot-through grate masks, 8 AAS2 nav classes, and SBSP lighting.' },
-    hud:      { title: 'Visor HUD & BSW v23 Flash Movie Workbench', desc: 'Author 1920x1080 BSW v23 HUD vector timelines, companion DXT5 atlases, and Lua HUD data bindings.' }
-  };
+  var modals = DfIdeModals.create({
+    byId: byId,
+    post: post,
+    toast: toast,
+    onThemeSelect: function (nextTheme) {
+      applyThemeUi(nextTheme, true);
+    },
+    onPreferencesChange: function (prefs) {
+      state.coopSimEnabled = prefs.coopSimEnabled !== false;
+      state.autoExpandProblems = prefs.autoExpandProblems !== false;
+    }
+  });
 
   /* Event promise helpers for deterministic UI actions & headless_smoke */
   function waitForKind(kind, timeoutMs) {
@@ -114,14 +154,24 @@
     for (var i = 0; i < copy.length; i++) copy[i](msg);
   }
 
+  function waitFrames(ms) {
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          setTimeout(resolve, ms || 60);
+        });
+      });
+    });
+  }
+
   /* Theme Sync (studio.css :root vs :root.dark + Win32 DWM titlebar) */
   function applyThemeUi(themeName, notifyHost) {
     var isDark = (themeName !== 'light');
     state.theme = isDark ? 'dark' : 'light';
     document.documentElement.classList.toggle('dark', isDark);
-    var iconEl = byId('themeIconSvg');
-    if (iconEl) {
-      iconEl.innerHTML = '<use href="' + (isDark ? '#icon-sun' : '#icon-moon') + '"></use>';
+    var setSel = byId('setThemeSelect');
+    if (setSel && setSel.value !== state.theme) {
+      setSel.value = state.theme;
     }
     if (notifyHost) {
       post({ cmd: 'setTheme', theme: state.theme });
@@ -129,52 +179,106 @@
     viewport.requestFrame();
   }
 
-  /* Project Switcher & File Tree Renderer */
-  function renderProjectSwitcher() {
-    var sel = byId('projectSelect');
-    if (!sel) return;
-    sel.innerHTML = '';
-    var foundActive = false;
-    for (var i = 0; i < state.installedMods.length; i++) {
-      var m = state.installedMods[i];
-      var opt = document.createElement('option');
-      opt.value = m.dir;
-      opt.textContent = m.name + (m.salt ? ' [' + m.salt + ']' : '');
-      if (state.modDir && m.dir.toLowerCase() === state.modDir.toLowerCase()) {
-        opt.selected = true;
-        foundActive = true;
-      }
-      sel.appendChild(opt);
+  /* -------------------------------------------------------------------------
+   * App Menus (.app-menus: File, Tools, View, Settings)
+   * ------------------------------------------------------------------------- */
+  function closeMenus() {
+    if (!state.openMenuId) return;
+    var labels = document.querySelectorAll('#appMenus .menu-label[data-menu]');
+    for (var i = 0; i < labels.length; i++) {
+      labels[i].classList.remove('open');
+      labels[i].setAttribute('aria-expanded', 'false');
     }
-    if (state.modDir && !foundActive) {
-      var cur = document.createElement('option');
-      cur.value = state.modDir;
-      cur.textContent = (state.modName || 'Active Workspace') + (state.modSalt ? ' [' + state.modSalt + ']' : '');
-      cur.selected = true;
-      sel.insertBefore(cur, sel.firstChild);
-    } else if (!state.modDir && sel.options.length === 0) {
-      var empty = document.createElement('option');
-      empty.value = '';
-      empty.textContent = '(No project open)';
-      sel.appendChild(empty);
+    var popups = document.querySelectorAll('#appMenus .menu-popup');
+    for (var j = 0; j < popups.length; j++) {
+      popups[j].hidden = true;
     }
-
-    var saltPill = byId('modSaltPill');
-    if (saltPill) saltPill.textContent = state.modSalt || 'no-salt';
-    var pathSt = byId('activeModPathStatus');
-    if (pathSt) pathSt.textContent = state.modDir || '';
-    var undoPill = byId('undoCountPill');
-    if (undoPill) undoPill.textContent = state.undoCount + ' tx';
+    state.openMenuId = '';
   }
 
-  function iconForCategory(cat) {
-    if (cat === 'decl') return '#icon-braces';
-    if (cat === 'lua') return '#icon-file-code';
-    if (cat === 'model' || cat === 'source') return '#icon-box';
-    if (cat === 'image') return '#icon-image';
-    if (cat === 'audio') return '#icon-volume-2';
-    if (cat === 'world') return '#icon-layers';
-    return '#icon-file';
+  function openMenu(menuId, focusFirst) {
+    if (!menuId) { closeMenus(); return; }
+    closeMenus();
+    var btn = document.querySelector('#appMenus .menu-label[data-menu="' + menuId + '"]');
+    var popup = byId('menu-' + menuId);
+    if (!btn || !popup) return;
+    state.openMenuId = menuId;
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    popup.hidden = false;
+    if (focusFirst) {
+      var first = popup.querySelector('button:not([disabled])');
+      if (first) first.focus();
+    }
+  }
+
+  function toggleMenu(menuId) {
+    if (state.openMenuId === menuId) closeMenus();
+    else openMenu(menuId, false);
+  }
+
+  /* -------------------------------------------------------------------------
+   * Quiet Active Mod Label & Left Project Tree (Zero Redundant .pf-kind Badges)
+   * ------------------------------------------------------------------------- */
+  function renderActiveModHeader() {
+    var lbl = byId('activeModLabel');
+    if (lbl) lbl.textContent = state.modDir ? (state.modName || 'Untitled Mod') : 'No Mod Open';
+    var pathSt = byId('activeModPathStatus');
+    if (pathSt) pathSt.textContent = state.modDir || '';
+    modals.setInstalledMods(state.installedMods, state.modDir);
+    renderBreadcrumb();
+  }
+
+  function openProjectFile(relPath) {
+    if (!relPath) return;
+    if (state.activeSubTab === 'visual' && state.activeDomain === 'scene') {
+      switchSubTab('code');
+    }
+    post({ cmd: 'readFile', relPath: relPath });
+  }
+
+  function groupProjectFiles(list) {
+    var groups = Object.create(null);
+    var order = [];
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      var slash = f.path.indexOf('/');
+      var gname = slash > 0 ? f.path.slice(0, slash) : 'Mod Root';
+      if (gname === '.studio') {
+        var s2 = f.path.indexOf('/', 8);
+        if (s2 > 0) gname = f.path.slice(0, s2);
+      }
+      if (!groups[gname]) {
+        groups[gname] = [];
+        order.push(gname);
+      }
+      groups[gname].push(f);
+    }
+    return { groups: groups, order: order };
+  }
+
+  function buildFolderHead(name, count, isOpen) {
+    var head = document.createElement('div');
+    head.className = 'pf-folder-head';
+    head.innerHTML =
+      '<span class="pf-caret"><svg class="ui-icon"><use href="#icon-chevron-down"></use></svg></span>' +
+      '<span class="tree-icon"><svg class="ui-icon"><use href="' + (isOpen ? '#icon-folder-open' : '#icon-folder') + '"></use></svg></span>' +
+      '<span class="pf-fname">' + escapeHtml(name) + '</span>' +
+      '<span class="pf-fcount">' + count + '</span>';
+    return head;
+  }
+
+  function buildAssetTile(relPath, label, visual, selected, onOpen) {
+    var tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'df-asset-tile' + (selected ? ' selected' : '');
+    tile.title = relPath;
+    tile.setAttribute('data-rel-path', relPath);
+    tile.innerHTML =
+      '<span class="df-tile-icon tone-' + visual.tone + '">' + ws.iconSvg(visual.icon) + '</span>' +
+      '<span class="df-tile-label">' + escapeHtml(label) + '</span>';
+    tile.addEventListener('click', onOpen);
+    return tile;
   }
 
   function renderProjectTree() {
@@ -189,61 +293,63 @@
     });
 
     if (!filtered.length) {
-      host.innerHTML = '<div class="list-empty">' + (state.modDir ? 'No matching files in workspace.' : 'Open or create a mod workspace.') + '</div>';
+      host.innerHTML = '<div class="list-empty">' + (state.modDir ? 'No matching files in mod.' : 'Open or create a mod workspace.') + '</div>';
       return;
     }
 
-    /* Group by top-level directory (or "(root)" for top-level files like mod.json) */
-    var groups = Object.create(null);
-    var groupOrder = [];
-    for (var i = 0; i < filtered.length; i++) {
-      var f = filtered[i];
-      var slash = f.path.indexOf('/');
-      var gname = slash > 0 ? f.path.slice(0, slash) : '(root)';
-      if (gname === '.studio') {
-        var s2 = f.path.indexOf('/', 8);
-        if (s2 > 0) gname = f.path.slice(0, s2);
-      }
-      if (!groups[gname]) {
-        groups[gname] = [];
-        groupOrder.push(gname);
-      }
-      groups[gname].push(f);
-    }
-
+    var grouped = groupProjectFiles(filtered);
+    var gridMode = (state.explorerMode === 'grid');
     host.innerHTML = '';
-    for (var gi = 0; gi < groupOrder.length; gi++) {
-      var g = groupOrder[gi];
-      var items = groups[g];
-      var folderDiv = document.createElement('div');
-      folderDiv.className = 'pf-folder pf-open';
 
-      var head = document.createElement('div');
-      head.className = 'pf-folder-head';
-      head.innerHTML =
-        '<span class="pf-caret"><svg class="ui-icon"><use href="#icon-chevron-down"></use></svg></span>' +
-        '<span class="tree-icon"><svg class="ui-icon"><use href="#icon-folder"></use></svg></span>' +
-        '<span class="pf-fname">' + escapeHtml(g) + '</span>' +
-        '<span class="pf-fcount">' + items.length + '</span>';
-      head.addEventListener('click', (function (fd) {
-        return function () { fd.classList.toggle('pf-open'); };
-      })(folderDiv));
+    for (var gi = 0; gi < grouped.order.length; gi++) {
+      var g = grouped.order[gi];
+      var items = grouped.groups[g];
+
+      if (gridMode) {
+        var gh = document.createElement('div');
+        gh.className = 'df-grid-group-head';
+        gh.innerHTML = ws.toneIcon('folder', 'muted') + '<span>' + escapeHtml(g) + '</span><span class="pf-fcount">' + items.length + '</span>';
+        var grid = document.createElement('div');
+        grid.className = 'df-asset-grid';
+        for (var ti = 0; ti < items.length; ti++) {
+          var tf = items[ti];
+          var tLabel = (g === 'Mod Root') ? tf.path : tf.path.slice(g.length + 1);
+          grid.appendChild(buildAssetTile(tf.path, tLabel, ws.fileVisual(tf.path, tf.category),
+            tf.path === state.openRelPath, (function (rp) { return function () { openProjectFile(rp); }; })(tf.path)));
+        }
+        host.appendChild(gh);
+        host.appendChild(grid);
+        continue;
+      }
+
+      var isOpen = !state.collapsedFolders[g];
+      var folderDiv = document.createElement('div');
+      folderDiv.className = 'pf-folder' + (isOpen ? ' pf-open' : '');
+      var head = buildFolderHead(g, items.length, isOpen);
+      head.addEventListener('click', (function (fd, name) {
+        return function () {
+          var nowOpen = fd.classList.toggle('pf-open');
+          state.collapsedFolders[name] = !nowOpen;
+          var use = fd.querySelector('.pf-folder-head .tree-icon use');
+          if (use) use.setAttribute('href', nowOpen ? '#icon-folder-open' : '#icon-folder');
+        };
+      })(folderDiv, g));
 
       var body = document.createElement('div');
       body.className = 'pf-folder-body';
 
       for (var fi = 0; fi < items.length; fi++) {
         var file = items[fi];
-        var shortLabel = (g === '(root)') ? file.path : file.path.slice(g.length + 1);
+        var shortLabel = (g === 'Mod Root') ? file.path : file.path.slice(g.length + 1);
+        var vis = ws.fileVisual(file.path, file.category);
         var row = document.createElement('div');
         row.className = 'pf-item' + (file.path === state.openRelPath ? ' selected' : '');
         row.setAttribute('data-rel-path', file.path);
         row.innerHTML =
-          '<span class="tree-icon"><svg class="ui-icon"><use href="' + iconForCategory(file.category) + '"></use></svg></span>' +
-          '<span class="pf-label" title="' + escapeHtml(file.path) + '">' + escapeHtml(shortLabel) + '</span>' +
-          '<span class="pf-kind">' + escapeHtml(file.category) + '</span>';
+          '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
+          '<span class="pf-label" title="' + escapeHtml(file.path) + '">' + escapeHtml(shortLabel) + '</span>';
         row.addEventListener('click', (function (relPath) {
-          return function () { post({ cmd: 'readFile', relPath: relPath }); };
+          return function () { openProjectFile(relPath); };
         })(file.path));
         body.appendChild(row);
       }
@@ -259,30 +365,148 @@
     var host = byId('stockTree');
     if (notice) {
       notice.textContent = hasInstall
-        ? 'DOOM 2016 gameresources mounted (' + state.stockItems.length + ' results)'
-        : 'Offline stock reference catalog (' + state.stockItems.length + ' entries)';
+        ? 'DOOM (2016) archives mounted - ' + state.stockItems.length + ' matches'
+        : 'Built-in reference catalog - ' + state.stockItems.length + ' entries';
     }
     if (!host) return;
     if (!state.stockItems.length) {
-      host.innerHTML = '<div class="list-empty">No matching stock DOOM 2016 resources.</div>';
+      host.innerHTML = '<div class="list-empty">No matching game assets.</div>';
       return;
     }
     host.innerHTML = '';
+    var gridMode = (state.explorerMode === 'grid');
+    var grid = null;
+    if (gridMode) {
+      grid = document.createElement('div');
+      grid.className = 'df-asset-grid';
+      host.appendChild(grid);
+    }
     for (var i = 0; i < state.stockItems.length; i++) {
       var resPath = state.stockItems[i];
+      var vis = ws.fileVisual(resPath, '');
+      var openFn = (function (rp) {
+        return function () {
+          switchSubTab('code');
+          post({ cmd: 'stockInspect', resourcePath: rp });
+        };
+      })(resPath);
+      if (gridMode) {
+        grid.appendChild(buildAssetTile(resPath, resPath.slice(resPath.lastIndexOf('/') + 1), vis, resPath === state.openRelPath, openFn));
+        continue;
+      }
       var row = document.createElement('div');
-      row.className = 'pf-item';
+      row.className = 'pf-item' + (resPath === state.openRelPath ? ' selected' : '');
       row.innerHTML =
-        '<span class="tree-icon"><svg class="ui-icon"><use href="#icon-hard-drive"></use></svg></span>' +
+        '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
         '<span class="pf-label" title="' + escapeHtml(resPath) + '">' + escapeHtml(resPath) + '</span>';
-      row.addEventListener('click', (function (rp) {
-        return function () { post({ cmd: 'stockInspect', resourcePath: rp }); };
-      })(resPath));
+      row.addEventListener('click', openFn);
       host.appendChild(row);
     }
   }
 
-  /* Comment-Preserving Code Editor (.code-editor + decl_language.js) & Typed CST Inspector */
+  function setExplorerMode(mode) {
+    state.explorerMode = (mode === 'grid') ? 'grid' : 'tree';
+    var tb = byId('btnExplorerTree');
+    var gb = byId('btnExplorerGrid');
+    if (tb) { tb.classList.toggle('active', state.explorerMode === 'tree'); tb.setAttribute('aria-pressed', state.explorerMode === 'tree' ? 'true' : 'false'); }
+    if (gb) { gb.classList.toggle('active', state.explorerMode === 'grid'); gb.setAttribute('aria-pressed', state.explorerMode === 'grid' ? 'true' : 'false'); }
+    renderProjectTree();
+    if (state.stockItems.length) renderStockList(state.stockHasInstall);
+  }
+
+  /* -------------------------------------------------------------------------
+   * Right Dock Header: clickable breadcrumbs + Visual | Code | Properties
+   * ------------------------------------------------------------------------- */
+  function renderBreadcrumb() {
+    var host = byId('editorBreadcrumb');
+    if (!host) return;
+    var parts = [];
+    parts.push({
+      label: state.modDir ? (state.modName || 'Untitled Mod') : 'No Mod Open',
+      icon: 'package', tone: 'gold', action: 'mod', title: state.modDir || 'Open a mod workspace'
+    });
+    if (state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
+      var dv = DOMAIN_VISUALS[state.activeDomain] || { icon: 'layers', tone: 'muted' };
+      parts.push({ label: DOMAIN_TITLES[state.activeDomain] || 'Visual', icon: dv.icon, tone: dv.tone, action: 'domain', current: true });
+    } else if (state.openRelPath) {
+      var segs = state.openRelPath.split('/');
+      for (var i = 0; i < segs.length - 1; i++) {
+        parts.push({ label: segs[i], icon: 'folder', tone: 'muted', action: 'folder', path: segs.slice(0, i + 1).join('/') });
+      }
+      var fv = ws.fileVisual(state.openRelPath, state.openCategory);
+      parts.push({ label: segs[segs.length - 1], icon: fv.icon, tone: fv.tone, action: 'file', current: true, isFile: true, title: state.openRelPath });
+    } else {
+      parts.push({ label: 'No file selected', action: 'none', current: true });
+    }
+    state.crumbParts = parts;
+    var html = '';
+    for (var p = 0; p < parts.length; p++) {
+      var c = parts[p];
+      if (p > 0) html += '<svg class="ui-icon df-crumb-sep" aria-hidden="true"><use href="#icon-chevron-right"></use></svg>';
+      html += '<button type="button" class="df-crumb' + (c.current ? ' current' : '') + (c.isFile ? ' is-file' : '') +
+        '" data-crumb="' + p + '" title="' + escapeHtml(c.title || c.path || c.label) + '"' + (c.current ? ' aria-current="page"' : '') + '>' +
+        (c.icon ? ws.toneIcon(c.icon, c.tone) : '') + '<span>' + escapeHtml(c.label) + '</span></button>';
+    }
+    host.innerHTML = html;
+  }
+
+  function onBreadcrumbClick(idx) {
+    var c = state.crumbParts[idx];
+    if (!c) return;
+    if (c.action === 'mod') {
+      modals.openOpenModModal();
+    } else if (c.action === 'folder') {
+      layout.setExplorerVisible(true);
+      var si = byId('leftSearchInput');
+      if (si) {
+        si.value = c.path + '/';
+        state.searchFilter = si.value;
+        renderProjectTree();
+        si.focus();
+      }
+    } else if (c.action === 'file') {
+      switchSubTab('code');
+    }
+  }
+
+  function syncEditorHeader() {
+    renderBreadcrumb();
+    var saveBtn = byId('btnSaveFile');
+    if (saveBtn) {
+      saveBtn.hidden = (state.activeSubTab !== 'code');
+      saveBtn.disabled = !state.openEditable || !state.openRelPath;
+    }
+  }
+
+  function switchSubTab(subTab) {
+    var target = (subTab === 'visual' || subTab === 'properties') ? subTab : 'code';
+    state.activeSubTab = target;
+
+    var tabMap = [
+      ['subTabVisual', 'paneVisual', 'visual'],
+      ['subTabCode',   'paneCode',   'code'],
+      ['subTabProps',  'paneProps',  'properties']
+    ];
+    for (var i = 0; i < tabMap.length; i++) {
+      var btn = byId(tabMap[i][0]);
+      var pane = byId(tabMap[i][1]);
+      var on = (tabMap[i][2] === target);
+      if (btn) {
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      if (pane) pane.hidden = !on;
+    }
+
+    syncEditorHeader();
+    if (target === 'visual') {
+      mountActiveWorkbench();
+    }
+  }
+
+  /* -------------------------------------------------------------------------
+   * Comment-Preserving Code Editor & CST Typed Property Inspector
+   * ------------------------------------------------------------------------- */
   function syncEditorHighlightAndGutter() {
     var ta = byId('codeTextarea');
     var pre = byId('codeHighlight');
@@ -324,144 +548,214 @@
 
   function setDirtyState(isDirty) {
     state.dirty = !!isDirty;
-    var hint = byId('editorDirtyHint');
+    var dot = byId('editorDirtyDot');
     var saveBtn = byId('btnSaveFile');
-    if (hint) hint.textContent = state.dirty ? 'Unsaved changes' : '';
+    if (dot) dot.hidden = !state.dirty;
     if (saveBtn) saveBtn.disabled = !state.openEditable || !state.openRelPath;
   }
 
+  /* -------------------------------------------------------------------------
+   * Two-Column Property Grid (CST comment-preserving edits)
+   * ------------------------------------------------------------------------- */
   function mountCstTypedInspector(fields) {
+    state.cstFields = Array.isArray(fields) ? fields : [];
+    var badge = byId('cstFieldCountBadge');
+    var count = state.cstFields.length;
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = (count === 0);
+    }
+    if (state.openRelPath && !state.propBaseline[state.openRelPath] && count > 0) {
+      var base = {};
+      for (var i = 0; i < count; i++) base[state.cstFields[i].key] = state.cstFields[i].value;
+      state.propBaseline[state.openRelPath] = base;
+    }
+    renderPropertyGridNow();
+  }
+
+  function renderPropertyGridNow() {
     var host = byId('cstInspectorHost');
-    var pill = byId('cstFieldCountPill');
-    if (pill) pill.textContent = (fields ? fields.length : 0) + ' keys';
     if (!host) return;
+    state.propGridStats = ws.renderPropertyGrid(host, {
+      fields: state.cstFields,
+      baseline: state.propBaseline[state.openRelPath] || {},
+      filter: state.propFilter,
+      modifiedOnly: state.propModifiedOnly,
+      collapsed: state.propCollapsed,
+      emptyText: state.openRelPath
+        ? 'This file has no structured properties. Use the Code tab to edit it.'
+        : 'Open a .decl or .json file to edit its properties.',
+      onCommit: function (key, value) {
+        if (!state.openRelPath) return;
+        post({ cmd: 'cstSetKey', relPath: state.openRelPath, keyPath: key, value: value });
+      },
+      onToggleCategory: function (cat, isCollapsed) {
+        state.propCollapsed[cat] = isCollapsed;
+      },
+      onJump: jumpToReferencedPath
+    });
+  }
 
-    if (state.typedInspectorInst && state.typedInspectorInst.destroy) {
-      state.typedInspectorInst.destroy();
-      state.typedInspectorInst = null;
-    }
-    host.innerHTML = '';
-
-    if (!fields || !fields.length) {
-      host.innerHTML = '<div class="ti-empty">Open a .decl or .json file to edit CST properties while preserving all comments, or type any dotted key above.</div>';
-      return;
-    }
-
-    if (typeof SnapmapTypedInspector !== 'undefined' && SnapmapTypedInspector.mount) {
-      var schemaFields = [];
-      var valuesMap = {};
-      for (var i = 0; i < fields.length; i++) {
-        var f = fields[i];
-        var t = (f.type === 'number') ? 'float' : (f.type === 'bool' ? 'bool' : 'string');
-        var initVal = f.value;
-        if (t === 'bool') initVal = (f.value === 'true' || f.value === 'yes' || f.value === '1');
-        else if (t === 'float') initVal = parseFloat(f.value) || 0;
-        schemaFields.push({
-          key: f.key,
-          label: f.key,
-          type: t,
-          group: f.key.indexOf('.') !== -1 ? 'Nested Blocks' : 'Top-Level Properties',
-          defaultValue: initVal
-        });
-        valuesMap[f.key] = initVal;
+  function jumpToReferencedPath(raw) {
+    var p = String(raw || '').replace(/^"|"$/g, '').replace(/\\/g, '/').trim();
+    if (!p) return;
+    var lower = p.toLowerCase();
+    var hit = null;
+    for (var i = 0; i < state.files.length; i++) {
+      var fp = state.files[i].path.toLowerCase();
+      if (fp === lower || fp.slice(-(lower.length + 1)) === '/' + lower ||
+          fp.replace(/\.[a-z0-9]+$/, '') === lower || fp.replace(/\.[a-z0-9]+$/, '').slice(-(lower.length + 1)) === '/' + lower) {
+        hit = state.files[i].path;
+        break;
       }
-
-      state.typedInspectorInst = SnapmapTypedInspector.mount(host, {
-        fields: schemaFields,
-        values: valuesMap,
-        defaults: valuesMap,
-        showReset: false,
-        onChange: function (key, newVal) {
-          var serializedVal = String(newVal);
-          if (typeof newVal === 'boolean') {
-            /* Preserve yes/no style for SDK decl keys like toybox/collision */
-            var orig = fields.find(function (x) { return x.key === key; });
-            if (orig && (orig.value === 'yes' || orig.value === 'no')) {
-              serializedVal = newVal ? 'yes' : 'no';
-            } else {
-              serializedVal = newVal ? 'true' : 'false';
-            }
-          }
-          post({
-            cmd: 'cstSetKey',
-            relPath: state.openRelPath,
-            keyPath: key,
-            value: serializedVal
-          });
-        }
-      });
+    }
+    if (hit) {
+      switchSubTab('code');
+      post({ cmd: 'readFile', relPath: hit });
+    } else {
+      toast('"' + p + '" is not a file in this mod. It may reference a stock game asset.', 'info');
     }
   }
 
-  /* 5-Meter SnapMap HUD Budget Bar + 7-Layer Problems & 1-Click Quick-Fix Drawer */
-  function updateBudgetMeter(name, pct) {
-    var v = Math.max(0, Number(pct) || 0);
-    var valEl = byId('valBudget' + name);
-    var barEl = byId('barBudget' + name);
-    var fillEl = byId('fillBudget' + name);
-    if (valEl) valEl.textContent = v.toFixed(1) + '%';
-    if (barEl) {
-      barEl.className = 'pcl-bar' + (v >= 100.0 ? ' pcl-over' : (v >= 75.0 ? ' pcl-warn' : ''));
+  /* -------------------------------------------------------------------------
+   * Flush Bottom Dock: Problems | Build Output | Lua Debugger
+   * ------------------------------------------------------------------------- */
+  function setProblemsExpanded(expanded) {
+    state.problemsExpanded = !!expanded;
+    var drawer = byId('problemsDrawer');
+    var btn = byId('btnToggleProblems');
+    var caret = byId('problemsCaretSvg');
+    if (drawer) drawer.classList.toggle('collapsed', !state.problemsExpanded);
+    if (btn) btn.setAttribute('aria-expanded', state.problemsExpanded ? 'true' : 'false');
+    if (caret) {
+      caret.innerHTML = '<use href="' + (state.problemsExpanded ? '#icon-chevron-down' : '#icon-chevron-up') + '"></use>';
     }
-    if (fillEl) fillEl.style.width = Math.min(100.0, v).toFixed(1) + '%';
+    var sp = byId('splitBottom');
+    if (sp) sp.hidden = !state.problemsExpanded;
+    var mi = byId('menuViewProblems');
+    if (mi) mi.setAttribute('aria-checked', state.problemsExpanded ? 'true' : 'false');
+    syncDockActions();
+    if (state.problemsExpanded && state.dockTab === 'output') {
+      var log = byId('buildOutputLog');
+      if (log) log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  function syncDockActions() {
+    var hasDiags = !!(state.lastVerify && Array.isArray(state.lastVerify.diagnostics) && state.lastVerify.diagnostics.length > 0);
+    var filt = byId('problemFilterSelect');
+    var fixAllBtn = byId('btnFixAll');
+    var clearBtn = byId('btnClearOutput');
+    if (filt) filt.hidden = !(state.problemsExpanded && state.dockTab === 'problems' && hasDiags);
+    if (fixAllBtn) {
+      fixAllBtn.hidden = !(state.dockTab === 'problems' && state.lastFixCount > 0);
+      fixAllBtn.disabled = (state.lastFixCount === 0);
+    }
+    if (clearBtn) clearBtn.hidden = !(state.problemsExpanded && state.dockTab === 'output');
+  }
+
+  function setDockTab(tab, forceExpand) {
+    var next = (tab === 'output' || tab === 'debug') ? tab : 'problems';
+    if (forceExpand === undefined && state.dockTab === next && state.problemsExpanded) {
+      setProblemsExpanded(false);
+      return;
+    }
+    state.dockTab = next;
+    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output'], ['dockTabDebug', 'luaDebuggerPane', 'debug']];
+    for (var i = 0; i < map.length; i++) {
+      var on = (map[i][2] === next);
+      var t = byId(map[i][0]);
+      var pane = byId(map[i][1]);
+      if (t) { t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); }
+      if (pane) pane.hidden = !on;
+    }
+    if (next === 'debug') renderBreakpoints();
+    if (forceExpand !== false) setProblemsExpanded(true);
+    else syncDockActions();
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function logOutput(text, tone) {
+    var host = byId('buildOutputLog');
+    if (!host || !text) return;
+    var d = new Date();
+    var line = document.createElement('div');
+    line.className = 'df-log-line' + (tone ? ' ' + tone : '');
+    line.innerHTML = '<span class="df-log-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) +
+      '</span><span class="df-log-msg">' + escapeHtml(text) + '</span>';
+    host.appendChild(line);
+    while (host.childNodes.length > 500) host.removeChild(host.firstChild);
+    host.scrollTop = host.scrollHeight;
+  }
+
+  function renderBreakpoints() {
+    var host = byId('dbgBreakpoints');
+    if (!host) return;
+    var rows = [];
+    Object.keys(state.breakpoints).sort().forEach(function (rel) {
+      state.breakpoints[rel].slice().sort(function (a, b) { return a - b; }).forEach(function (ln) { rows.push({ rel: rel, line: ln }); });
+    });
+    if (!rows.length) {
+      host.innerHTML = '<div class="df-dbg-empty">No breakpoints. Open a Lua script and press F9 to toggle one at the cursor line.</div>';
+      return;
+    }
+    host.innerHTML = rows.map(function (r) {
+      return '<div class="df-bp-row" data-bp-file="' + escapeHtml(r.rel) + '" data-bp-line="' + r.line + '">' +
+        '<span class="df-bp-dot" aria-hidden="true"></span><span>' + escapeHtml(r.rel) + ':' + r.line + '</span>' +
+        '<button type="button" class="df-icon-btn" data-bp-remove="1" title="Remove breakpoint" aria-label="Remove breakpoint">' + ws.iconSvg('x') + '</button></div>';
+    }).join('');
+  }
+
+  function toggleBreakpointAtCursor() {
+    if (!state.openRelPath || !/\.lua$/i.test(state.openRelPath)) {
+      toast('Breakpoints apply to Lua scripts. Open a .lua file first.', 'info');
+      return;
+    }
+    var ta = byId('codeTextarea');
+    var ln = ta ? ta.value.slice(0, ta.selectionStart || 0).split('\n').length : 1;
+    var arr = state.breakpoints[state.openRelPath] || [];
+    var at = arr.indexOf(ln);
+    if (at >= 0) arr.splice(at, 1); else arr.push(ln);
+    if (arr.length) state.breakpoints[state.openRelPath] = arr; else delete state.breakpoints[state.openRelPath];
+    logOutput((at >= 0 ? 'Removed' : 'Set') + ' breakpoint ' + state.openRelPath + ':' + ln, '');
+    renderBreakpoints();
+    post({ cmd: 'dapSetBreakpoints', relPath: state.openRelPath, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
   }
 
   function renderVerifyResult(res) {
     state.lastVerify = res;
     state.undoCount = typeof res.undoCount === 'number' ? res.undoCount : state.undoCount;
-    var undoPill = byId('undoCountPill');
-    if (undoPill) undoPill.textContent = state.undoCount + ' tx';
+    modals.setLastVerify(res);
 
-    /* Timing pill */
-    var tPill = byId('verifyTimingPill');
-    if (tPill) {
-      tPill.className = 'st-pill ' + (res.passed ? 'ok' : 'danger');
-      tPill.textContent = (res.passed ? 'PASS ' : 'FAIL ') +
-        'Cold ' + Number(res.coldMs || 0).toFixed(1) + ' ms | Warm ' + Number(res.warmMs || 0).toFixed(1) + ' ms';
+    var diags = res.diagnostics || [];
+    var ms = (typeof res.warmMs === 'number' && res.warmMs > 0) ? res.warmMs : res.coldMs;
+    logOutput('Verify: ' + (res.layersExecuted || 0) + ' layers, ' + (res.errorCount || 0) + ' errors, ' +
+      (res.warningCount || 0) + ' warnings' + (typeof ms === 'number' ? ' in ' + ms.toFixed(1) + ' ms' : ''),
+      (res.errorCount || 0) > 0 ? 'err' : ((res.warningCount || 0) > 0 ? 'warn' : 'ok'));
+    if (diags.length > 0 && state.autoExpandProblems) {
+      setDockTab('problems', true);
+    } else if (diags.length === 0) {
+      setProblemsExpanded(false);
     }
-
-    /* 5-Meter SnapMap Budget Strip */
-    var b = res.budget || {};
-    updateBudgetMeter('Network', b.networkPct);
-    updateBudgetMeter('Objects', b.objectsPct);
-    updateBudgetMeter('Memory', b.memoryPct);
-    updateBudgetMeter('Demons', b.demonsPct);
-    updateBudgetMeter('Decals', b.decalsPct);
-
-    var gpuPill = byId('budgetGpuPill');
-    if (gpuPill) {
-      gpuPill.className = 'st-pill' + (b.exceedsGlShadow819 ? ' danger' : '');
-      gpuPill.textContent = 'Models ' + (b.renderModels || 0) +
-        ' | Lights ' + (b.dynamicLights || 0) +
-        ' | Shadows ' + (b.shadowAtlasSlices || 0) + '/819';
-    }
-
-    /* 7-Layer status badges */
-    var layers = res.layers || [];
-    for (var i = 0; i < layers.length; i++) {
-      var l = layers[i];
-      var pill = document.querySelector('[data-layer-pill="' + l.layer + '"]');
-      if (pill) {
-        pill.className = 'st-pill ' + (l.errors > 0 ? 'danger' : (l.warnings > 0 ? 'warn' : 'ok'));
-        pill.title = 'Layer ' + l.layer + ': ' + l.name + ' (' + l.errors + ' errors, ' + l.warnings + ' warnings)';
-      }
-    }
-
-    /* Sim summary badge */
-    var sim = res.sim || {};
-    var simPill = byId('simSummaryPill');
-    if (simPill) {
-      simPill.className = 'st-pill ' + (sim.passed !== false ? 'ok' : 'danger');
-      simPill.textContent = 'Co-op Sim: ' + (sim.ticksExecuted || 0) + ' ticks (' + Number(sim.elapsedMs || 0).toFixed(1) + ' ms)';
-    }
-
     renderProblemsList();
   }
 
   function renderProblemsList() {
     var host = byId('problemsList');
+    var sumEl = byId('problemsSummaryText');
+    var tabEl = byId('dockTabProblems');
     var res = state.lastVerify;
-    if (!host || !res) return;
+
+    if (!res) {
+      if (sumEl) {
+        sumEl.textContent = 'Click Verify to check mod';
+        sumEl.className = 'df-problems-summary';
+      }
+      state.lastFixCount = 0;
+      syncDockActions();
+      return;
+    }
 
     var diags = res.diagnostics || [];
     var errCnt = 0, warnCnt = 0, fixCnt = 0;
@@ -470,12 +764,28 @@
       else if (diags[i].severity === 'warning') warnCnt++;
       if (diags[i].hasFix) fixCnt++;
     }
+    state.lastFixCount = fixCnt;
 
-    if (byId('cntProbAll')) byId('cntProbAll').textContent = '(' + diags.length + ')';
-    if (byId('cntProbErr')) byId('cntProbErr').textContent = '(' + errCnt + ')';
-    if (byId('cntProbWarn')) byId('cntProbWarn').textContent = '(' + warnCnt + ')';
-    if (byId('cntProbFix')) byId('cntProbFix').textContent = '(' + fixCnt + ')';
-    if (byId('btnFixAll')) byId('btnFixAll').disabled = (fixCnt === 0);
+    if (sumEl) {
+      if (diags.length === 0) {
+        sumEl.textContent = 'No issues';
+        sumEl.className = 'df-problems-summary';
+      } else {
+        var parts = [];
+        if (errCnt > 0) parts.push(errCnt + (errCnt === 1 ? ' error' : ' errors'));
+        if (warnCnt > 0) parts.push(warnCnt + (warnCnt === 1 ? ' warning' : ' warnings'));
+        if (!parts.length) parts.push(diags.length + ' notes');
+        sumEl.textContent = parts.join(', ');
+        sumEl.className = 'df-problems-summary ' + (errCnt > 0 ? 'has-errors' : 'has-warnings');
+      }
+    }
+    if (tabEl) {
+      tabEl.classList.toggle('has-errors', errCnt > 0);
+      tabEl.classList.toggle('has-warnings', errCnt === 0 && warnCnt > 0);
+    }
+    syncDockActions();
+
+    if (!host) return;
 
     var visible = diags.filter(function (d) {
       if (state.problemFilter === 'error') return d.severity === 'error';
@@ -487,8 +797,8 @@
     if (!visible.length) {
       host.innerHTML = '<div class="list-empty">' +
         (diags.length === 0
-          ? 'All 7 offline idTech 6 layers and 2-peer Lua co-op checks passed with 0 diagnostics.'
-          : 'No diagnostics match the active severity filter.') +
+          ? 'No issues found across declarations, cooked assets, budgets, and co-op simulation.'
+          : 'No diagnostics match the selected filter.') +
         '</div>';
       return;
     }
@@ -499,22 +809,21 @@
       var row = document.createElement('div');
       row.className = 'df-prob-row';
       row.setAttribute('data-diag-code', d.code || '');
+      row.title = 'Layer ' + d.layer + (d.code ? (' - ' + d.code) : '');
 
       var sevCls = d.severity === 'error' ? 'err' : (d.severity === 'warning' ? 'warn' : 'info');
       var sevIcon = d.severity === 'error' ? '#icon-triangle-alert' : '#icon-circle-info';
-      var locText = (d.file ? d.file : '(workspace)') + (d.line > 0 ? ':' + d.line : '');
+      var locText = (d.file ? d.file : 'mod.json') + (d.line > 0 ? ':' + d.line : '');
 
       var html =
         '<span class="df-prob-sev ' + sevCls + '"><svg class="ui-icon"><use href="' + sevIcon + '"></use></svg></span>' +
-        '<span class="st-pill ' + (d.severity === 'error' ? 'danger' : 'warn') + '">L' + d.layer + '</span>' +
-        '<span class="df-prob-code">' + escapeHtml(d.code) + '</span>' +
         '<span class="df-prob-msg" title="' + escapeHtml(d.message) + '">' + escapeHtml(d.message) + '</span>' +
+        '<span class="df-prob-layer">Layer ' + escapeHtml(d.layer) + '</span>' +
         '<button type="button" class="st-link df-prob-loc" data-open-file="' + escapeHtml(d.file || '') + '" data-open-line="' + (d.line || 1) + '">' + escapeHtml(locText) + '</button>';
 
       if (d.hasFix) {
-        html += '<button type="button" class="btn st-btn small primary btn-quick-fix" data-fix-idx="' + d.index + '" title="' +
-                escapeHtml((d.fix && d.fix.summary) || 'Apply deterministic repair') + '">' +
-                '<svg class="ui-icon"><use href="#icon-zap"></use></svg><span>1-Click Quick-Fix</span></button>';
+        html += '<button type="button" class="btn st-btn small btn-quick-fix" data-fix-idx="' + d.index + '" title="' +
+                escapeHtml((d.fix && d.fix.summary) || 'Apply automatic fix') + '">Fix</button>';
       }
 
       row.innerHTML = html;
@@ -522,16 +831,22 @@
     }
   }
 
-  /* AI Proposal Review Banner */
+  /* -------------------------------------------------------------------------
+   * AI Proposal Review Banner
+   * ------------------------------------------------------------------------- */
   function renderProposals(list) {
     state.proposals = Array.isArray(list) ? list : [];
     var banner = byId('proposalBanner');
     var idleNote = byId('proposalIdleNote');
-    if (idleNote) idleNote.textContent = 'AI Proposals: ' + state.proposals.length;
+    if (idleNote) {
+      idleNote.hidden = (state.proposals.length === 0);
+      idleNote.textContent = state.proposals.length + (state.proposals.length === 1 ? ' proposal' : ' proposals');
+    }
     if (!banner) return;
 
     if (!state.proposals.length) {
       banner.hidden = true;
+      if (byId('proposalDiffPane')) byId('proposalDiffPane').hidden = true;
       viewport.setSplitPreview(false);
       return;
     }
@@ -540,14 +855,67 @@
     banner.hidden = false;
     if (byId('proposalCountPill')) byId('proposalCountPill').textContent = state.proposals.length + ' pending';
     if (byId('proposalMetaText')) {
-      byId('proposalMetaText').textContent = '[' + (top.authorAgent || 'agent') + '] ' +
-        (top.relPath || '') + ' -- ' + (top.rationale || '');
+      byId('proposalMetaText').textContent = (top.relPath || '') + (top.rationale ? (' -- ' + top.rationale) : '');
     }
     if (byId('proposalBeforePre')) byId('proposalBeforePre').textContent = top.beforeText || '(new file)';
     if (byId('proposalAfterPre')) byId('proposalAfterPre').textContent = top.afterText || top.diff || '';
   }
 
-  /* Workbench Domain Tabs + Interactive timelineCanvas mount on FX & Timeline */
+  /* -------------------------------------------------------------------------
+   * Creator-Language Domain Tabs + Right-Pane Workbench Mount
+   * ------------------------------------------------------------------------- */
+  function mountActiveWorkbench() {
+    var wbMount = byId('workbenchMount');
+    var matFxBar = byId('matFxModeBar');
+    if (!wbMount) return;
+
+    var showMatFxSwitch = (state.activeDomain === 'material');
+    if (matFxBar) {
+      matFxBar.hidden = !showMatFxSwitch;
+      if (showMatFxSwitch) {
+        if (byId('btnMatFxMaterial')) byId('btnMatFxMaterial').classList.toggle('active', state.matFxMode === 'material');
+        if (byId('btnMatFxParticles')) byId('btnMatFxParticles').classList.toggle('active', state.matFxMode === 'fx');
+      }
+    }
+
+    if (state.activeDomain === 'scene') {
+      wbMount.innerHTML =
+        '<div class="empty-state" style="padding:36px 16px;">' +
+          '<span class="empty-state-icon"><svg class="ui-icon"><use href="#icon-layers"></use></svg></span>' +
+          '<strong>Select an Authoring Tab</strong>' +
+          '<p>Choose Actors, Weapons &amp; Skins, Materials &amp; FX, Audio, Worlds, HUD &amp; UI, or Gameplay above to open its visual workbench, or inspect raw source on the Code tab.</p>' +
+        '</div>';
+      return;
+    }
+
+    var wbKey = (state.activeDomain === 'material') ? state.matFxMode : state.activeDomain;
+    var wbs = window.DfWorkbenches || {};
+    var wbMod = wbs[wbKey];
+    if (wbMod && typeof wbMod.mount === 'function') {
+      wbMod.mount(wbMount, {
+        getModDir: function () { return state.modDir; },
+        getOpenFile: function () { return state.openRelPath; },
+        openFile: function (rel) {
+          switchSubTab('code');
+          post({ cmd: 'readFile', relPath: rel });
+        },
+        toast: toast,
+        callWorkbench: function (wbId, action, paramsObj) {
+          var reqId = wbId + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+          post({
+            cmd: 'workbenchAction',
+            workbench: wbId,
+            action: action,
+            reqId: reqId,
+            paramsJson: JSON.stringify(paramsObj || {})
+          });
+          return waitForKind('workbenchResult', 10000);
+        },
+        requestViewportRefresh: function () { viewport.requestFrame(); }
+      });
+    }
+  }
+
   function switchDomainWorkbench(domain) {
     state.activeDomain = domain || 'scene';
     var tabs = document.querySelectorAll('#domainTabstrip [data-domain]');
@@ -557,70 +925,14 @@
       tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
       tabs[i].setAttribute('tabindex', on ? '0' : '-1');
     }
-    var meta = DOMAIN_META[state.activeDomain] || DOMAIN_META.scene;
-    if (byId('wbDomainTitle')) byId('wbDomainTitle').textContent = meta.title;
-    if (byId('wbDomainDesc')) byId('wbDomainDesc').textContent = meta.desc;
 
-    var tlHost = byId('fxTimelineMount');
-    if (tlHost) {
-      var showTl = (state.activeDomain === 'fx');
-      tlHost.hidden = !showTl;
-      if (showTl && !state.tlView && typeof timelineCanvas !== 'undefined' && timelineCanvas.createView) {
-        var sampleModel = timelineCanvas.prepare({
-          root: { x: 20, y: 30 },
-          tabs: [
-            {
-              label: 'fx_driver',
-              events: [
-                { ev: 'StartFX', time: '0', args: [] },
-                { ev: 'SetRenderParm', time: '250', args: [] }
-              ]
-            }
-          ]
-        });
-        timelineCanvas.autoLayout(sampleModel);
-        state.tlView = timelineCanvas.createView({
-          model: function () { return sampleModel; },
-          title: function () { return 'FX Timeline'; },
-          onChange: function () {}
-        });
-        state.tlView.mount({ tlCanvas: tlHost });
-        state.tlView.load();
-      }
-      viewport.requestFrame();
-    }
-
-    var wbMount = byId('workbenchMount');
-    if (wbMount) {
-      var wbs = window.DfWorkbenches || {};
-      var wbMod = wbs[state.activeDomain];
-      if (state.activeDomain !== 'scene' && wbMod && typeof wbMod.mount === 'function') {
-        wbMount.hidden = false;
-        wbMod.mount(wbMount, {
-          getModDir: function () { return state.modDir; },
-          getOpenFile: function () { return state.openRelPath; },
-          openFile: function (rel) { post({ cmd: 'openFile', relPath: rel }); },
-          toast: toast,
-          callWorkbench: function (wbId, action, paramsObj) {
-            var reqId = wbId + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-            post({
-              cmd: 'workbenchAction',
-              workbench: wbId,
-              action: action,
-              reqId: reqId,
-              paramsJson: JSON.stringify(paramsObj || {})
-            });
-            return waitForKind('workbenchResult', 10000);
-          },
-          requestViewportRefresh: function () { viewport.requestFrame(); }
-        });
-      } else {
-        wbMount.hidden = true;
-      }
+    if (state.activeDomain === 'scene') {
+      switchSubTab('code');
+    } else {
+      switchSubTab('visual');
     }
   }
 
-  /* Save current open file action */
   function saveOpenFile() {
     if (!state.openEditable || !state.openRelPath) return;
     var ta = byId('codeTextarea');
@@ -632,7 +944,132 @@
     });
   }
 
-  /* Automated End-to-End Headless UI Smoke Suite (opts->headless_smoke != 0) */
+  /* -------------------------------------------------------------------------
+   * Flush Split-Pane Layout + Ctrl+K Command Palette
+   * ------------------------------------------------------------------------- */
+  var layout = ws.createLayout({
+    root: byId('ideRoot'),
+    byId: byId,
+    onChange: function () { viewport.requestFrame(); }
+  });
+
+  function runVerify() {
+    post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled });
+  }
+
+  function toggleBottomDock() {
+    setProblemsExpanded(!state.problemsExpanded);
+  }
+
+  function promptNewFile() {
+    modals.openPathPrompt('New File', 'Relative path inside mod (e.g. entities/custom_demon.decl)', 'entities/new_asset.decl', 'entities/new_asset.decl', function (rel) {
+      var starter = /\.lua$/i.test(rel) ? 'api = 1\n\nlocal M = {}\nreturn M\n' : '{\n    name "New Asset"\n}\n';
+      switchSubTab('code');
+      post({ cmd: 'createFile', relPath: rel, content: starter });
+    });
+  }
+
+  function paletteItems() {
+    var items = [];
+    function add(group, label, icon, tone, run, extra) {
+      var it = { group: group, label: label, icon: icon, tone: tone, run: run };
+      if (extra) for (var k in extra) it[k] = extra[k];
+      items.push(it);
+    }
+    add('Commands', 'Verify Mod', 'circle-check', 'green', runVerify, { hint: 'Ctrl+Shift+B', suggested: true, keywords: 'build check audit test' });
+    add('Commands', 'Reload in DOOM', 'refresh-cw', 'teal', function () { post({ cmd: 'reloadLive' }); }, { hint: 'F5', suggested: true, keywords: 'live link hot reload' });
+    add('Commands', 'Import Asset...', 'download', 'blue', function () { modals.openImportAssetModal(); }, { suggested: true, keywords: 'dcc glb fbx obj eternal dark ages doom 3 world at war steam' });
+    add('Commands', 'New File...', 'plus', 'blue', promptNewFile, { suggested: true, keywords: 'create decl lua' });
+    add('Commands', 'Open Mod...', 'folder-open', 'gold', function () { modals.openOpenModModal(); }, { suggested: true, keywords: 'switch workspace project' });
+    add('Commands', 'New Mod...', 'folder-plus', 'gold', function () { modals.openNewModModal(); }, { keywords: 'create workspace template' });
+    add('Commands', 'Synthesize Sandbox Test Arena', 'play', 'module', function () { post({ cmd: 'synthesizeSandbox', preset: 'auto' }); }, { keywords: 'test chamber rawmap arena sandbox' });
+    add('Commands', 'Save File', 'save', 'blue', saveOpenFile, { hint: 'Ctrl+S' });
+    add('Commands', 'Undo', 'undo-2', 'muted', function () { post({ cmd: 'undo' }); }, { hint: 'Ctrl+Z' });
+    add('Commands', 'Redo', 'redo-2', 'muted', function () { post({ cmd: 'redo' }); }, { hint: 'Ctrl+Y' });
+    add('Commands', 'Apply All Quick Fixes', 'check', 'green', function () { post({ cmd: 'applyQuickFix', fixAll: true }); }, { keywords: 'fix all repair' });
+    add('Commands', 'Budget & Engine Pools...', 'sliders', 'gold', function () { modals.openBudgetModal(); }, { keywords: 'limits memory meters' });
+    add('Commands', 'Bake Toybox Icon', 'sticker', 'green', function () { post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
+    add('Commands', 'Export Contact Sheet', 'layout-grid', 'green', function () { post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: Math.min(5, viewport.getStats().debugMode) }); });
+    add('Commands', 'DCC Integrations...', 'external-link', 'blue', function () { modals.openDccModal(); }, { keywords: 'blender trenchbroom' });
+    add('Commands', 'Toggle Breakpoint at Cursor', 'circle-dot', 'rust', toggleBreakpointAtCursor, { hint: 'F9', keywords: 'lua debug' });
+
+    Object.keys(DOMAIN_TITLES).forEach(function (d) {
+      var dv = DOMAIN_VISUALS[d];
+      add('Views', 'Go to ' + DOMAIN_TITLES[d], dv.icon, dv.tone, function () { switchDomainWorkbench(d); }, { keywords: DOMAIN_TITLES[d] + ' tab' });
+    });
+    add('Views', 'Toggle Explorer', 'panel-left', 'muted', function () { layout.toggleExplorer(); }, { hint: 'Ctrl+B', keywords: 'sidebar files' });
+    add('Views', 'Toggle Bottom Dock', 'panel-bottom', 'muted', toggleBottomDock, { hint: 'Ctrl+J', keywords: 'panel problems output' });
+    add('Views', 'Toggle 3D Viewport', 'box', 'muted', function () { layout.toggleViewport(); });
+    add('Views', 'Show Problems', 'triangle-alert', 'rust', function () { setDockTab('problems', true); });
+    add('Views', 'Show Build Output', 'terminal', 'muted', function () { setDockTab('output', true); }, { keywords: 'log console' });
+    add('Views', 'Show Lua Debugger', 'activity', 'muted', function () { setDockTab('debug', true); }, { keywords: 'breakpoints call stack locals dap' });
+    add('Views', 'Toggle Grid', 'grid', 'muted', function () { viewport.toggleOverlay('grid'); });
+    add('Views', 'Toggle Bounds', 'box', 'muted', function () { viewport.toggleOverlay('bounds'); });
+    add('Views', 'Toggle Wireframe', 'shapes', 'muted', function () { viewport.toggleOverlay('wire'); });
+    add('Views', 'Toggle Sockets', 'target', 'muted', function () { viewport.toggleOverlay('sockets'); });
+    add('Views', 'Toggle Turntable Orbit', 'orbit', 'muted', function () { viewport.toggleTurntable(); });
+    add('Views', 'Reset Layout', 'layout-grid', 'muted', function () { layout.resetAll(); });
+    add('Views', 'Switch Theme', 'monitor', 'muted', function () { applyThemeUi(state.theme === 'dark' ? 'light' : 'dark', true); }, { keywords: 'dark light appearance' });
+
+    [0, 6, 7, 8, 2, 1, 5, 3, 4, 9].forEach(function (m) {
+      add('Shading', 'Shading: ' + DfIdeViewport.PASS_NAMES[m], 'eye', 'violet', function () { viewport.setDebugMode(m); }, { keywords: 'render pass view mode' });
+    });
+    ['perspective', 'front', 'right', 'top'].forEach(function (v) {
+      add('Camera', 'Camera: ' + DfIdeViewport.CAMERA_PRESETS[v].label, 'focus', 'blue', function () { viewport.setCameraView(v); }, { keywords: 'view angle' });
+    });
+    [['appearance', 'Appearance', 'monitor'], ['paths', 'Game Paths', 'hard-drive'], ['verification', 'Verification', 'shield'], ['rendering', 'Rendering', 'eye']].forEach(function (s) {
+      add('Settings', 'Settings: ' + s[1], s[2], 'muted', function () { modals.openSettingsModal(s[0]); });
+    });
+
+    state.files.forEach(function (f) {
+      var v = ws.fileVisual(f.path, f.category);
+      var slash = f.path.lastIndexOf('/');
+      items.push({
+        group: 'Files', label: f.path.slice(slash + 1), detail: slash > 0 ? f.path.slice(0, slash) : 'Mod root',
+        icon: v.icon, tone: v.tone, keywords: f.path, boost: 40,
+        run: (function (rp) { return function () { openProjectFile(rp); }; })(f.path)
+      });
+    });
+    state.stockItems.slice(0, 500).forEach(function (rp) {
+      var v = ws.fileVisual(rp, '');
+      var slash = rp.lastIndexOf('/');
+      items.push({
+        group: 'Game Assets', label: rp.slice(slash + 1), detail: slash > 0 ? rp.slice(0, slash) : '',
+        icon: v.icon, tone: v.tone, keywords: rp,
+        run: function () { switchSubTab('code'); post({ cmd: 'stockInspect', resourcePath: rp }); }
+      });
+    });
+    return items;
+  }
+
+  var palette = ws.createCommandPalette({ byId: byId, getItems: paletteItems });
+
+  function openPalette(query) {
+    closeMenus();
+    if (state.stockItems.length === 0 && state.modDir) {
+      post({ cmd: 'stockSearch', query: '', limit: 300 });
+    }
+    palette.open(query || '');
+  }
+
+  function captureNamedScreenshot(fileName) {
+    if (!state.hasScreenshotTarget && !state.hasScreenshotDir) {
+      return Promise.resolve();
+    }
+    return waitFrames(90).then(function () {
+      var shotP = waitForKind('screenshotCaptured', 8000);
+      post({ cmd: 'captureScreenshot', name: fileName });
+      return shotP;
+    });
+  }
+
+  function cssPx(el, prop) {
+    return el ? getComputedStyle(el)[prop] : '';
+  }
+
+  /* -------------------------------------------------------------------------
+   * Automated End-to-End Headless UI Smoke & Multi-Screenshot Verification Suite
+   * ------------------------------------------------------------------------- */
   async function runHeadlessSmokeSuite() {
     var receipt = {
       cmd: 'headlessSmokeDone',
@@ -640,27 +1077,37 @@
       theme: state.theme,
       modDir: state.modDir,
       sharedGlobals: {},
+      productBoundaries: {},
       domPanes: {},
       computedTokens: {},
+      flushLayout: null,
+      splitters: null,
+      menusChecked: false,
+      modalsChecked: false,
+      subTabsChecked: false,
       initialAudit: null,
       quickFix: null,
       postFixAudit: null,
+      dockTabs: null,
+      propertyGrid: null,
       cstEditUndo: null,
       proposalFlow: null,
+      palette: null,
       viewportModes: [],
-      modalsChecked: false,
+      viewportExtras: null,
+      studioPipeSwitch: null,
+      screenshotsCaptured: [],
       error: ''
     };
+    var dark = (state.theme === 'dark');
 
     try {
-      /* 1. Verify shared snapmap-plus JS globals */
+      /* 1. Shared snapmap-plus JS globals & strict product-boundary removals */
       receipt.sharedGlobals = {
         declSchema: typeof DECL_SCHEMA === 'object' && !!DECL_SCHEMA,
         snapmapDecl: typeof SnapmapDecl === 'object' && !!SnapmapDecl,
         typedInspector: typeof SnapmapTypedInspector === 'object' && !!SnapmapTypedInspector,
-        timelineCanvas: typeof timelineCanvas === 'object' && !!timelineCanvas,
-        pageKeys: typeof pageKeys === 'object' && !!pageKeys,
-        publishingKey: typeof publishingKey === 'object' && !!publishingKey
+        pageKeys: typeof pageKeys === 'object' && !!pageKeys
       };
       for (var gk in receipt.sharedGlobals) {
         if (!receipt.sharedGlobals[gk]) {
@@ -668,16 +1115,37 @@
         }
       }
 
-      /* 2. Verify all required DOM panes exist with non-zero layout bounds */
+      receipt.productBoundaries = {
+        noPublishBtn: !byId('btnPublish'),
+        noPublishModal: !byId('publishModal'),
+        noPubKeyModal: !byId('pubKeyModal'),
+        noPublishingKeyGlobal: typeof publishingKey === 'undefined',
+        noTimelineCanvasMount: !byId('fxTimelineMount'),
+        noTimelineCanvasGlobal: typeof timelineCanvas === 'undefined',
+        noTabstripBudgetCramBar: !byId('budgetStrip'),
+        noMenubarSaltPill: !byId('modSaltPill'),
+        noMenubarTxPill: !byId('undoCountPill'),
+        noMenubarLivelinkPill: !byId('livelinkPill'),
+        noEditorCategoryPill: !byId('editorCategoryPill'),
+        noFloatingViewportPill: !document.querySelector('.df-viewport-caption')
+      };
+      for (var bk in receipt.productBoundaries) {
+        if (!receipt.productBoundaries[bk]) {
+          throw new Error('Product boundary / clutter removal failed: ' + bk);
+        }
+      }
+
+      /* 2. Required DOM panes exist with non-zero layout bounds */
       var requiredIds = [
-        'topCommandBar', 'domainTabstrip', 'budgetStrip', 'leftSidebar',
-        'viewportPanel', 'viewportCanvas', 'editorPanel', 'codeEditorWrap',
-        'cstInspectorDrawer', 'problemsDrawer', 'ideStatusbar'
+        'topCommandBar', 'appMenus', 'btnCommandPalette', 'domainTabstrip', 'leftSidebar',
+        'viewportPanel', 'viewportToolbar', 'viewportCanvas', 'viewportPassSelect', 'viewportCameraSelect',
+        'viewportFooter', 'editorPanel', 'editorBreadcrumb', 'editorSubtabsBar', 'codeEditorWrap',
+        'problemsDrawer', 'ideStatusbar'
       ];
       for (var i = 0; i < requiredIds.length; i++) {
         var el = byId(requiredIds[i]);
         var rc = el ? el.getBoundingClientRect() : null;
-        var valid = !!(el && rc && rc.width > 20 && rc.height > 16);
+        var valid = !!(el && rc && rc.width > 20 && rc.height >= 20);
         receipt.domPanes[requiredIds[i]] = {
           present: !!el,
           width: rc ? Math.round(rc.width) : 0,
@@ -689,9 +1157,93 @@
         }
       }
 
-      /* 3. Verify studio.css computed dark/light design tokens & button styling */
+      var kindBadges = document.querySelectorAll('#projectTree .pf-kind');
+      if (kindBadges.length !== 0) {
+        throw new Error('Expected 0 redundant .pf-kind badges in Explorer, got ' + kindBadges.length);
+      }
+      var tonedIcons = document.querySelectorAll('#projectTree .df-ticon[class*="tone-"]').length;
+      if (tonedIcons < 3) {
+        throw new Error('Expected semantic tone icons in Explorer, got ' + tonedIcons);
+      }
+
+      /* 3. Flush docked layout: structural panes have 0px radius and no outer gutters */
+      var flushIds = ['leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer'];
+      receipt.flushLayout = {
+        radii: {},
+        mainPadding: cssPx(byId('mainWorkspace'), 'paddingTop'),
+        mainGap: cssPx(byId('mainWorkspace'), 'columnGap'),
+        codePanePadding: cssPx(byId('paneCode'), 'paddingTop'),
+        codeEditorRadius: cssPx(byId('codeEditorWrap'), 'borderTopLeftRadius'),
+        toolbarRadius: cssPx(byId('viewportToolbar'), 'borderTopLeftRadius')
+      };
+      var allFlush = true;
+      flushIds.forEach(function (id) {
+        var r = cssPx(byId(id), 'borderTopLeftRadius');
+        receipt.flushLayout.radii[id] = r;
+        if (r !== '0px') allFlush = false;
+      });
+      allFlush = allFlush && receipt.flushLayout.mainPadding === '0px' && receipt.flushLayout.codePanePadding === '0px' &&
+                 receipt.flushLayout.codeEditorRadius === '0px' && receipt.flushLayout.toolbarRadius === '0px';
+      receipt.flushLayout.flushRadiiOk = allFlush;
+      if (!allFlush) {
+        throw new Error('Structural panes must be flush with 0px radius: ' + JSON.stringify(receipt.flushLayout));
+      }
+
+      /* 4. Draggable splitters, double-click reset, Ctrl+B explorer and Ctrl+J dock toggles */
+      var sb = byId('leftSidebar');
+      var spl = byId('splitLeft');
+      var w0 = sb.getBoundingClientRect().width;
+      var sr = spl.getBoundingClientRect();
+      var sx = sr.left + sr.width / 2;
+      var sy = sr.top + 60;
+      var pev = function (type, x) {
+        spl.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, clientX: x, clientY: sy, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, pointerType: 'mouse', isPrimary: true
+        }));
+      };
+      pev('pointerdown', sx);
+      pev('pointermove', sx + 30);
+      pev('pointermove', sx + 60);
+      pev('pointerup', sx + 60);
+      await waitFrames(30);
+      var w1 = sb.getBoundingClientRect().width;
+      spl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      await waitFrames(30);
+      var w2 = sb.getBoundingClientRect().width;
+      handleShortcutName('Ctrl+B');
+      await waitFrames(10);
+      var explorerHidden = sb.hidden && sb.getBoundingClientRect().width === 0;
+      handleShortcutName('Ctrl+B');
+      await waitFrames(10);
+      var explorerShown = !sb.hidden && sb.getBoundingClientRect().width > 120;
+      handleShortcutName('Ctrl+J');
+      await waitFrames(10);
+      var dockOpened = !byId('problemsDrawer').classList.contains('collapsed') && !byId('splitBottom').hidden;
+      handleShortcutName('Ctrl+J');
+      await waitFrames(10);
+      var dockClosed = byId('problemsDrawer').classList.contains('collapsed') && byId('splitBottom').hidden;
+      receipt.splitters = {
+        before: Math.round(w0),
+        dragged: Math.round(w1),
+        reset: Math.round(w2),
+        splitterDragOk: Math.abs((w1 - w0) - 60) <= 4,
+        splitterResetOk: Math.abs(w2 - layout.defaults.left) <= 2,
+        explorerToggleOk: explorerHidden && explorerShown,
+        bottomToggleOk: dockOpened && dockClosed
+      };
+      if (!receipt.splitters.splitterDragOk || !receipt.splitters.splitterResetOk ||
+          !receipt.splitters.explorerToggleOk || !receipt.splitters.bottomToggleOk) {
+        throw new Error('Splitter / pane toggle check failed: ' + JSON.stringify(receipt.splitters));
+      }
+
+      /* 5. studio.css computed tokens & single primary button in menubar */
       var rootCs = getComputedStyle(document.documentElement);
       var verifyBtnCs = getComputedStyle(byId('btnVerify'));
+      var menubarPrimaries = document.querySelectorAll('#topCommandBar .btn.primary');
+      if (menubarPrimaries.length !== 1) {
+        throw new Error('Expected exactly 1 .btn.primary in menubar, got ' + menubarPrimaries.length);
+      }
       receipt.computedTokens = {
         htmlHasDarkClass: document.documentElement.classList.contains('dark'),
         bg: rootCs.getPropertyValue('--bg').trim(),
@@ -707,111 +1259,14 @@
         primaryBtnColor: verifyBtnCs.color,
         primaryBtnBorder: verifyBtnCs.borderTopColor
       };
-
-      if (state.theme === 'dark' && receipt.computedTokens.bg.toLowerCase() !== '#191a1d') {
+      if (dark && receipt.computedTokens.bg.toLowerCase() !== '#191a1d') {
         throw new Error('Dark theme --bg mismatch: got ' + receipt.computedTokens.bg);
       }
-      if (state.theme === 'light' && receipt.computedTokens.bg.toLowerCase() !== '#eef0f3') {
+      if (!dark && receipt.computedTokens.bg.toLowerCase() !== '#eef0f3') {
         throw new Error('Light theme --bg mismatch: got ' + receipt.computedTokens.bg);
       }
 
-      /* 4. Render initial 3D viewport frame & run 7-Layer Build-Check via UI button click */
-      await viewport.setDebugMode(0);
-
-      var verifyP = waitForKind('verifyResult', 12000);
-      byId('btnVerify').click();
-      var v1 = await verifyP;
-      receipt.initialAudit = {
-        passed: !!v1.passed,
-        layersExecuted: v1.layersExecuted,
-        errorCount: v1.errorCount,
-        warningCount: v1.warningCount,
-        coldMs: v1.coldMs,
-        warmMs: v1.warmMs,
-        budget: v1.budget
-      };
-
-      /* Capture full-window 1440x900 PNG screenshot if requested while UI shows populated mod,
-       * 3D Lit PBR viewport, syntax-highlighted .decl + CST inspector, 5-meter budget bar, and Problems drawer! */
-      if (state.hasScreenshotTarget) {
-        await new Promise(function (r) { setTimeout(r, 80); });
-        var shotP = waitForKind('screenshotCaptured', 8000);
-        post({ cmd: 'captureScreenshot' });
-        await shotP;
-      }
-
-      /* 5. Click 1-Click Quick-Fix in Problems drawer if fixable diagnostics exist */
-      var fixBtns = document.querySelectorAll('#problemsList .btn-quick-fix');
-      if (fixBtns.length > 0) {
-        var fixDoneP = waitForKind('quickFixResult', 10000);
-        if (fixBtns.length === 1) {
-          fixBtns[0].click();
-        } else {
-          byId('btnFixAll').click();
-        }
-        var qf = await fixDoneP;
-        receipt.quickFix = {
-          clicked: true,
-          fixesApplied: qf.fixesApplied,
-          passedAfter: qf.passedAfter,
-          warmMs: qf.warmMs
-        };
-        receipt.postFixAudit = {
-          passed: !!(state.lastVerify && state.lastVerify.passed),
-          errorCount: state.lastVerify ? state.lastVerify.errorCount : -1,
-          warmMs: state.lastVerify ? state.lastVerify.warmMs : 0
-        };
-        if (!receipt.postFixAudit.passed || receipt.postFixAudit.errorCount !== 0) {
-          throw new Error('Expected 0 errors after 1-Click Quick-Fix, got ' + receipt.postFixAudit.errorCount);
-        }
-      } else {
-        receipt.quickFix = { clicked: false, fixesApplied: 0, passedAfter: v1.passed, warmMs: v1.warmMs };
-        receipt.postFixAudit = receipt.initialAudit;
-      }
-
-      /* 6. CST comment-preserving property edit + Ctrl+Z Undo round-trip */
-      var targetDecl = '';
-      for (var fi = 0; fi < state.files.length; fi++) {
-        if (/\.decl$/i.test(state.files[fi].path)) {
-          targetDecl = state.files[fi].path;
-          break;
-        }
-      }
-      if (targetDecl) {
-        if (state.openRelPath !== targetDecl) {
-          var loadP = waitForKind('fileLoaded', 5000);
-          post({ cmd: 'readFile', relPath: targetDecl });
-          await loadP;
-        }
-        var originalText = byId('codeTextarea').value;
-        var hadComment = originalText.indexOf('//') !== -1;
-
-        var patchLoadP = waitForKind('fileLoaded', 5000);
-        byId('cstKeyInput').value = 'name';
-        byId('cstValInput').value = 'Doomforge Verified Asset';
-        byId('btnApplyCstKey').click();
-        var patchedMsg = await patchLoadP;
-        var patchedText = patchedMsg.content || '';
-        var commentKept = !hadComment || (patchedText.indexOf('//') !== -1);
-        var valApplied = patchedText.indexOf('Doomforge Verified Asset') !== -1;
-
-        var undoLoadP = waitForKind('fileLoaded', 5000);
-        byId('btnUndo').click();
-        var undoneMsg = await undoLoadP;
-        var restoredExact = (undoneMsg.content === originalText);
-
-        receipt.cstEditUndo = {
-          file: targetDecl,
-          valApplied: valApplied,
-          commentsPreserved: commentKept,
-          undoRestoredExact: restoredExact
-        };
-        if (!valApplied || !commentKept || !restoredExact) {
-          throw new Error('CST edit + Undo round-trip failed on ' + targetDecl);
-        }
-      }
-
-      /* 7. If any AI Proposal is staged in .studio/local/proposals/, verify banner + Accept + Undo */
+      /* 6. AI Proposal Review before clean screenshots */
       if (state.proposals.length > 0) {
         var bannerVisible = !byId('proposalBanner').hidden;
         byId('btnToggleProposalDiff').click();
@@ -829,25 +1284,352 @@
         receipt.proposalFlow = { bannerVisible: false, testedEmptyState: true };
       }
 
-      /* 8. Switch 3D Viewport debug pass modes (0 -> 1 -> 5 -> 0) and assert non-blank pixel rendering */
-      var modesToTest = [0, 1, 5];
+      /* 7. Open primary entity .decl in Files / Code and render the studio viewport */
+      var targetDecl = '';
+      for (var fi = 0; fi < state.files.length; fi++) {
+        if (/\.decl$/i.test(state.files[fi].path)) {
+          targetDecl = state.files[fi].path;
+          if (/^entities\//i.test(targetDecl)) break;
+        }
+      }
+      if (targetDecl && state.openRelPath !== targetDecl) {
+        var openDeclP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await openDeclP;
+      }
+      switchDomainWorkbench('scene');
+      await viewport.setDebugMode(0);
+
+      var verifyP = waitForKind('verifyResult', 12000);
+      byId('btnVerify').click();
+      var v1 = await verifyP;
+      receipt.initialAudit = {
+        passed: !!v1.passed,
+        layersExecuted: v1.layersExecuted,
+        errorCount: v1.errorCount,
+        warningCount: v1.warningCount,
+        coldMs: v1.coldMs,
+        warmMs: v1.warmMs,
+        budget: v1.budget
+      };
+
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_clean_files_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_clean_files_dark.png');
+      } else if (state.hasScreenshotTarget && !state.hasScreenshotDir) {
+        await captureNamedScreenshot('');
+      }
+
+      /* 8. Quick-Fix in Problems -> 0 issues -> dock collapses to the 26px bar */
+      var fixBtns = document.querySelectorAll('#problemsList .btn-quick-fix');
+      if (fixBtns.length > 0) {
+        var fixDoneP = waitForKind('quickFixResult', 10000);
+        if (fixBtns.length === 1) fixBtns[0].click();
+        else byId('btnFixAll').click();
+        var qf = await fixDoneP;
+        receipt.quickFix = {
+          clicked: true,
+          fixesApplied: qf.fixesApplied,
+          passedAfter: qf.passedAfter,
+          warmMs: qf.warmMs,
+          collapsedAfterClean: byId('problemsDrawer').classList.contains('collapsed')
+        };
+        receipt.postFixAudit = {
+          passed: !!(state.lastVerify && state.lastVerify.passed),
+          errorCount: state.lastVerify ? state.lastVerify.errorCount : -1,
+          warmMs: state.lastVerify ? state.lastVerify.warmMs : 0
+        };
+        if (!receipt.postFixAudit.passed || receipt.postFixAudit.errorCount !== 0) {
+          throw new Error('Expected 0 errors after Quick-Fix, got ' + receipt.postFixAudit.errorCount);
+        }
+      } else {
+        receipt.quickFix = { clicked: false, fixesApplied: 0, passedAfter: v1.passed, warmMs: v1.warmMs };
+        receipt.postFixAudit = receipt.initialAudit;
+      }
+
+      /* 9. Bottom dock tabs: Build Output log + Lua Debugger panes */
+      byId('dockTabOutput').click();
+      await waitFrames(10);
+      var outVisible = !byId('buildOutputLog').hidden && !byId('problemsDrawer').classList.contains('collapsed');
+      var outLines = byId('buildOutputLog').children.length;
+      byId('dockTabDebug').click();
+      await waitFrames(10);
+      var dbgVisible = !byId('luaDebuggerPane').hidden && !!byId('dbgBreakpoints');
+      byId('dockTabProblems').click();
+      setProblemsExpanded(false);
+      receipt.dockTabs = { outVisible: outVisible, outLines: outLines, dbgVisible: dbgVisible, dockTabsOk: outVisible && outLines >= 2 && dbgVisible };
+      if (!receipt.dockTabs.dockTabsOk) {
+        throw new Error('Bottom dock tabs check failed: ' + JSON.stringify(receipt.dockTabs));
+      }
+
+      /* 10. Two-column property grid + CST comment-preserving edit + File -> Undo */
+      if (targetDecl) {
+        if (state.openRelPath !== targetDecl) {
+          var loadP = waitForKind('fileLoaded', 5000);
+          post({ cmd: 'readFile', relPath: targetDecl });
+          await loadP;
+        }
+        var originalText = byId('codeTextarea').value;
+        var hadComment = originalText.indexOf('//') !== -1;
+
+        byId('subTabProps').click();
+        if (byId('paneProps').hidden) {
+          throw new Error('Properties sub-tab failed to activate');
+        }
+        await waitFrames(20);
+        var pgRows = document.querySelectorAll('#cstInspectorHost .df-pg-row');
+        var nameRow = document.querySelector('#cstInspectorHost .df-pg-row[data-key="name"]');
+        var enumSel = document.querySelector('#cstInspectorHost .df-pg-row[data-kind="enum"] select');
+        var boolTog = document.querySelector('#cstInspectorHost .df-pg-row[data-kind="bool"] .ti-toggle');
+        var catHeads = document.querySelectorAll('#cstInspectorHost .df-pg-cat-head').length;
+        var labelEl = nameRow ? nameRow.querySelector('.df-pg-label') : null;
+        var ratio = (labelEl && nameRow) ? labelEl.getBoundingClientRect().width / nameRow.getBoundingClientRect().width : 0;
+        var pfi = byId('propFilterInput');
+        pfi.value = 'stand';
+        pfi.dispatchEvent(new Event('input', { bubbles: true }));
+        var filteredRows = document.querySelectorAll('#cstInspectorHost .df-pg-row').length;
+        pfi.value = '';
+        pfi.dispatchEvent(new Event('input', { bubbles: true }));
+
+        if (dark && state.hasScreenshotDir) {
+          await captureNamedScreenshot('doomforge_clean_properties_dark.png');
+          receipt.screenshotsCaptured.push('doomforge_clean_properties_dark.png');
+        }
+
+        if (!nameRow) throw new Error('Property grid has no name row');
+        var nameInput = nameRow.querySelector('input[type=text]');
+        var patchLoadP = waitForKind('fileLoaded', 5000);
+        nameInput.value = 'Doomforge Verified Asset';
+        nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+        var patchedMsg = await patchLoadP;
+        var patchedText = patchedMsg.content || '';
+        var commentKept = !hadComment || (patchedText.indexOf('//') !== -1);
+        var valApplied = patchedText.indexOf('Doomforge Verified Asset') !== -1;
+        await waitFrames(10);
+        var resetVisible = !!document.querySelector('#cstInspectorHost .df-pg-row.modified[data-key="name"] .df-pg-reset');
+
+        byId('menuBtnFile').click();
+        if (byId('menu-file').hidden) throw new Error('File menu popup did not open');
+        var undoLoadP = waitForKind('fileLoaded', 5000);
+        byId('menuFileUndo').click();
+        var undoneMsg = await undoLoadP;
+        var restoredExact = (undoneMsg.content === originalText);
+        await waitFrames(10);
+        var modifiedAfterUndo = document.querySelectorAll('#cstInspectorHost .df-pg-row.modified').length;
+
+        byId('subTabCode').click();
+
+        receipt.propertyGrid = {
+          rows: pgRows.length,
+          categories: catHeads,
+          hasEnumSelect: !!enumSel,
+          hasBoolToggle: !!boolTog,
+          labelRatio: Math.round(ratio * 100) / 100,
+          filterRows: filteredRows,
+          resetVisible: resetVisible,
+          modifiedAfterUndo: modifiedAfterUndo
+        };
+        receipt.propertyGrid.propGridOk = pgRows.length >= 3 && catHeads >= 2 && !!enumSel && !!boolTog &&
+          ratio > 0.33 && ratio < 0.43 && filteredRows === 1 && resetVisible && modifiedAfterUndo === 0;
+        receipt.cstEditUndo = {
+          file: targetDecl,
+          valApplied: valApplied,
+          commentsPreserved: commentKept,
+          undoRestoredExact: restoredExact
+        };
+        if (!receipt.propertyGrid.propGridOk) {
+          throw new Error('Property grid check failed: ' + JSON.stringify(receipt.propertyGrid));
+        }
+        if (!valApplied || !commentKept || !restoredExact) {
+          throw new Error('CST edit + Undo round-trip failed on ' + targetDecl);
+        }
+      }
+
+      /* 11. Creator-language tabs + Visual sub-tab + unobstructed full-height viewport */
+      if (dark) {
+        byId('tabDomainActors').click();
+        if (state.activeSubTab !== 'visual' || byId('paneVisual').hidden) {
+          throw new Error('Actors tab did not automatically switch Right Pane to Visual sub-tab');
+        }
+        await waitFrames(180);
+        var vpRect = byId('viewportPanel').getBoundingClientRect();
+        var stgRect = byId('viewportStageWrap').getBoundingClientRect();
+        if (stgRect.height < vpRect.height - 60) {
+          throw new Error('3D viewport stage is obstructed (stage ' + stgRect.height + ' vs panel ' + vpRect.height + ')');
+        }
+        if (state.hasScreenshotDir) {
+          await captureNamedScreenshot('doomforge_clean_actors_dark.png');
+          receipt.screenshotsCaptured.push('doomforge_clean_actors_dark.png');
+        }
+
+        byId('tabDomainMaterials').click();
+        if (byId('matFxModeBar').hidden) {
+          throw new Error('Materials & FX inline mode bar did not appear');
+        }
+        byId('btnMatFxParticles').click();
+        await waitFrames(60);
+        byId('btnMatFxMaterial').click();
+      } else {
+        byId('tabDomainWorlds').click();
+        if (state.activeSubTab !== 'visual' || byId('paneVisual').hidden) {
+          throw new Error('Worlds tab did not automatically switch Right Pane to Visual sub-tab');
+        }
+        await viewport.setOverlay('bounds', true);
+        await waitFrames(200);
+        if (state.hasScreenshotDir) {
+          await captureNamedScreenshot('doomforge_clean_worlds_light.png');
+          receipt.screenshotsCaptured.push('doomforge_clean_worlds_light.png');
+        }
+        await viewport.setOverlay('bounds', false);
+      }
+      receipt.subTabsChecked = true;
+
+      /* 12. Shading passes, camera presets and gizmo overlays all render non-blank */
+      var passSel = byId('viewportPassSelect');
+      var modesToTest = [0, 1, 5, 6, 7, 9];
       for (var mi = 0; mi < modesToTest.length; mi++) {
+        passSel.value = String(modesToTest[mi]);
         var stMode = await viewport.setDebugMode(modesToTest[mi]);
         receipt.viewportModes.push(stMode);
         if (!stMode.nonBlank) {
-          throw new Error('Viewport rendered blank frame in debug mode ' + modesToTest[mi]);
+          throw new Error('Viewport rendered blank frame in shading pass ' + modesToTest[mi]);
         }
       }
       await viewport.setDebugMode(0);
+      var topSt = await viewport.setCameraView('top');
+      await viewport.setOverlay('wire', true);
+      var wireSt = await viewport.setOverlay('sockets', true);
+      await viewport.setOverlay('wire', false);
+      await viewport.setOverlay('sockets', false);
+      var perspSt = await viewport.setCameraView('perspective');
+      receipt.viewportExtras = {
+        topNonBlank: !!topSt.nonBlank,
+        wireNonBlank: !!wireSt.nonBlank,
+        perspectiveSource: perspSt.source,
+        tris: perspSt.tris,
+        viewportExtrasOk: !!topSt.nonBlank && !!wireSt.nonBlank && perspSt.camView === 'perspective'
+      };
+      if (!receipt.viewportExtras.viewportExtrasOk) {
+        throw new Error('Viewport camera/overlay check failed: ' + JSON.stringify(receipt.viewportExtras));
+      }
 
-      /* 9. Verify New Mod Wizard (7 templates) & Publish modal open/close cleanly */
-      modals.openNewModModal();
+      /* 13. File / Tools / View menus & focused modals */
+      byId('menuBtnTools').click();
+      if (byId('menu-tools').hidden) throw new Error('Tools menu popup did not open');
+      byId('menuToolsBudget').click();
+      if (byId('budgetModal').getAttribute('aria-hidden') === 'true') {
+        throw new Error('Budget & Engine Pools modal did not open');
+      }
+      var poolRows = document.querySelectorAll('#budgetPoolsTbody tr').length;
+      if (poolRows < 12) {
+        throw new Error('Expected 12 rows in Budget & Engine Pools table, got ' + poolRows);
+      }
+      modals.closeBudgetModal();
+
+      byId('menuBtnFile').click();
+      var impDetP = waitForKind('importerResult', 5000);
+      byId('menuFileImportAsset').click();
+      await impDetP;
+      var impGameCount = byId('impGameKind') ? byId('impGameKind').options.length : 0;
+      if (impGameCount !== 6) {
+        throw new Error('Expected 6 source options (DCC + 5 games) in Import Asset modal, got ' + impGameCount);
+      }
+      modals.closeImportAssetModal();
+
+      byId('menuBtnFile').click();
+      byId('menuFileNewMod').click();
       var tplCount = byId('nmTemplate') ? byId('nmTemplate').options.length : 0;
       modals.closeNewModModal();
       if (tplCount !== 7) {
-        throw new Error('Expected 7 templates in New Mod Wizard, got ' + tplCount);
+        throw new Error('Expected 7 templates in New Mod modal, got ' + tplCount);
       }
+
+      byId('menuBtnView').click();
+      if (byId('menu-view').hidden) throw new Error('View menu popup did not open');
+      byId('menuViewProblems').click();
+      byId('menuBtnView').click();
+      byId('menuViewProblems').click();
+      receipt.menusChecked = true;
+
+      /* 14. Ctrl+K command palette: open, fuzzy-navigate to a view, quick-open a file, Escape */
+      byId('tabDomainFiles').click();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      await waitFrames(40);
+      var palOpen = palette.isOpen() && palette.results().length > 0;
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_clean_cmdpalette_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_clean_cmdpalette_dark.png');
+      }
+      var cin = byId('cmdkInput');
+      cin.value = 'worlds';
+      cin.dispatchEvent(new Event('input', { bubbles: true }));
+      var firstHit = palette.results()[0] ? palette.results()[0].label : '';
+      cin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFrames(30);
+      var navOk = !palette.isOpen() && state.activeDomain === 'world';
+
+      var fileOk = true;
+      if (targetDecl) {
+        openPalette('');
+        await waitFrames(10);
+        cin.value = targetDecl.slice(targetDecl.lastIndexOf('/') + 1).replace(/\.decl$/i, '');
+        cin.dispatchEvent(new Event('input', { bubbles: true }));
+        var fileLoadP = waitForKind('fileLoaded', 5000);
+        cin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await fileLoadP;
+        fileOk = (state.openRelPath === targetDecl);
+      }
+      openPalette('');
+      await waitFrames(10);
+      cin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      var escOk = !palette.isOpen();
+      receipt.palette = {
+        paletteOpenOk: palOpen,
+        firstHit: firstHit,
+        paletteNavOk: navOk,
+        paletteFileOk: fileOk,
+        paletteEscOk: escOk
+      };
+      if (!palOpen || !navOk || !fileOk || !escOk) {
+        throw new Error('Command palette check failed: ' + JSON.stringify(receipt.palette));
+      }
+
+      /* 15. Settings left-rail modal (flat hairline rows) + Screenshot */
+      byId('tabDomainFiles').click();
+      byId('menuSettingsBtn').click();
+      if (byId('settingsModal').getAttribute('aria-hidden') === 'true') {
+        throw new Error('Settings modal did not open');
+      }
+      var card = document.querySelector('#settingsModal .settings-group-card');
+      var cardRadius = card ? getComputedStyle(card).borderTopLeftRadius : '0px';
+      var cardBorderL = card ? getComputedStyle(card).borderLeftWidth : '0px';
+      if (cardRadius !== '0px' || cardBorderL !== '0px') {
+        throw new Error('Settings groups must be flat hairline rows (radius ' + cardRadius + ', border ' + cardBorderL + ')');
+      }
+      await waitFrames(120);
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_clean_settings_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_clean_settings_dark.png');
+      }
+      modals.switchSettingsCategory('paths');
+      modals.switchSettingsCategory('verification');
+      modals.switchSettingsCategory('rendering');
+      modals.closeSettingsModal();
       receipt.modalsChecked = true;
+
+      /* 16. \\.\pipe\doomforge-studio workspace switch (dark fixture) */
+      if (dark && state.studioPipeListening && state.modName === 'Cyber Sentinel Arsenal') {
+        var pipeSwitchP = waitForKind('studioPipeWorkspaceOpened', 8000);
+        post({ cmd: 'createFile', relPath: '.studio/local/pipe_ready.txt', content: 'ready\n' });
+        var pipeMsg = await pipeSwitchP;
+        receipt.studioPipeSwitch = {
+          tested: true,
+          switchedModDir: pipeMsg.modDir,
+          activeModLabel: byId('activeModLabel').textContent
+        };
+      } else {
+        receipt.studioPipeSwitch = { tested: false, listening: state.studioPipeListening };
+      }
 
       receipt.ok = true;
     } catch (err) {
@@ -858,7 +1640,9 @@
     post(receipt);
   }
 
-  /* Bridge Incoming Message Handler */
+  /* -------------------------------------------------------------------------
+   * Host Message Router
+   * ------------------------------------------------------------------------- */
   var smokeStarted = false;
 
   function onHostMessage(msg) {
@@ -867,25 +1651,19 @@
     if (msg.kind === 'initState') {
       state.headlessSmoke = !!msg.headlessSmoke;
       state.hasScreenshotTarget = !!msg.hasScreenshotTarget;
+      state.hasScreenshotDir = !!msg.hasScreenshotDir;
+      state.studioPipeListening = !!msg.studioPipeListening;
       state.installedMods = msg.installedMods || [];
       applyThemeUi(msg.theme || 'dark', false);
       modals.setTemplates(msg.templates || []);
+      modals.syncHostInfo(msg);
+      modals.setInstalledMods(state.installedMods, state.modDir, msg.modsRoot || '');
 
       if (byId('verText')) byId('verText').textContent = 'Doomforge ' + (msg.version || '');
-      if (byId('doomInstallStatus')) {
-        byId('doomInstallStatus').textContent = msg.hasDoomInstall
-          ? 'DOOM 2016: Mounted (' + msg.doomRoot + ')'
-          : 'DOOM 2016: Offline Schema Mode';
+      if (byId('livelinkStatusText')) {
+        byId('livelinkStatusText').textContent = msg.livelinkOnline ? 'DOOM connected' : '';
       }
-      var llPill = byId('livelinkPill');
-      if (llPill) {
-        llPill.className = 'st-pill' + (msg.livelinkOnline ? ' ok' : '');
-        llPill.textContent = msg.livelinkOnline ? 'DOOM: Online' : 'DOOM: Offline';
-      }
-      if (msg.publishingKey && modals.pubKey && modals.pubKey.noteKey) {
-        modals.pubKey.noteKey(msg.publishingKey);
-      }
-      renderProjectSwitcher();
+      renderActiveModHeader();
       viewport.requestFrame();
     }
     else if (msg.kind === 'projectOpened' || msg.kind === 'projectTreeUpdated') {
@@ -894,9 +1672,15 @@
       state.modSalt = msg.modSalt || '';
       state.undoCount = msg.undoCount || 0;
       state.files = msg.files || [];
-      renderProjectSwitcher();
+      renderActiveModHeader();
       renderProjectTree();
       if (Array.isArray(msg.proposals)) renderProposals(msg.proposals);
+      if (msg.kind === 'projectOpened' && state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
+        mountActiveWorkbench();
+      }
+      if (msg.kind === 'projectOpened') {
+        logOutput('Opened workspace ' + (state.modName || '') + ' (' + state.modDir + ')', '');
+      }
       viewport.requestFrame();
 
       if (state.headlessSmoke && !smokeStarted && msg.kind === 'projectOpened') {
@@ -904,10 +1688,14 @@
         setTimeout(runHeadlessSmokeSuite, 80);
       }
     }
+    else if (msg.kind === 'installedModsList') {
+      state.installedMods = msg.installedMods || [];
+      modals.setInstalledMods(state.installedMods, state.modDir);
+    }
     else if (msg.kind === 'projectCreated') {
       if (msg.ok) {
         modals.closeNewModModal();
-        toast('Created ' + msg.template + ' mod workspace.', 'ok');
+        toast('Created mod workspace.', 'ok');
       } else {
         var st = byId('nmStatus');
         if (st) { st.textContent = msg.error || 'Creation failed.'; st.className = 'st-modal-status err'; }
@@ -920,14 +1708,13 @@
       state.savedContent = msg.content || '';
       state.cstFields = msg.cstFields || [];
 
-      if (byId('editorFilePath')) byId('editorFilePath').textContent = state.openRelPath || 'No File Selected';
-      if (byId('editorCategoryPill')) byId('editorCategoryPill').textContent = state.openCategory;
       var ta = byId('codeTextarea');
       if (ta) {
         ta.value = state.savedContent;
         ta.readOnly = !state.openEditable;
       }
       setDirtyState(false);
+      syncEditorHeader();
       syncEditorHighlightAndGutter();
       mountCstTypedInspector(state.cstFields);
       renderProjectTree();
@@ -935,83 +1722,99 @@
     }
     else if (msg.kind === 'fileSaved' || msg.kind === 'cstPatchResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
-      if (byId('undoCountPill')) byId('undoCountPill').textContent = state.undoCount + ' tx';
       if (msg.ok) {
         setDirtyState(false);
+        logOutput((msg.kind === 'cstPatchResult' ? 'Updated ' + (msg.keyPath || 'property') + ' in ' : 'Saved ') + (msg.relPath || ''), 'ok');
         if (!state.headlessSmoke) toast('Saved ' + (msg.relPath || ''), 'ok');
       } else if (msg.error) {
+        logOutput(msg.error, 'err');
         toast(msg.error, 'err');
       }
     }
     else if (msg.kind === 'undoRedoResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
-      if (byId('undoCountPill')) byId('undoCountPill').textContent = state.undoCount + ' tx';
+      logOutput(msg.ok ? ((msg.op === 'undo' ? 'Undo: ' : 'Redo: ') + (msg.relPath || 'workspace')) : (msg.message || 'Nothing to ' + msg.op), msg.ok ? '' : 'warn');
       if (!state.headlessSmoke) {
-        toast(msg.ok ? ((msg.op === 'undo' ? 'Reverted ' : 'Redid ') + (msg.relPath || 'transaction')) : (msg.message || 'Nothing to ' + msg.op), msg.ok ? 'ok' : 'warn');
+        toast(msg.ok ? ((msg.op === 'undo' ? 'Undid edit on ' : 'Redid edit on ') + (msg.relPath || 'workspace')) : (msg.message || 'Nothing to ' + msg.op), msg.ok ? 'ok' : 'warn');
       }
     }
     else if (msg.kind === 'verifyResult') {
       renderVerifyResult(msg);
     }
     else if (msg.kind === 'quickFixResult') {
+      logOutput('Quick-Fix: applied ' + (msg.fixesApplied || 0) + ' fix(es); re-check ' + (msg.passedAfter ? 'passed' : 'still has issues') +
+        (typeof msg.warmMs === 'number' ? ' in ' + msg.warmMs.toFixed(1) + ' ms' : ''), msg.passedAfter ? 'ok' : 'warn');
       if (!state.headlessSmoke && msg.ok) {
-        toast('Applied ' + msg.fixesApplied + ' Quick-Fix(es) (warm check ' + Number(msg.warmMs || 0).toFixed(1) + ' ms).', 'ok');
+        toast('Applied ' + msg.fixesApplied + ' automatic fix(es).', 'ok');
       }
     }
     else if (msg.kind === 'stockSearchResult') {
       state.stockItems = msg.items || [];
+      state.stockHasInstall = !!msg.hasDoomInstall;
       renderStockList(!!msg.hasDoomInstall);
     }
     else if (msg.kind === 'stockInspectResult') {
-      state.openRelPath = '[stock] ' + (msg.resourcePath || '');
+      state.openRelPath = msg.resourcePath || '';
       state.openCategory = 'decl';
       state.openEditable = false;
-      if (byId('editorFilePath')) byId('editorFilePath').textContent = state.openRelPath;
-      if (byId('editorCategoryPill')) byId('editorCategoryPill').textContent = msg.container || 'stock';
       var sta = byId('codeTextarea');
       if (sta) {
-        sta.value = (msg.sha256 ? '// Container: ' + msg.container + ' | SHA-256: ' + msg.sha256 + ' | Bytes: ' + msg.size + '\n' : '') + (msg.preview || '');
+        sta.value = (msg.sha256 ? '// Archive: ' + msg.container + ' | SHA-256: ' + msg.sha256 + ' | Bytes: ' + msg.size + '\n' : '') + (msg.preview || '');
         sta.readOnly = true;
       }
       setDirtyState(false);
+      syncEditorHeader();
       syncEditorHighlightAndGutter();
       mountCstTypedInspector([]);
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
+      logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
       toast(msg.message || (msg.ok ? 'Saved ' + msg.outPng : 'Operation unavailable'), msg.ok ? 'ok' : 'warn');
     }
-    else if (msg.kind === 'workbenchResult' || msg.kind === 'importerResult') {
+    else if (msg.kind === 'importerResult') {
+      modals.onImporterResult(msg);
+    }
+    else if (msg.kind === 'workbenchResult') {
+      logOutput((msg.workbench || 'workbench') + ' ' + (msg.action || '') + ': ' + (msg.ok ? 'done' : (msg.error || 'failed')), msg.ok ? '' : 'err');
       if (msg.error && !state.headlessSmoke) toast(msg.error, 'err');
     }
     else if (msg.kind === 'livelinkStatus') {
-      var pill = byId('livelinkPill');
-      if (pill) {
-        pill.className = 'st-pill' + (msg.online ? ' ok' : '');
-        pill.textContent = msg.online ? 'DOOM: Online' : 'DOOM: Offline';
+      if (byId('livelinkStatusText')) {
+        byId('livelinkStatusText').textContent = msg.online ? 'DOOM connected' : '';
       }
     }
     else if (msg.kind === 'reloadLiveResult') {
-      var rpill = byId('livelinkPill');
-      if (rpill) {
-        rpill.className = 'st-pill' + (msg.connected ? ' ok' : '');
-        rpill.textContent = msg.connected ? 'DOOM: Online' : 'DOOM: Offline';
+      if (msg.pregateAborted) {
+        logOutput('Reload in DOOM blocked by offline pre-gate: fix verification errors before pushing live.', 'err');
+        toast('Offline verification found errors; live reload stopped to keep DOOM safe.', 'err');
+      } else {
+        logOutput(msg.connected ? ('Reload in DOOM: reloaded via ' + (msg.pipe || 'live-link') + (typeof msg.elapsedMs === 'number' ? ' in ' + msg.elapsedMs.toFixed(1) + ' ms' : '')) : 'Reload in DOOM: DOOM is not running with Snapmap+ live-link', msg.connected ? 'ok' : 'warn');
+        if (byId('livelinkStatusText')) {
+          byId('livelinkStatusText').textContent = msg.connected ? 'DOOM connected' : '';
+        }
+        toast(msg.connected ? 'Reloaded mod in running DOOM 2016.' : 'DOOM 2016 is not currently running with Snapmap+ live-link.', msg.connected ? 'ok' : 'warn');
       }
-      toast(msg.connected ? 'Sent hot-reload frame to live DOOM 2016.' : 'Live DOOM 2016 is offline (pipe not open).', msg.connected ? 'ok' : 'warn');
+    }
+    else if (msg.kind === 'sandboxResult') {
+      logOutput(msg.ok ? ('Sandbox Arena: wrote ' + (msg.preset || 'auto') + ' chamber -> ' + (msg.outRawmap || '')) : 'Sandbox Arena: could not synthesize test chamber', msg.ok ? 'ok' : 'warn');
+      if (!state.headlessSmoke) {
+        toast(msg.ok ? ('Synthesized sandbox arena: ' + (msg.outRawmap || '')) : 'Could not synthesize sandbox arena for active workspace.', msg.ok ? 'ok' : 'warn');
+      }
+    }
+    else if (msg.kind === 'dapResult') {
+      if (msg.connected && byId('dbgLocals') && msg.command === 'netWireStats' && msg.payload) {
+        byId('dbgLocals').innerHTML = '<div class="df-dbg-empty">Attached to ' + escapeHtml(msg.pipe || 'snapmap-plus-dap') + '</div>';
+      }
     }
     else if (msg.kind === 'proposalsUpdated') {
       renderProposals(msg.proposals || []);
     }
     else if (msg.kind === 'proposalResolved') {
+      logOutput((msg.accepted ? 'Accepted' : 'Rejected') + ' proposal ' + (msg.proposalId || ''), msg.ok ? 'ok' : 'err');
       renderProposals(msg.proposals || []);
       if (!state.headlessSmoke && msg.ok) {
-        toast(msg.accepted ? 'AI proposal accepted into Undo Journal.' : 'AI proposal rejected.', 'ok');
+        toast(msg.accepted ? 'Accepted proposed change.' : 'Rejected proposed change.', 'ok');
       }
-    }
-    else if (msg.kind === 'publishPreflightResult') {
-      modals.onPublishPreflightResult(msg);
-    }
-    else if (msg.kind === 'modsResult' && msg.action === 'publishingKey') {
-      if (modals.pubKey && modals.pubKey.onResult) modals.pubKey.onResult(msg);
     }
     else if (msg.kind === 'hostShortcut') {
       handleShortcutName(msg.key);
@@ -1024,53 +1827,213 @@
   }
 
   function handleShortcutName(name) {
+    if (name === 'Ctrl+K') {
+      if (palette.isOpen()) palette.close(); else openPalette('');
+      return;
+    }
+    if (palette.isOpen()) return;
     if (name === 'Ctrl+S') saveOpenFile();
     else if (name === 'Ctrl+Z') post({ cmd: 'undo' });
     else if (name === 'Ctrl+Y') post({ cmd: 'redo' });
-    else if (name === 'Ctrl+B') post({ cmd: 'runVerify', checkCoop: true });
+    else if (name === 'Ctrl+Shift+B') runVerify();
+    else if (name === 'Ctrl+B') layout.toggleExplorer();
+    else if (name === 'Ctrl+J') toggleBottomDock();
     else if (name === 'F5') post({ cmd: 'reloadLive' });
+    else if (name === 'F9') toggleBreakpointAtCursor();
   }
 
-  /* Wire UI Controls */
+  /* -------------------------------------------------------------------------
+   * Wire UI Controls
+   * ------------------------------------------------------------------------- */
   function bindUi() {
-    byId('projectSelect').addEventListener('change', function () {
-      if (this.value) post({ cmd: 'openProject', modDir: this.value });
-    });
-    byId('btnNewMod').addEventListener('click', function () { modals.openNewModModal(); });
-    byId('btnOpenFolder').addEventListener('click', function () {
-      modals.openPathPrompt('Open Mod Workspace', 'Full path to Snapmap+ mod folder', 'C:\\path\\to\\mod', state.modDir, function (dir) {
-        post({ cmd: 'openProject', modDir: dir });
+    /* App menus: File, Tools, View, Settings */
+    var menuLabels = document.querySelectorAll('#appMenus .menu-label[data-menu]');
+    for (var mi = 0; mi < menuLabels.length; mi++) {
+      menuLabels[mi].addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleMenu(this.getAttribute('data-menu'));
       });
-    });
-    byId('btnNewFile').addEventListener('click', function () {
-      modals.openPathPrompt('Create File in Mod', 'Relative Rule-46 path (e.g. entities/imp_custom.decl)', 'entities/new_asset.decl', 'entities/new_asset.decl', function (rel) {
-        var starter = /\.lua$/i.test(rel) ? 'api = 1\n\nlocal M = {}\nreturn M\n' : '{\n    name "New Asset"\n}\n';
-        post({ cmd: 'createFile', relPath: rel, content: starter });
+      menuLabels[mi].addEventListener('mouseenter', function () {
+        var id = this.getAttribute('data-menu');
+        if (state.openMenuId && state.openMenuId !== id) {
+          openMenu(id, false);
+        }
       });
+    }
+
+    document.addEventListener('mousedown', function (e) {
+      var menusHost = byId('appMenus');
+      if (state.openMenuId && menusHost && !menusHost.contains(e.target)) {
+        closeMenus();
+      }
     });
 
-    byId('btnUndo').addEventListener('click', function () { post({ cmd: 'undo' }); });
-    byId('btnRedo').addEventListener('click', function () { post({ cmd: 'redo' }); });
-    byId('btnVerify').addEventListener('click', function () { post({ cmd: 'runVerify', checkCoop: true }); });
-    byId('btnRenderSheet').addEventListener('click', function () { post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: viewport.getStats().debugMode }); });
-    byId('btnBakeIcon').addEventListener('click', function () { post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
-    byId('btnReloadLive').addEventListener('click', function () { post({ cmd: 'reloadLive' }); });
-    byId('btnPublish').addEventListener('click', function () { modals.openPublishModal(); });
-    byId('btnThemeToggle').addEventListener('click', function () {
+    var menuPopups = document.querySelectorAll('#appMenus .menu-popup');
+    for (var pi = 0; pi < menuPopups.length; pi++) {
+      menuPopups[pi].addEventListener('keydown', function (e) {
+        if (typeof pageKeys !== 'undefined' && pageKeys.menuKey && pageKeys.menuKey(this, e, document)) {
+          e.preventDefault();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          var prevId = state.openMenuId;
+          closeMenus();
+          var lbl = prevId ? document.querySelector('#appMenus .menu-label[data-menu="' + prevId + '"]') : null;
+          if (lbl) lbl.focus();
+        }
+      });
+    }
+
+    /* File menu actions */
+    byId('menuFileNewMod').addEventListener('click', function () { closeMenus(); modals.openNewModModal(); });
+    byId('menuFileOpenMod').addEventListener('click', function () { closeMenus(); modals.openOpenModModal(); });
+    byId('menuFileImportAsset').addEventListener('click', function () { closeMenus(); modals.openImportAssetModal(); });
+    byId('menuFileSave').addEventListener('click', function () { closeMenus(); saveOpenFile(); });
+    byId('menuFileUndo').addEventListener('click', function () { closeMenus(); post({ cmd: 'undo' }); });
+    byId('menuFileRedo').addEventListener('click', function () { closeMenus(); post({ cmd: 'redo' }); });
+
+    /* Tools menu actions */
+    byId('menuToolsVerify').addEventListener('click', function () { closeMenus(); post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled }); });
+    byId('menuToolsReload').addEventListener('click', function () { closeMenus(); post({ cmd: 'reloadLive' }); });
+    byId('menuToolsBudget').addEventListener('click', function () { closeMenus(); modals.openBudgetModal(); });
+    byId('menuToolsBakeIcon').addEventListener('click', function () { closeMenus(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
+    byId('menuToolsContactSheet').addEventListener('click', function () { closeMenus(); post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: viewport.getStats().debugMode }); });
+    byId('menuToolsDcc').addEventListener('click', function () { closeMenus(); modals.openDccModal(); });
+
+    /* View menu actions */
+    byId('menuViewProblems').addEventListener('click', function () { closeMenus(); toggleBottomDock(); });
+    byId('menuViewPalette').addEventListener('click', function () { closeMenus(); openPalette(''); });
+    byId('menuViewExplorer').addEventListener('click', function () { closeMenus(); layout.toggleExplorer(); });
+    byId('menuViewViewport').addEventListener('click', function () { closeMenus(); layout.toggleViewport(); });
+    byId('menuViewResetLayout').addEventListener('click', function () { closeMenus(); layout.resetAll(); });
+    byId('btnCommandPalette').addEventListener('click', function () { openPalette(''); });
+
+    /* Explorer header: Tree | Grid, New File, more-actions menu */
+    byId('btnExplorerTree').addEventListener('click', function () { setExplorerMode('tree'); });
+    byId('btnExplorerGrid').addEventListener('click', function () { setExplorerMode('grid'); });
+    var moreBtn = byId('btnExplorerMore');
+    var moreMenu = byId('explorerMoreMenu');
+    function closeExplorerMenu() {
+      moreMenu.hidden = true;
+      moreBtn.setAttribute('aria-expanded', 'false');
+    }
+    moreBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var willOpen = moreMenu.hidden;
+      moreMenu.hidden = !willOpen;
+      moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        var first = moreMenu.querySelector('button');
+        if (first) first.focus();
+      }
+    });
+    moreMenu.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); closeExplorerMenu(); moreBtn.focus(); }
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!moreMenu.hidden && !moreMenu.contains(e.target) && e.target !== moreBtn && !moreBtn.contains(e.target)) closeExplorerMenu();
+    });
+    byId('explorerMenuNewFile').addEventListener('click', function () { closeExplorerMenu(); promptNewFile(); });
+    byId('explorerMenuImport').addEventListener('click', function () { closeExplorerMenu(); modals.openImportAssetModal(); });
+    byId('explorerMenuBakeIcon').addEventListener('click', function () { closeExplorerMenu(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
+    byId('explorerMenuCollapse').addEventListener('click', function () {
+      closeExplorerMenu();
+      var g = groupProjectFiles(state.files);
+      g.order.forEach(function (name) { state.collapsedFolders[name] = true; });
+      renderProjectTree();
+    });
+
+    /* Right dock header: breadcrumbs + undo/redo */
+    byId('editorBreadcrumb').addEventListener('click', function (e) {
+      var cb = e.target && e.target.closest ? e.target.closest('[data-crumb]') : null;
+      if (cb) onBreadcrumbClick(parseInt(cb.getAttribute('data-crumb'), 10));
+    });
+    byId('btnEditorUndo').addEventListener('click', function () { post({ cmd: 'undo' }); });
+    byId('btnEditorRedo').addEventListener('click', function () { post({ cmd: 'redo' }); });
+
+    /* Property grid filter + modified-only */
+    byId('propFilterInput').addEventListener('input', function () {
+      state.propFilter = (this.value || '').trim();
+      renderPropertyGridNow();
+    });
+    byId('propModifiedOnly').addEventListener('change', function () {
+      state.propModifiedOnly = !!this.checked;
+      renderPropertyGridNow();
+    });
+
+    /* Bottom dock tabs, clear output, breakpoints */
+    byId('problemsBarHead').addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-dock-tab]') : null;
+      if (t) setDockTab(t.getAttribute('data-dock-tab'));
+    });
+    byId('btnClearOutput').addEventListener('click', function () { byId('buildOutputLog').innerHTML = ''; });
+    byId('btnAddBreakpoint').addEventListener('click', toggleBreakpointAtCursor);
+    byId('dbgBreakpoints').addEventListener('click', function (e) {
+      var row = e.target && e.target.closest ? e.target.closest('.df-bp-row') : null;
+      if (!row) return;
+      var rel = row.getAttribute('data-bp-file');
+      var ln = parseInt(row.getAttribute('data-bp-line'), 10);
+      if (e.target.closest('[data-bp-remove]')) {
+        var arr = state.breakpoints[rel] || [];
+        var at = arr.indexOf(ln);
+        if (at >= 0) arr.splice(at, 1);
+        if (!arr.length) delete state.breakpoints[rel];
+        renderBreakpoints();
+        post({ cmd: 'dapSetBreakpoints', relPath: rel, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
+        return;
+      }
+      switchSubTab('code');
+      post({ cmd: 'readFile', relPath: rel });
+    });
+    byId('menuViewResetCam').addEventListener('click', function () { closeMenus(); viewport.resetCamera(); });
+    byId('menuViewTurntable').addEventListener('click', function () { closeMenus(); viewport.toggleTurntable(); });
+    byId('menuViewTheme').addEventListener('click', function () {
+      closeMenus();
       applyThemeUi(state.theme === 'dark' ? 'light' : 'dark', true);
     });
 
-    /* Workbench domain switcher */
+    /* Settings button */
+    byId('menuSettingsBtn').addEventListener('click', function () {
+      closeMenus();
+      modals.openSettingsModal('appearance');
+    });
+
+    /* Menubar right actions */
+    byId('btnActiveMod').addEventListener('click', function () { modals.openOpenModModal(); });
+    byId('btnReloadLive').addEventListener('click', function () { post({ cmd: 'reloadLive' }); });
+    byId('btnVerify').addEventListener('click', runVerify);
+
+    /* Creator-language domain tabstrip */
     byId('domainTabstrip').addEventListener('click', function (e) {
       var tab = e.target && e.target.closest ? e.target.closest('[data-domain]') : null;
       if (tab) switchDomainWorkbench(tab.getAttribute('data-domain'));
     });
 
-    /* Left sidebar Project vs Stock 2016 tabs + search */
+    /* Right-pane sub-tabs: Visual | Code | Properties */
+    byId('editorSubtabsBar').addEventListener('click', function (e) {
+      var tab = e.target && e.target.closest ? e.target.closest('[data-subtab]') : null;
+      if (tab) switchSubTab(tab.getAttribute('data-subtab'));
+    });
+
+    /* Materials & FX inline mode segmented control */
+    byId('btnMatFxMaterial').addEventListener('click', function () {
+      state.matFxMode = 'material';
+      mountActiveWorkbench();
+    });
+    byId('btnMatFxParticles').addEventListener('click', function () {
+      state.matFxMode = 'fx';
+      mountActiveWorkbench();
+    });
+
+    /* Left sidebar tabs + New File + Filter */
     function setLeftTab(which) {
       state.leftTab = which;
       byId('tabLeftProject').classList.toggle('active', which === 'project');
       byId('tabLeftStock').classList.toggle('active', which === 'stock');
+      byId('tabLeftProject').setAttribute('aria-selected', which === 'project' ? 'true' : 'false');
+      byId('tabLeftStock').setAttribute('aria-selected', which === 'stock' ? 'true' : 'false');
+      byId('leftSearchInput').placeholder = which === 'stock' ? 'Search game assets...' : 'Filter files...';
       byId('projectTreePane').hidden = (which !== 'project');
       byId('stockBrowserPane').hidden = (which !== 'stock');
       if (which === 'stock' && state.stockItems.length === 0) {
@@ -1080,13 +2043,12 @@
     byId('tabLeftProject').addEventListener('click', function () { setLeftTab('project'); });
     byId('tabLeftStock').addEventListener('click', function () { setLeftTab('stock'); });
 
+    byId('btnNewFile').addEventListener('click', promptNewFile);
+
     byId('leftSearchInput').addEventListener('input', function () {
       state.searchFilter = (this.value || '').trim();
-      if (state.leftTab === 'project') {
-        renderProjectTree();
-      } else {
-        post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
-      }
+      if (state.leftTab === 'project') renderProjectTree();
+      else post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
     });
 
     /* Code editor input, scroll sync & cursor line/col */
@@ -1115,7 +2077,7 @@
 
     byId('btnSaveFile').addEventListener('click', saveOpenFile);
 
-    /* Direct CST dotted key-path setter */
+    /* Properties custom key-path disclosure setter */
     byId('btnApplyCstKey').addEventListener('click', function () {
       var k = (byId('cstKeyInput').value || '').trim();
       var v = byId('cstValInput').value || '';
@@ -1123,20 +2085,17 @@
       post({ cmd: 'cstSetKey', relPath: state.openRelPath, keyPath: k, value: v });
     });
 
-    /* Problems drawer filters, click-to-open line, and 1-Click Quick-Fix buttons */
-    byId('problemFilterGroup').addEventListener('click', function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest('[data-sev-filter]') : null;
-      if (!btn) return;
-      state.problemFilter = btn.getAttribute('data-sev-filter');
-      var all = document.querySelectorAll('#problemFilterGroup [data-sev-filter]');
-      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+    /* Collapsible Problems bar/drawer toggle, filter dropdown, Fix & Fix All */
+    byId('btnToggleProblems').addEventListener('click', function () {
+      setProblemsExpanded(!state.problemsExpanded);
+    });
+    byId('problemFilterSelect').addEventListener('change', function () {
+      state.problemFilter = this.value || 'all';
       renderProblemsList();
     });
-
     byId('btnFixAll').addEventListener('click', function () {
       post({ cmd: 'applyQuickFix', fixAll: true });
     });
-
     byId('problemsList').addEventListener('click', function (e) {
       var fixBtn = e.target && e.target.closest ? e.target.closest('.btn-quick-fix') : null;
       if (fixBtn) {
@@ -1149,6 +2108,7 @@
         var f = locBtn.getAttribute('data-open-file');
         var ln = parseInt(locBtn.getAttribute('data-open-line') || '1', 10);
         if (f) {
+          switchSubTab('code');
           waitForKind('fileLoaded', 3000).then(function () {
             var lines = ta.value.split('\n');
             var off = 0;
@@ -1179,26 +2139,47 @@
       }
     });
 
-    /* Global IDE Keyboard Shortcuts (Ctrl+S, Ctrl+Z, Ctrl+Y, Ctrl+B, F5) */
+    /* Global IDE keyboard shortcuts (VS Code conventions) */
     document.addEventListener('keydown', function (e) {
       var ctrl = e.ctrlKey || e.metaKey;
+      var key = (e.key || '').toLowerCase();
+      if (ctrl && !e.altKey && !e.shiftKey && (key === 'k' || key === 'p')) {
+        e.preventDefault();
+        handleShortcutName('Ctrl+K');
+        return;
+      }
+      if (palette.isOpen()) return;
+      if (e.key === 'Escape' && state.openMenuId) {
+        e.preventDefault();
+        closeMenus();
+        return;
+      }
       var inDialog = modals.dialogs && modals.dialogs.count() > 0;
       if (inDialog) return;
 
-      if (ctrl && !e.altKey && (e.key === 's' || e.key === 'S')) {
+      if (ctrl && !e.altKey && key === 's') {
         e.preventDefault();
         saveOpenFile();
-      } else if (ctrl && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+      } else if (ctrl && e.shiftKey && !e.altKey && key === 'b') {
         e.preventDefault();
-        post({ cmd: 'runVerify', checkCoop: true });
+        runVerify();
+      } else if (ctrl && !e.shiftKey && !e.altKey && key === 'b') {
+        e.preventDefault();
+        layout.toggleExplorer();
+      } else if (ctrl && !e.shiftKey && !e.altKey && key === 'j') {
+        e.preventDefault();
+        toggleBottomDock();
       } else if (!ctrl && !e.altKey && e.key === 'F5') {
         e.preventDefault();
         post({ cmd: 'reloadLive' });
-      } else if (ctrl && !e.altKey && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+      } else if (!ctrl && !e.altKey && e.key === 'F9') {
+        e.preventDefault();
+        toggleBreakpointAtCursor();
+      } else if (ctrl && !e.altKey && key === 'z' && !e.shiftKey) {
         if (typeof pageKeys !== 'undefined' && pageKeys.belongsToControl(e.target)) return;
         e.preventDefault();
         post({ cmd: 'undo' });
-      } else if (ctrl && !e.altKey && ((e.key === 'y' || e.key === 'Y') || ((e.key === 'z' || e.key === 'Z') && e.shiftKey))) {
+      } else if (ctrl && !e.altKey && (key === 'y' || (key === 'z' && e.shiftKey))) {
         if (typeof pageKeys !== 'undefined' && pageKeys.belongsToControl(e.target)) return;
         e.preventDefault();
         post({ cmd: 'redo' });

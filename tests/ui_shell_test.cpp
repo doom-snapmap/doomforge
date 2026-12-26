@@ -1,9 +1,16 @@
 /* ui_shell_test.cpp -- Automated end-to-end verification of the Win32/C++20 + WebView2
- * Desktop IDE Shell across both "dark" and "light" studio.css themes.
- * Exercises DOM pane geometry, studio.css computed custom property parity, shared
- * snapmap-plus JS components, 7-layer build-check -> 1-Click Quick-Fix -> warm green
- * re-audit flow, comment-preserving CST property edit + Undo round-trip, AI Proposal
- * Review staging/acceptance, and 3D viewport debug pass rendering.
+ * Doomforge Desktop Studio Shell across both "dark" and "light" studio.css themes.
+ * Exercises:
+ *  1. Product-boundary enforcement (no duplicated Workshop publishing, publishing keys,
+ *     or in-map entity timeline canvas; clean \\.\pipe\doomforge-studio workspace switch).
+ *  2. Calm Snapmap+-style .menubar (File, Tools, View, Settings) & focused modals
+ *     (Settings left-rail, Import Asset across DCC + 5 games, Budget & Engine Pools, New Mod).
+ *  3. Creator-language tabs, flush docked split panes with draggable splitters, studio-grade
+ *     3D viewport (camera presets, shading passes, gizmo overlays), Right-Pane Visual | Code |
+ *     Properties sub-tabs with a two-column property grid, Ctrl+K command palette, and the
+ *     flush Problems | Build Output | Lua Debugger bottom dock.
+ *  4. 7-layer build-check -> Quick-Fix -> green re-audit, CST comment-preserving edit +
+ *     File -> Undo round-trip, AI Proposal Review, and 6 full-window 1440x900 PNG captures.
  * Pure 7-bit ASCII.
  */
 #ifndef WIN32_LEAN_AND_MEAN
@@ -11,14 +18,17 @@
 #endif
 #include <windows.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ui/df_ui.h"
 #include "core/df_core.h"
+#include "core/ipc/df_coedit_bus.h"
 
 static int g_checks = 0;
 static int g_failures = 0;
@@ -100,6 +110,39 @@ static std::string read_str_file(const std::string &full_path)
     return out;
 }
 
+static bool read_binary_file(const std::string &full_path, std::vector<uint8_t> &out)
+{
+    out.clear();
+    FILE *fp = nullptr;
+    if (fopen_s(&fp, full_path.c_str(), "rb") != 0 || !fp) return false;
+    fseek(fp, 0, SEEK_END);
+    long sz = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (sz <= 0) {
+        fclose(fp);
+        return false;
+    }
+    out.resize((size_t)sz);
+    size_t got = fread(out.data(), 1, (size_t)sz, fp);
+    fclose(fp);
+    out.resize(got);
+    return !out.empty();
+}
+
+static bool verify_png_1440x900(const std::string &png_path)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_binary_file(png_path, bytes) || bytes.size() < 4096) return false;
+    static const uint8_t kPngMagic[8] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+    if (memcmp(bytes.data(), kPngMagic, 8) != 0) return false;
+    if (memcmp(bytes.data() + 12, "IHDR", 4) != 0) return false;
+    uint32_t w = ((uint32_t)bytes[16] << 24) | ((uint32_t)bytes[17] << 16) |
+                 ((uint32_t)bytes[18] << 8)  |  (uint32_t)bytes[19];
+    uint32_t h = ((uint32_t)bytes[20] << 24) | ((uint32_t)bytes[21] << 16) |
+                 ((uint32_t)bytes[22] << 8)  |  (uint32_t)bytes[23];
+    return (w == 1440u && h == 900u);
+}
+
 static bool has_substr_ci(const std::string &haystack, const char *needle)
 {
     std::string h = haystack;
@@ -107,6 +150,17 @@ static bool has_substr_ci(const std::string &haystack, const char *needle)
     for (char &c : h) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
     for (char &c : n) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
     return h.find(n) != std::string::npos;
+}
+
+static std::string escape_json_str(const std::string &s)
+{
+    std::string out;
+    for (char c : s) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '"') out += "\\\"";
+        else out.push_back(c);
+    }
+    return out;
 }
 
 static void populate_dark_fixture_mod(const std::string &mod_dir)
@@ -123,7 +177,7 @@ static void populate_dark_fixture_mod(const std::string &mod_dir)
         "  }\n"
         "}\n");
 
-    write_str_file(mod_dir, "entities/sentinel_demon.decl",
+    write_str_file(mod_dir, "entities/sentinel_striker.decl",
         "// Author comment: keep this header across CST edits and Ctrl+Z undo\n"
         "{\n"
         "    type enemy\n"
@@ -146,21 +200,47 @@ static void populate_dark_fixture_mod(const std::string &mod_dir)
         "    end\n"
         "end)\n");
 
-    /* .studio/sources/ should appear in tree; .studio/ledger/ and .studio/local/ stay internal */
-    write_str_file(mod_dir, ".studio/sources/models/blade.obj",
-        "v -10 -10 0\nv 10 -10 0\nv 0 10 30\nf 1 2 3\n");
     write_str_file(mod_dir, ".studio/ledger/cook-state.json", "{}\n");
 
-    /* Staged AI Proposal to exercise Split Before/After Proposal Review + Accept */
-    write_str_file(mod_dir, ".studio/local/proposals/prop_test_01.json",
+    /* Stage real production AI Proposal via df_coedit_propose_change */
+    const char *proposed_mat =
         "{\n"
-        "  \"proposal_id\": \"prop_test_01\",\n"
-        "  \"rel_path\": \"materials/sentinel_coil.decl\",\n"
-        "  \"author_agent\": \"doomforge-mcp\",\n"
-        "  \"rationale\": \"Enable two-sided rendering on coil card\",\n"
-        "  \"before_text\": \"{\\n    type layered\\n    alphatest 0.5\\n}\\n\",\n"
-        "  \"after_text\": \"{\\n    type layered\\n    alphatest 0.5\\n    twosided yes\\n}\\n\"\n"
+        "    type layered\n"
+        "    alphatest 0.5\n"
+        "    twosided yes\n"
+        "}\n";
+    char prop_id[128] = {0};
+    df_diag_list_t pdiags;
+    df_diag_list_init(&pdiags);
+    df_coedit_propose_change(mod_dir.c_str(), "materials/sentinel_coil.decl",
+                             reinterpret_cast<const unsigned char *>(proposed_mat),
+                             strlen(proposed_mat), "doomforge-mcp",
+                             "Enable two-sided rendering on coil card",
+                             prop_id, sizeof(prop_id), &pdiags);
+    df_diag_list_free(&pdiags);
+}
+
+static void populate_pipe_target_mod(const std::string &mod_dir)
+{
+    remove_tree_ascii(mod_dir);
+    write_str_file(mod_dir, "mod.json",
+        "{\n"
+        "  \"name\": \"Sentinel Pipe Workspace\",\n"
+        "  \"author\": \"DoomforgeTest\",\n"
+        "  \"version\": \"1.0.0\",\n"
+        "  \"snapmap-plus\": {\n"
+        "    \"format\": 2,\n"
+        "    \"salt\": \"uishll03\"\n"
+        "  }\n"
         "}\n");
+    write_str_file(mod_dir, "entities/pipe_prop.decl",
+        "{\n"
+        "    type prop\n"
+        "    name \"Pipe Target Prop\"\n"
+        "}\n");
+    write_str_file(mod_dir, "scripts/main.lua",
+        "api = 1\n"
+        "on.map_start(function() end)\n");
 }
 
 static void populate_light_fixture_mod(const std::string &mod_dir)
@@ -168,13 +248,22 @@ static void populate_light_fixture_mod(const std::string &mod_dir)
     remove_tree_ascii(mod_dir);
     write_str_file(mod_dir, "mod.json",
         "{\n"
-        "  \"name\": \"Light Theme Verification Mod\",\n"
+        "  \"name\": \"Foundry Bastion Arena\",\n"
         "  \"author\": \"DoomforgeTest\",\n"
         "  \"version\": \"1.0.0\",\n"
         "  \"snapmap-plus\": {\n"
         "    \"format\": 2,\n"
         "    \"salt\": \"uishll02\"\n"
         "  }\n"
+        "}\n");
+
+    write_str_file(mod_dir, "entities/foundry_guardian.decl",
+        "// Arena guardian comment preserved by CST\n"
+        "{\n"
+        "    type enemy\n"
+        "    name \"Foundry Guardian\"\n"
+        "    standin hellknight\n"
+        "    toybox yes\n"
         "}\n");
 
     write_str_file(mod_dir, "entities/sentinel_weapon.decl",
@@ -215,14 +304,52 @@ int main(int argc, char **argv)
     remove_tree_ascii(work_root);
     CreateDirectoryA(work_root.c_str(), nullptr);
 
+    /* Determine target screenshot directory (caller env var or ephemeral folder under work_root) */
+    char env_shot_dir[1400] = {0};
+    bool caller_set_shot_dir = (GetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", env_shot_dir, sizeof(env_shot_dir)) > 0 && env_shot_dir[0]);
+    std::string shot_dir = caller_set_shot_dir ? std::string(env_shot_dir) : (work_root + "\\screenshots");
+    CreateDirectoryA(shot_dir.c_str(), nullptr);
+    if (!caller_set_shot_dir) {
+        SetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", shot_dir.c_str());
+    }
+
     /* -------------------------------------------------------------------------
-     * PASS 1: Dark Theme ("dark") End-to-End Headless WebView2 IDE Verification
+     * PASS 1: Dark Theme ("dark") End-to-End Headless WebView2 + Studio Pipe +
+     *         Screenshots 1, 2, 4 (Files/Code, Actors Visual, Settings Modal)
      * ------------------------------------------------------------------------- */
     std::string dark_mod = work_root + "\\mod_dark";
+    std::string pipe_mod = work_root + "\\mod_pipe_target";
     std::string dark_dump = work_root + "\\receipt_dark.json";
     populate_dark_fixture_mod(dark_mod);
+    populate_pipe_target_mod(pipe_mod);
 
     {
+        std::string ready_flag = dark_mod + "\\.studio\\local\\pipe_ready.txt";
+        volatile bool abort_pipe_thread = false;
+
+        /* External client thread simulating Snapmap+ Studio's "Open in Doomforge" button */
+        std::thread pipe_client([&]() {
+            for (int tick = 0; tick < 350 && !abort_pipe_thread; tick++) {
+                if (GetFileAttributesA(ready_flag.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                    std::string msg = "{\"cmd\":\"openWorkspace\",\"modDir\":\"" + escape_json_str(pipe_mod) + "\"}\n";
+                    for (int attempt = 0; attempt < 20; attempt++) {
+                        HANDLE hp = CreateFileW(L"\\\\.\\pipe\\doomforge-studio", GENERIC_WRITE,
+                                                0, nullptr, OPEN_EXISTING, 0, nullptr);
+                        if (hp != INVALID_HANDLE_VALUE) {
+                            DWORD wrote = 0;
+                            WriteFile(hp, msg.data(), (DWORD)msg.size(), &wrote, nullptr);
+                            FlushFileBuffers(hp);
+                            CloseHandle(hp);
+                            return;
+                        }
+                        Sleep(40);
+                    }
+                    return;
+                }
+                Sleep(50);
+            }
+        });
+
         df_ui_opts_t opts = {};
         opts.mod_dir = dark_mod.c_str();
         opts.doom_root = explicit_doom;
@@ -236,6 +363,9 @@ int main(int argc, char **argv)
         df_diag_list_t diags;
         df_diag_list_init(&diags);
         int ok = df_ui_run(&opts, &diags);
+        abort_pipe_thread = true;
+        if (pipe_client.joinable()) pipe_client.join();
+
         if (!ok) {
             for (size_t i = 0; i < diags.count; i++) {
                 fprintf(stderr, "dark ui diag [%s]: %s\n",
@@ -264,39 +394,62 @@ int main(int argc, char **argv)
         CHECK(has_substr_ci(receipt, "\"danger\":\"#c9483d\""), "Dark studio.css --danger == #c9483d");
         CHECK(has_substr_ci(receipt, "\"ok\":\"#6aa84f\""), "Dark studio.css --ok == #6aa84f");
 
-        /* Assert shared snapmap-plus JS modules & all DOM panes */
+        /* Assert shared snapmap-plus JS modules & strict product-boundary removals */
         CHECK(receipt.find("\"declSchema\":true") != std::string::npos, "Shared schema_slice.js loaded");
         CHECK(receipt.find("\"snapmapDecl\":true") != std::string::npos, "Shared decl_language.js loaded");
         CHECK(receipt.find("\"typedInspector\":true") != std::string::npos, "Shared typed_inspector.js loaded");
-        CHECK(receipt.find("\"timelineCanvas\":true") != std::string::npos, "Shared timeline_canvas.js loaded");
         CHECK(receipt.find("\"pageKeys\":true") != std::string::npos, "Shared page_keys.js loaded");
-        CHECK(receipt.find("\"publishingKey\":true") != std::string::npos, "Shared publishing_key.js loaded");
-        CHECK(receipt.find("\"modalsChecked\":true") != std::string::npos, "New Mod Wizard 7 templates verified");
+        CHECK(receipt.find("\"noPublishBtn\":true") != std::string::npos, "Removed duplicated Workshop #btnPublish");
+        CHECK(receipt.find("\"noPublishModal\":true") != std::string::npos, "Removed duplicated #publishModal");
+        CHECK(receipt.find("\"noPubKeyModal\":true") != std::string::npos, "Removed duplicated #pubKeyModal");
+        CHECK(receipt.find("\"noPublishingKeyGlobal\":true") != std::string::npos, "Removed /shared/publishing_key.js");
+        CHECK(receipt.find("\"noTimelineCanvasMount\":true") != std::string::npos, "Removed misplaced #fxTimelineMount");
+        CHECK(receipt.find("\"noTabstripBudgetCramBar\":true") != std::string::npos, "Removed squished #budgetStrip from tabstrip");
 
-        /* Assert 7-layer audit -> 1-Click Quick-Fix -> green re-audit */
-        CHECK(receipt.find("\"clicked\":true") != std::string::npos, "1-Click Quick-Fix button clicked in Problems drawer");
+        /* Assert menus, modals, sub-tabs, Quick-Fix, CST edit+undo, AI Proposal, and pipe switch */
+        CHECK(receipt.find("\"menusChecked\":true") != std::string::npos, "File, Tools, and View menus verified");
+        CHECK(receipt.find("\"modalsChecked\":true") != std::string::npos, "Settings, Import Asset, Budget, and New Mod modals verified");
+        CHECK(receipt.find("\"subTabsChecked\":true") != std::string::npos, "Visual | Code | Properties sub-tabs & unobstructed 3D viewport verified");
+        CHECK(receipt.find("\"clicked\":true") != std::string::npos, "Quick-Fix button clicked in Problems drawer");
         CHECK(receipt.find("\"passedAfter\":true") != std::string::npos, "Mod passed 7-layer re-audit after Quick-Fix");
-
-        /* Assert CST edit + comment preservation + Ctrl+Z Undo round-trip */
+        CHECK(receipt.find("\"collapsedAfterClean\":true") != std::string::npos, "Problems drawer collapsed to 28px bar at 0 diagnostics");
         CHECK(receipt.find("\"valApplied\":true") != std::string::npos, "CST property edit applied value");
         CHECK(receipt.find("\"commentsPreserved\":true") != std::string::npos, "CST property edit preserved // comments");
-        CHECK(receipt.find("\"undoRestoredExact\":true") != std::string::npos, "Ctrl+Z Undo restored exact pre-edit bytes");
-
-        /* Assert AI Proposal Review banner & acceptance */
+        CHECK(receipt.find("\"undoRestoredExact\":true") != std::string::npos, "Undo restored exact pre-edit bytes");
         CHECK(receipt.find("\"bannerVisible\":true") != std::string::npos, "AI Proposal Review banner rendered");
         CHECK(receipt.find("\"acceptedOk\":true") != std::string::npos, "AI Proposal accepted cleanly");
 
+        /* Phase 5.1 flush IDE shell, splitters, property grid, palette, dock, viewport */
+        CHECK(receipt.find("\"noFloatingViewportPill\":true") != std::string::npos, "Removed floating viewport caption pill");
+        CHECK(receipt.find("\"flushRadiiOk\":true") != std::string::npos, "Explorer, Viewport, Inspector and Bottom Dock are flush with 0px radius");
+        CHECK(receipt.find("\"splitterDragOk\":true") != std::string::npos, "Explorer splitter drag resized pane by 60px");
+        CHECK(receipt.find("\"splitterResetOk\":true") != std::string::npos, "Splitter double-click restored default width");
+        CHECK(receipt.find("\"explorerToggleOk\":true") != std::string::npos, "Ctrl+B collapsed and restored the Explorer");
+        CHECK(receipt.find("\"bottomToggleOk\":true") != std::string::npos, "Ctrl+J expanded and collapsed the bottom dock");
+        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output and Lua Debugger dock tabs rendered");
+        CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Two-column property grid: enums, toggles, 38% labels, filter, reset");
+        CHECK(receipt.find("\"viewportExtrasOk\":true") != std::string::npos, "Camera presets and wireframe/socket overlays rendered");
+        CHECK(receipt.find("\"paletteOpenOk\":true") != std::string::npos, "Ctrl+K command palette opened with results");
+        CHECK(receipt.find("\"paletteNavOk\":true") != std::string::npos, "Command palette fuzzy-navigated to Worlds");
+        CHECK(receipt.find("\"paletteFileOk\":true") != std::string::npos, "Command palette quick-opened the entity declaration");
+
+        if (receipt.find("\"tested\":true") != std::string::npos) {
+            CHECK(receipt.find("\"activeModLabel\":\"Sentinel Pipe Workspace\"") != std::string::npos,
+                  "\\\\.\\pipe\\doomforge-studio switched active mod to Sentinel Pipe Workspace");
+        }
+
         /* Verify on-disk mutations persisted cleanly */
         std::string fixed_lua = read_str_file(dark_mod + "\\scripts\\main.lua");
-        CHECK(fixed_lua.find("api = 1") == 0, "1-Click Quick-Fix persisted 'api = 1' to scripts/main.lua");
+        CHECK(fixed_lua.find("api = 1") == 0, "Quick-Fix persisted 'api = 1' to scripts/main.lua");
 
-        std::string ent_after = read_str_file(dark_mod + "\\entities\\sentinel_demon.decl");
+        std::string ent_after = read_str_file(dark_mod + "\\entities\\sentinel_striker.decl");
         CHECK(ent_after.find("// Author comment:") != std::string::npos, "Decl comment intact on disk after CST edit + Undo");
         CHECK(ent_after.find("Sentinel Striker") != std::string::npos, "Original decl name restored on disk by Undo");
     }
 
     /* -------------------------------------------------------------------------
-     * PASS 2: Light Theme ("light") End-to-End Headless WebView2 IDE Verification
+     * PASS 2: Light Theme ("light") End-to-End Headless WebView2 +
+     *         Screenshot 3 (Worlds Visual + Full-Height 3D Viewport in Light Theme)
      * ------------------------------------------------------------------------- */
     std::string light_mod = work_root + "\\mod_light";
     std::string light_dump = work_root + "\\receipt_light.json";
@@ -345,14 +498,36 @@ int main(int argc, char **argv)
         CHECK(has_substr_ci(receipt, "\"ok\":\"#3f8a35\""), "Light studio.css --ok == #3f8a35");
 
         /* Assert Layer 2 zero_color2 Quick-Fix -> green re-audit + CST edit/undo */
-        CHECK(receipt.find("\"clicked\":true") != std::string::npos, "Light run clicked 1-Click Quick-Fix on L2_ZERO_COLOR2");
+        CHECK(receipt.find("\"clicked\":true") != std::string::npos, "Light run clicked Quick-Fix on L2_ZERO_COLOR2");
         CHECK(receipt.find("\"passedAfter\":true") != std::string::npos, "Light run passed 7-layer re-audit after Quick-Fix");
         CHECK(receipt.find("\"undoRestoredExact\":true") != std::string::npos, "Light run CST edit + Undo round-trip passed");
+        CHECK(receipt.find("\"flushRadiiOk\":true") != std::string::npos, "Light run flush 0px-radius docked panes");
+        CHECK(receipt.find("\"splitterDragOk\":true") != std::string::npos, "Light run splitter drag");
+        CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Light run two-column property grid");
+        CHECK(receipt.find("\"paletteNavOk\":true") != std::string::npos, "Light run command palette navigation");
+        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock tabs");
 
         std::string fixed_mat = read_str_file(light_mod + "\\materials\\dead_emissive.decl");
-        CHECK(fixed_mat.find("0, 0, 0") == std::string::npos, "L2_ZERO_COLOR2 repaired on disk by 1-Click Quick-Fix");
+        CHECK(fixed_mat.find("0, 0, 0") == std::string::npos, "L2_ZERO_COLOR2 repaired on disk by Quick-Fix");
     }
 
+    /* Verify all 6 full-window 1440x900 PNG screenshots were captured cleanly */
+    static const char *const kShots[] = {
+        "doomforge_clean_files_dark.png",
+        "doomforge_clean_properties_dark.png",
+        "doomforge_clean_actors_dark.png",
+        "doomforge_clean_cmdpalette_dark.png",
+        "doomforge_clean_settings_dark.png",
+        "doomforge_clean_worlds_light.png"
+    };
+    for (const char *shot : kShots) {
+        std::string label = std::string("Captured 1440x900 PNG: ") + shot;
+        CHECK(verify_png_1440x900(shot_dir + "\\" + shot), label.c_str());
+    }
+
+    if (!caller_set_shot_dir) {
+        SetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", nullptr);
+    }
     remove_tree_ascii(work_root);
 
     printf("[ui_shell_test] %d checks executed, %d failures\n", g_checks, g_failures);
