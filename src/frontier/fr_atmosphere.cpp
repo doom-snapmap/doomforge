@@ -829,41 +829,12 @@ bool bake_linear_degamma_sky_bimage(const char *mod_dir, const std::string &slug
     }
 
     if (!loaded) {
-        /* Synthesize deterministic sRGB dusk/hell sky gradient PNG on disk, then DeGamma! */
-        w = 64;
-        h = 32;
-        std::vector<uint8_t> srgb_px(static_cast<size_t>(w * h * 4), 255u);
-        lin_rgba.resize(static_cast<size_t>(w * h * 4), 1.0);
-        for (int y = 0; y < h; ++y) {
-            double v = static_cast<double>(y) / static_cast<double>(std::max(1, h - 1));
-            for (int x = 0; x < w; ++x) {
-                double u = static_cast<double>(x) / static_cast<double>(std::max(1, w - 1));
-                double sun = std::exp(-((u - 0.35) * (u - 0.35) + (v - 0.55) * (v - 0.55)) * 18.0);
-                double sr = std::clamp(0.18 + 0.58 * v + 0.24 * sun, 0.0, 1.0);
-                double sg = std::clamp(0.10 + 0.36 * v + 0.20 * sun, 0.0, 1.0);
-                double sb = std::clamp(0.24 + 0.30 * (1.0 - v) + 0.14 * sun, 0.0, 1.0);
-                size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4u;
-                srgb_px[idx + 0u] = static_cast<uint8_t>(std::llround(sr * 255.0));
-                srgb_px[idx + 1u] = static_cast<uint8_t>(std::llround(sg * 255.0));
-                srgb_px[idx + 2u] = static_cast<uint8_t>(std::llround(sb * 255.0));
-                srgb_px[idx + 3u] = 255u;
-
-                lin_rgba[idx + 0u] = degamma ? srgb_to_linear_exact(sr) : sr;
-                lin_rgba[idx + 1u] = degamma ? srgb_to_linear_exact(sg) : sg;
-                lin_rgba[idx + 2u] = degamma ? srgb_to_linear_exact(sb) : sb;
-                lin_rgba[idx + 3u] = 1.0;
-            }
-        }
-        ensure_parent_dirs_abs(src_abs);
-        df_image_write_png(src_abs.c_str(), w, h, srgb_px.data());
-        std::vector<uint8_t> png_b;
-        if (read_bytes_abs(src_abs, png_b)) {
-            DeleteFileA(src_abs.c_str());
-            if (!write_bytes_tx(mod_dir, src_rel, png_b.data(), png_b.size(), "frontier.atmosphere.sky_src", diags)) {
-                return false;
-            }
-            ++io_files_written;
-        }
+        char emsg[512];
+        std::snprintf(emsg, sizeof(emsg),
+                      "Sky source texture '%s' does not exist on disk. Supply a real .hdr/.exr/.png file.",
+                      src_rel.c_str());
+        df_diag_add(diags, 3, DF_SEV_ERROR, "DF_ATMOS_SKY_MISSING", src_rel.c_str(), 0, emsg);
+        return false;
     }
 
     /* Apply azimuthal rotationDeg shift & linear tintRgb, quantizing to Linear RGBA8 */

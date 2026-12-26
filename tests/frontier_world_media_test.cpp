@@ -988,6 +988,22 @@ void test_studio5_atmosphere_sky_and_reverb(df_core_ctx_t *core, const std::stri
                     write_text(sc_abs, sctxt);
                 }
             }
+        } else if (expect_sky[ai]) {
+            /* Missing sky source MUST fail compile with DF_ATMOS_SKY_MISSING (no procedural PNG synthesis). */
+            df_diag_list_t mdiags{};
+            df_diag_list_init(&mdiags);
+            df_frontier_report_t mrep{};
+            int mok = df_frontier_compile_doc(core, mod_dir.c_str(), sc_rel, &mrep, &mdiags);
+            CHECK(mok == 0 && has_diag_code(&mdiags, "DF_ATMOS_SKY_MISSING"),
+                  "atmosphere sky compile without sourceHdrOrPng fails with DF_ATMOS_SKY_MISSING");
+            df_diag_list_free(&mdiags);
+
+            std::string src_png = mod_dir + "\\.studio\\sources\\sky\\" + atm_slugs[ai] + "_sky_src.png";
+            ensure_dirs_for(src_png);
+            std::vector<uint8_t> fixture_px(32u * 16u * 4u, 96u);
+            for (size_t p = 0; p < 32u * 16u; ++p) fixture_px[p * 4u + 3u] = 255u;
+            CHECK(df_image_write_png(src_png.c_str(), 32, 16, fixture_px.data()) == 1,
+                  "wrote sky fixture PNG for atmosphere template");
         }
 
         std::string sc_txt = read_text(mod_dir + "\\.studio\\frontier\\atmosphere\\" + atm_slugs[ai] + ".atmosphere.json");
@@ -1078,6 +1094,13 @@ void test_studio5_atmosphere_sky_and_reverb(df_core_ctx_t *core, const std::stri
             "{\"slug\":\"rpc_sky\",\"template_id\":\"hell_ash_cathedral\"}", &d);
         CHECK(r_init != nullptr && std::strstr(r_init, "\"ok\":true") != nullptr, "dispatch init ok");
         std::free(r_init);
+
+        std::string rpc_sky_png = mod_dir + "\\.studio\\sources\\sky\\rpc_sky_sky_src.png";
+        ensure_dirs_for(rpc_sky_png);
+        std::vector<uint8_t> rpc_px(32u * 16u * 4u, 96u);
+        for (size_t p = 0; p < 32u * 16u; ++p) rpc_px[p * 4u + 3u] = 255u;
+        CHECK(df_image_write_png(rpc_sky_png.c_str(), 32, 16, rpc_px.data()) == 1,
+              "wrote sky fixture PNG for rpc_sky dispatch test");
 
         char *r_comp = df_frontier_dispatch_json(
             core, mod_dir.c_str(), "atmosphere", "compile",
