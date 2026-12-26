@@ -6,6 +6,8 @@
  * Pure 7-bit ASCII.
  */
 #include "ui_internal.h"
+#include "../workbenches/df_workbenches.h"
+#include "../importers/df_importers.h"
 
 #include <algorithm>
 #include <cctype>
@@ -2308,6 +2310,94 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         jw.key("id"); jw.str(key_id); jw.ch(',');
         jw.key("offer"); jw.boolean(offer);
         jw.raw("}}}");
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    /* 12b. Phase 3/4 Visual Workbenches & Cross-Game Importers RPC */
+    if (cmd == "workbenchAction") {
+        std::string wb_id = msg.str("workbench", "");
+        std::string action = msg.str("action", "");
+        std::string params = msg.str("paramsJson", "{}");
+        std::string req_id = msg.str("reqId", "");
+        char *res_json = nullptr;
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_wb_dispatch(&app->core, app->bus, app->active_mod_dir.c_str(),
+                                wb_id.c_str(), action.c_str(), params.c_str(), &res_json, &diags);
+        std::string err_msg = (!ok && diags.count > 0 && diags.items[0].message) ? diags.items[0].message : "";
+        df_diag_list_free(&diags);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"workbenchResult\",\"ok\":");
+        jw.boolean(ok != 0);
+        jw.raw(",\"workbench\":"); jw.str(wb_id);
+        jw.raw(",\"action\":"); jw.str(action);
+        jw.raw(",\"reqId\":"); jw.str(req_id);
+        jw.raw(",\"data\":"); jw.raw((res_json && res_json[0]) ? res_json : "{}");
+        if (!err_msg.empty()) {
+            jw.raw(",\"error\":"); jw.str(err_msg);
+        }
+        jw.ch('}');
+        if (res_json) free(res_json);
+        df_ui_post_json(app, jw.buf);
+
+        if (ok && !app->active_mod_dir.empty()) {
+            DfJWriter tjw;
+            tjw.raw("{\"kind\":\"projectTreeUpdated\",");
+            append_project_snapshot_fields(app, tjw);
+            tjw.ch('}');
+            df_ui_post_json(app, tjw.buf);
+        }
+        return;
+    }
+
+    if (cmd == "importerAction") {
+        std::string op = msg.str("op", "detect");
+        std::string game = msg.str("gameKind", "stock2016");
+        std::string src_root = msg.str("sourceRoot", "");
+        std::string asset = msg.str("assetSpec", "");
+        std::string as_name = msg.str("asName", "");
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"importerResult\",\"op\":");
+        jw.str(op);
+        if (op == "detect") {
+            df_detected_games_t det = {};
+            df_import_detect_installs(&det);
+            jw.raw(",\"ok\":true,\"installs\":{");
+            jw.key("stock2016"); jw.str_c(det.doom2016_root); jw.ch(',');
+            jw.key("eternal"); jw.str_c(det.eternal_root); jw.ch(',');
+            jw.key("darkages"); jw.str_c(det.darkages_root); jw.ch(',');
+            jw.key("doom3"); jw.str_c(det.doom3_root); jw.ch(',');
+            jw.key("codwaw"); jw.str_c(det.codwaw_root);
+            jw.ch('}');
+        } else if (op == "list") {
+            char *list_json = nullptr;
+            int ok = df_import_list_assets(&app->core, game.c_str(),
+                                           src_root.empty() ? nullptr : src_root.c_str(),
+                                           asset.c_str(), &list_json, &diags);
+            jw.raw(",\"ok\":"); jw.boolean(ok != 0);
+            jw.raw(",\"data\":"); jw.raw((list_json && list_json[0]) ? list_json : "{\"items\":[]}");
+            if (list_json) free(list_json);
+        } else {
+            df_import_req_t ireq = {};
+            ireq.game_kind = game.c_str();
+            ireq.source_root = src_root.empty() ? nullptr : src_root.c_str();
+            ireq.asset_spec = asset.c_str();
+            ireq.into_mod_dir = app->active_mod_dir.c_str();
+            ireq.as_name = as_name.empty() ? nullptr : as_name.c_str();
+            df_import_report_t irep = {};
+            int ok = df_import_asset(&app->core, &ireq, &irep, &diags);
+            jw.raw(",\"ok\":"); jw.boolean(ok != 0);
+            jw.raw(",\"filesWritten\":"); jw.i64(irep.files_written);
+            jw.raw(",\"cstMerges\":"); jw.i64(irep.cst_merges_performed);
+            jw.raw(",\"primaryDecl\":"); jw.str_c(irep.primary_decl_rel);
+        }
+        jw.ch('}');
+        df_diag_list_free(&diags);
         df_ui_post_json(app, jw.buf);
         return;
     }

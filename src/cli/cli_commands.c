@@ -13,6 +13,8 @@
 #include "cli_internal.h"
 #include "../render/df_render.h"
 #include "../ui/df_ui.h"
+#include "../importers/df_importers.h"
+#include "../workbenches/df_workbenches.h"
 
 /* ---------------- Template catalog & `doomforge init` ---------------- */
 
@@ -1916,8 +1918,70 @@ int df_cli_run(int argc, char **argv)
             return ok ? 0 : 1;
         }
 
-        if (strcmp(cmd, "import") == 0 && into_dir[0]) {
-            df_studio_ensure_layout(into_dir, &diags);
+        if (strcmp(cmd, "import") == 0) {
+            df_core_ctx_t core;
+            const char *src_root = NULL;
+            const char *as_name = NULL;
+            int k;
+            for (k = 2; k < argc; k++) {
+                if (strcmp(argv[k], "--source") == 0 && k + 1 < argc) src_root = argv[++k];
+                else if (strcmp(argv[k], "--as") == 0 && k + 1 < argc) as_name = argv[++k];
+            }
+            df_core_init(&core, doom_root, mods_root, &diags);
+            if (_stricmp(pos0, "detect") == 0) {
+                df_detected_games_t det;
+                df_import_detect_installs(&det);
+                df_core_shutdown(&core);
+                df_jbuf_init(&jb);
+                df_jbuf_raw(&jb, "{\"ok\":true,\"command\":\"import\",\"op\":\"detect\",\"installs\":{");
+                df_jbuf_raw(&jb, "\"stock2016\":"); df_jbuf_str(&jb, det.doom2016_root);
+                df_jbuf_raw(&jb, ",\"eternal\":"); df_jbuf_str(&jb, det.eternal_root);
+                df_jbuf_raw(&jb, ",\"darkages\":"); df_jbuf_str(&jb, det.darkages_root);
+                df_jbuf_raw(&jb, ",\"doom3\":"); df_jbuf_str(&jb, det.doom3_root);
+                df_jbuf_raw(&jb, ",\"codwaw\":"); df_jbuf_str(&jb, det.codwaw_root);
+                df_jbuf_raw(&jb, "}}");
+                printf("%s\n", jb.p ? jb.p : "{}");
+                df_jbuf_free(&jb);
+                df_diag_list_free(&diags);
+                return 0;
+            }
+            if (into_dir[0]) {
+                df_import_req_t ireq;
+                df_import_report_t irep;
+                int ok;
+                memset(&ireq, 0, sizeof(ireq));
+                ireq.game_kind = pos0;
+                ireq.source_root = src_root;
+                ireq.asset_spec = pos1;
+                ireq.into_mod_dir = into_dir;
+                ireq.as_name = as_name;
+                ok = df_import_asset(&core, &ireq, &irep, &diags);
+                df_core_shutdown(&core);
+                if (json_out) {
+                    df_jbuf_init(&jb);
+                    df_jbuf_raw(&jb, "{\"ok\":");
+                    df_jbuf_bool(&jb, ok);
+                    df_jbuf_raw(&jb, ",\"command\":\"import\",\"game\":");
+                    df_jbuf_str(&jb, pos0);
+                    df_jbuf_raw(&jb, ",\"asset\":");
+                    df_jbuf_str(&jb, pos1);
+                    df_jbuf_printf(&jb, ",\"files_written\":%d,\"cst_merges\":%d,\"cst_conflicts\":%d",
+                                   irep.files_written, irep.cst_merges_performed, irep.cst_conflicts_preserved);
+                    df_jbuf_raw(&jb, ",\"primary_decl\":");
+                    df_jbuf_str(&jb, irep.primary_decl_rel);
+                    df_jbuf_raw(&jb, ",\"recipe\":");
+                    df_jbuf_str(&jb, irep.recipe_rel);
+                    df_jbuf_append_diag_fields(&jb, &diags);
+                    df_jbuf_raw(&jb, "}");
+                    printf("%s\n", jb.p ? jb.p : "{}");
+                    df_jbuf_free(&jb);
+                } else if (ok) {
+                    printf("imported %s:%s into %s (%d files)\n", pos0, pos1, into_dir, irep.files_written);
+                }
+                df_diag_list_free(&diags);
+                return ok ? 0 : 1;
+            }
+            df_core_shutdown(&core);
         }
 
         if (json_out) {

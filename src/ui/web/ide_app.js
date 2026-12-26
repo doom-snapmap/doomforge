@@ -589,6 +589,35 @@
       }
       viewport.requestFrame();
     }
+
+    var wbMount = byId('workbenchMount');
+    if (wbMount) {
+      var wbs = window.DfWorkbenches || {};
+      var wbMod = wbs[state.activeDomain];
+      if (state.activeDomain !== 'scene' && wbMod && typeof wbMod.mount === 'function') {
+        wbMount.hidden = false;
+        wbMod.mount(wbMount, {
+          getModDir: function () { return state.modDir; },
+          getOpenFile: function () { return state.openRelPath; },
+          openFile: function (rel) { post({ cmd: 'openFile', relPath: rel }); },
+          toast: toast,
+          callWorkbench: function (wbId, action, paramsObj) {
+            var reqId = wbId + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            post({
+              cmd: 'workbenchAction',
+              workbench: wbId,
+              action: action,
+              reqId: reqId,
+              paramsJson: JSON.stringify(paramsObj || {})
+            });
+            return waitForKind('workbenchResult', 10000);
+          },
+          requestViewportRefresh: function () { viewport.requestFrame(); }
+        });
+      } else {
+        wbMount.hidden = true;
+      }
+    }
   }
 
   /* Save current open file action */
@@ -950,6 +979,9 @@
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
       toast(msg.message || (msg.ok ? 'Saved ' + msg.outPng : 'Operation unavailable'), msg.ok ? 'ok' : 'warn');
+    }
+    else if (msg.kind === 'workbenchResult' || msg.kind === 'importerResult') {
+      if (msg.error && !state.headlessSmoke) toast(msg.error, 'err');
     }
     else if (msg.kind === 'livelinkStatus') {
       var pill = byId('livelinkPill');
