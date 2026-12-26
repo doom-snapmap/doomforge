@@ -138,9 +138,17 @@
     if (!el) return;
     ensureStyles();
 
+    var iv = (api && api.initialView) ? String(api.initialView) : '';
+    var startMode = 'weapons';
+    var startSkinTab = 'remap';
+    if (iv === 'items' || iv === 'equipment' || iv === 'powerup' || iv === 'loot') startMode = 'items';
+    else if (iv === 'skin_matrix' || iv === 'matrix') { startMode = 'skins'; startSkinTab = 'matrix'; }
+    else if (iv === 'skins') startMode = 'skins';
+
     var state = {
-      mode: 'weapons',
-      wpnTab: (api && api.initialView === 'rig') ? 'rig' : 'feel',
+      mode: startMode,
+      wpnTab: (iv === 'rig') ? 'rig' : 'feel',
+      skinTab: startSkinTab,
       templateId: 'plasma_burst_rifle',
       rangeMeters: 10,
       weaponsList: [],
@@ -454,7 +462,7 @@
         state.weaponRecipe = Object.assign(state.weaponRecipe, insp.data.recipe);
         ensureBallisticDefaults(state.weaponRecipe);
       }
-      render();
+      if (state.mode === 'weapons') render();
     }
 
     async function loadSkinData(slug) {
@@ -472,7 +480,7 @@
         state.skinInspect = insp.data;
         if (insp.data.recipe) state.skinRecipe = insp.data.recipe;
       }
-      render();
+      if (state.mode === 'skins') render();
     }
 
     function renderTimelineBars(frames, aimReadyFrame, maxPitch) {
@@ -644,7 +652,18 @@
         return '<tr><td class="mono">' + esc(m.source_joint) + '</td><td class="muted">' + esc(m.region || m.match_kind || '') + '</td><td><select class="wbs-joint-ov" data-src="' + esc(m.source_joint) + '">' + optList + '</select></td></tr>';
       }).join('');
 
-      return [
+      var subTabsHtml = [
+        '<div class="p7-modebar" role="tablist">',
+        '  <button type="button" class="p7-modetab' + (state.skinTab === 'remap' ? ' active' : '') + '" data-ssub="remap">' + iconUse('shirt') + '<span>Rig &amp; 91-Bone Map</span></button>',
+        '  <button type="button" class="p7-modetab' + (state.skinTab === 'matrix' ? ' active' : '') + '" data-ssub="matrix">' + iconUse('crosshair') + '<span>Matrix &amp; 91-Joint Audit</span></button>',
+        '</div>'
+      ].join('\n');
+
+      if (state.skinTab === 'matrix') {
+        return subTabsHtml + '<div id="wbs-p8-matrix-host"></div>';
+      }
+
+      return subTabsHtml + [
         '<div class="p7-pad-body">',
         '<div class="st-section">',
         '  <div class="df-wbwpn-grid">',
@@ -674,8 +693,17 @@
 
       var tabWpn = q('#btnModeWeapons');
       var tabSkn = q('#btnModeSkins');
+      var tabItm = q('#btnModeItems');
       if (tabWpn) tabWpn.addEventListener('click', function () { state.mode = 'weapons'; loadWeaponData(state.currentWeapon); });
       if (tabSkn) tabSkn.addEventListener('click', function () { state.mode = 'skins'; loadSkinData(state.currentSkin); });
+      if (tabItm) tabItm.addEventListener('click', function () { state.mode = 'items'; render(); });
+
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ssub]'), function (btn) {
+        btn.addEventListener('click', function () {
+          state.skinTab = btn.getAttribute('data-ssub') || 'remap';
+          render();
+        });
+      });
 
       Array.prototype.forEach.call(el.querySelectorAll('[data-wsub]'), function (btn) {
         btn.addEventListener('click', function () {
@@ -928,6 +956,8 @@
     function render() {
       if (!el.isConnected) return;
       var isWpn = (state.mode === 'weapons');
+      var isSkn = (state.mode === 'skins');
+      var isItm = (state.mode === 'items');
       var listItems = (isWpn ? state.weaponsList : state.skinsList).map(function (x) { return x.name; });
       var curSlug = isWpn ? state.currentWeapon : state.currentSkin;
       if (listItems.indexOf(curSlug) < 0) listItems.unshift(curSlug);
@@ -941,31 +971,43 @@
         return '<option value="' + t[0] + '"' + (state.templateId === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>';
       }).join('');
 
+      var hideTopActions = isItm || (isSkn && state.skinTab === 'matrix');
+
       el.innerHTML = [
         '<div class="p7-studio df-wbwpn-root" id="dfWbWpnRoot">',
         '  <div class="p7-toolbar">',
         '    <div class="ti-segmented" role="tablist" aria-label="Weapons and Skins mode" style="padding:1px;flex:none;">',
         '      <button type="button" class="ti-seg-btn' + (isWpn ? ' active' : '') + '" id="btnModeWeapons" style="height:20px;font-size:10.5px;padding:0 6px;">Weapons</button>',
-        '      <button type="button" class="ti-seg-btn' + (!isWpn ? ' active' : '') + '" id="btnModeSkins" style="height:20px;font-size:10.5px;padding:0 6px;">Skins</button>',
+        '      <button type="button" class="ti-seg-btn' + (isSkn ? ' active' : '') + '" id="btnModeSkins" style="height:20px;font-size:10.5px;padding:0 6px;">Skins</button>',
+        '      <button type="button" class="ti-seg-btn' + (isItm ? ' active' : '') + '" id="btnModeItems" style="height:20px;font-size:10.5px;padding:0 6px;">Equipment &amp; Loot</button>',
         '    </div>',
-        '    <input type="text" id="wbwSlug" list="wbwSlugList" class="mono" value="' + esc(curSlug) + '" style="flex:1 1 70px;max-width:92px;">',
-        '    <datalist id="wbwSlugList">' + listItems.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>',
+        (!hideTopActions ? ('    <input type="text" id="wbwSlug" list="wbwSlugList" class="mono" value="' + esc(curSlug) + '" style="flex:1 1 70px;max-width:92px;">') : ''),
+        (!hideTopActions ? ('    <datalist id="wbwSlugList">' + listItems.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>') : ''),
         (isWpn ? ('    <select id="wbwTplSel" class="df-tool-select" style="flex:1 1 92px;max-width:128px;padding:0 22px 0 6px;" title="Weapon feel starter">' + tplOpts + '</select>') : ''),
         '    <span class="spacer"></span>',
         (isWpn ? '    <button type="button" class="btn st-btn small" id="btnWbwOpenLua">View Lua</button>' : ''),
-        '    <button type="button" class="btn st-btn small" id="btnWbwViewDecl">View Decl</button>',
-        '    <button type="button" class="btn st-btn small primary" id="btnWbwCook">' + (isWpn ? 'Compile Weapon' : 'Cook Skin') + '</button>',
+        (!hideTopActions ? '    <button type="button" class="btn st-btn small" id="btnWbwViewDecl">View Decl</button>' : ''),
+        (!hideTopActions ? ('    <button type="button" class="btn st-btn small primary" id="btnWbwCook">' + (isWpn ? 'Compile Weapon' : 'Cook Skin') + '</button>') : ''),
         '  </div>',
-        (isWpn ? (
+        (isItm ? '<div id="wbw-p8-items-host"></div>' : (isWpn ? (
           '  <div class="p7-modebar" role="tablist">' +
           '    <button type="button" class="p7-modetab' + (state.wpnTab === 'feel' ? ' active' : '') + '" data-wsub="feel">' + iconUse('crosshair') + '<span>Feel, Spread &amp; Recoil</span></button>' +
           '    <button type="button" class="p7-modetab' + (state.wpnTab === 'rig' ? ' active' : '') + '" data-wsub="rig">' + iconUse('bone') + '<span>Sights, Pose &amp; Rig</span></button>' +
           '  </div>' +
           (state.wpnTab === 'rig' ? renderWeaponRigSubView() : renderWeaponFeelSubView())
-        ) : renderSkinMode()),
-        '  <div class="p7-strip"><span>' + esc(state.status) + '</span></div>',
+        ) : renderSkinMode())),
+        (!isItm && !(isSkn && state.skinTab === 'matrix') ? ('  <div class="p7-strip"><span>' + esc(state.status) + '</span></div>') : ''),
         '</div>'
       ].join('\n');
+
+      var p8 = window.DoomforgeFrontierStudios;
+      if (isItm && p8) {
+        var iHost = el.querySelector('#wbw-p8-items-host');
+        if (iHost) p8.mountStudio2Items(iHost, api);
+      } else if (isSkn && state.skinTab === 'matrix' && p8) {
+        var mHost = el.querySelector('#wbs-p8-matrix-host');
+        if (mHost) p8.mountStudio9SkinMatrix(mHost, api, { skinSlug: state.currentSkin });
+      }
 
       bindEvents();
     }

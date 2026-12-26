@@ -20,7 +20,8 @@
       '.df-ag-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }',
       '.df-ag-split { display:grid; grid-template-columns:1fr 1fr; gap:10px; }',
       '.df-ag-pre { background:var(--panel2); border-left:2px solid var(--border2); padding:8px; margin:0; white-space:pre-wrap; max-height:200px; overflow:auto; color:var(--text); }',
-      '.df-ag-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; padding-top:4px; }'
+      '.df-ag-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; padding-top:4px; }',
+      '.df-ag-wrap .p7-modetab { padding:0 7px; gap:4px; font-size:11px; }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -68,8 +69,14 @@
     if (!el) return;
     ensureStyles();
 
+    var aiv = (api && api.initialView) ? String(api.initialView) : '';
+    var startAudioTab = 'bnk';
+    if (aiv === 'music') startAudioTab = 'music';
+    else if (aiv === 'narrative' || aiv === 'dialogue' || aiv === 'codex') startAudioTab = 'narrative';
+    else if (aiv === 'dsp' || aiv === 'lipsync') startAudioTab = aiv;
+
     var state = {
-      tab: 'bnk',
+      tab: startAudioTab,
       bankName: 'wpn_custom_sfx',
       events: [
         { stem: 'plasma_fire',   clip: '', mode: 'random',   vol: '0.0',  dist: '45.0' },
@@ -96,13 +103,14 @@
 
     function render() {
       var tabsHtml = [
-        ['bnk',     'Soundbanks'],
-        ['dsp',     'Clip Cleanup'],
-        ['music',   'Combat Music'],
-        ['lipsync', 'Voice & Lip-Sync']
+        ['bnk',       'Soundbanks',       'volume-2'],
+        ['dsp',       'Cleanup',          'sliders'],
+        ['music',     'Combat Music',     'activity'],
+        ['narrative', 'Dialogue & Codex', 'megaphone'],
+        ['lipsync',   'Lip-Sync',         'circle-play']
       ].map(function (t) {
-        return '<button type="button" class="tab' + (state.tab === t[0] ? ' active' : '') +
-          '" data-ag-tab="' + t[0] + '">' + esc(t[1]) + '</button>';
+        return '<button type="button" class="p7-modetab' + (state.tab === t[0] ? ' active' : '') +
+          '" data-ag-tab="' + t[0] + '"><svg class="ui-icon" aria-hidden="true"><use href="#icon-' + t[2] + '"></use></svg><span>' + esc(t[1]) + '</span></button>';
       }).join('');
 
       var panel = '';
@@ -169,6 +177,10 @@
           '  </div>',
           '</div>'
         ].join('\n');
+      } else if (state.tab === 'music' && window.DoomforgeFrontierStudios) {
+        panel = '<div id="df-ag-p8-music-host"></div>';
+      } else if (state.tab === 'narrative' && window.DoomforgeFrontierStudios) {
+        panel = '<div id="df-ag-p8-narrative-host"></div>';
       } else if (state.tab === 'music') {
         panel = [
           '<div class="st-section">',
@@ -208,8 +220,14 @@
         ].join('\n');
       }
 
-      el.innerHTML = '<div class="df-ag-wrap"><div class="st-tabs" style="margin-bottom:10px;">' + tabsHtml +
+      el.innerHTML = '<div class="df-ag-wrap"><div class="p7-modebar" role="tablist">' + tabsHtml +
         '</div>' + panel + '</div>';
+      if (window.DoomforgeFrontierStudios) {
+        var mh = el.querySelector('#df-ag-p8-music-host');
+        if (mh) window.DoomforgeFrontierStudios.mountStudio4Music(mh, api);
+        var nh = el.querySelector('#df-ag-p8-narrative-host');
+        if (nh) window.DoomforgeFrontierStudios.mountStudio4Narrative(nh, api);
+      }
       bindEvents();
     }
 
@@ -406,8 +424,15 @@
       '}'
     ].join('\n');
 
+    var giv = (api && api.initialView) ? String(api.initialView) : '';
+    var startGpTab = 'diff';
+    if (giv === 'vehicles' || giv === 'turret' || giv === 'playable') startGpTab = 'vehicles';
+    else if (giv === 'director' || giv === 'squadmate' || giv === 'wave') startGpTab = 'director';
+    else if (giv === 'kit' || giv === 'prefab_kit') startGpTab = 'kit';
+    else if (giv === 'scene') startGpTab = 'scene';
+
     var state = {
-      tab: 'diff',
+      tab: startGpTab,
       presets: [],
       stockName: 'snapmaps/props/new/barrel01',
       targetRel: 'entities/custom_imp.decl',
@@ -433,16 +458,24 @@
 
     function render() {
       var navHtml = [
-        ['diff',  'Stock Overrides'],
-        ['scene', 'Companions & Scenes'],
-        ['kit',   'Prefab Kits']
+        ['diff',     'Overrides',          'sliders'],
+        ['vehicles', 'Vehicles & Turrets', 'gamepad-2'],
+        ['director', 'Wave Director',      'swords'],
+        ['kit',      'Prefab Kits',        'package'],
+        ['scene',    'Scenes',             'users']
       ].map(function (t) {
-        return '<button type="button" class="tab' + (state.tab === t[0] ? ' active' : '') +
-          '" data-gp-tab="' + t[0] + '">' + esc(t[1]) + '</button>';
+        return '<button type="button" class="p7-modetab' + (state.tab === t[0] ? ' active' : '') +
+          '" data-gp-tab="' + t[0] + '"><svg class="ui-icon" aria-hidden="true"><use href="#icon-' + t[2] + '"></use></svg><span>' + esc(t[1]) + '</span></button>';
       }).join('');
 
       var body = '';
-      if (state.tab === 'diff') {
+      if (state.tab === 'vehicles' && window.DoomforgeFrontierStudios) {
+        body = '<div id="df-gp-p8-veh-host"></div>';
+      } else if (state.tab === 'director' && window.DoomforgeFrontierStudios) {
+        body = '<div id="df-gp-p8-dir-host"></div>';
+      } else if (state.tab === 'kit' && window.DoomforgeFrontierStudios) {
+        body = '<div id="df-gp-p8-kit-host"></div>';
+      } else if (state.tab === 'diff') {
         var presetOpts = '<option value="">Select Stock Preset...</option>' +
           state.presets.map(function (p) {
             return '<option value="' + esc(p.id) + '">' + esc(p.label) + '</option>';
@@ -528,8 +561,16 @@
         ].join('\n');
       }
 
-      el.innerHTML = '<div class="df-ag-wrap"><div class="st-tabs" style="margin-bottom:10px;">' + navHtml +
+      el.innerHTML = '<div class="df-ag-wrap"><div class="p7-modebar" role="tablist">' + navHtml +
         '</div>' + body + '</div>';
+      if (window.DoomforgeFrontierStudios) {
+        var vh = el.querySelector('#df-gp-p8-veh-host');
+        if (vh) window.DoomforgeFrontierStudios.mountStudio1VehicleTurret(vh, api);
+        var dh = el.querySelector('#df-gp-p8-dir-host');
+        if (dh) window.DoomforgeFrontierStudios.mountStudio6Director(dh, api);
+        var kh = el.querySelector('#df-gp-p8-kit-host');
+        if (kh) window.DoomforgeFrontierStudios.mountStudio3PrefabKit(kh, api);
+      }
       bindGameplayEvents();
     }
 

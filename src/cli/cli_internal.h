@@ -15,6 +15,9 @@
 #include "../sim/df_sim.h"
 #include "../vscript/df_vscript.h"
 #include "../composer/df_composer.h"
+#include "../codeintel/df_code_intel.h"
+#include "../frontier/df_frontier.h"
+#include "../workbenches/df_deep_tune.h"
 #include "df_cli.h"
 
 #ifdef __cplusplus
@@ -193,6 +196,25 @@ int df_cli_do_compose(df_core_ctx_t *core_opt, const char *action,
                       const char *name, const char *template_id,
                       const char *sidecar_path_opt, const char *doc_json_opt,
                       df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_code_intel(df_core_ctx_t *core_opt, df_code_intel_ctx_t *ci_opt,
+                         const char *action, const char *mod_dir,
+                         const char *rel_path, const char *buffer_text_opt,
+                         int line_1based, int col_1based,
+                         const char *active_rig_opt, const char *fix_json_opt,
+                         int apply_fixes, df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_frontier(df_core_ctx_t *core_opt, const char *action,
+                       const char *studio, const char *mod_dir,
+                       const char *subkind, const char *slug,
+                       const char *template_id, const char *sidecar_path_opt,
+                       const char *payload_json_opt,
+                       df_jbuf_t *out_json, df_diag_list_t *diags);
+
+int df_cli_do_tune(df_core_ctx_t *core_opt, const char *domain,
+                   const char *action, const char *mod_dir,
+                   const char *params_json_opt,
+                   df_jbuf_t *out_json, df_diag_list_t *diags);
 
 int df_cli_cook_from_json(const df_jval_t *args, df_jbuf_t *out_json, df_diag_list_t *diags);
 int df_cli_convert_from_json(const df_jval_t *args, df_jbuf_t *out_json);

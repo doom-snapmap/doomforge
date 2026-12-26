@@ -527,6 +527,57 @@ static const char k_mcp_tools_list_json[] =
         "},"
         "\"required\":[\"action\"]"
       "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_code_intel\","
+      "\"description\":\"Phase 8 Smart Code Intelligence across all 263 DOOM 2016 decl schemas, 45+ Rule-46/Frontier archetypes, 860 Snapmap+ Lua 5.4 engine APIs + 17 SDK kits, Valve-220 .map FGD entities, .fga vector fields, and live .md6 rig joints/sockets/submeshes/clips: context-aware completions, signature help, hover docs, Ctrl+Click definition & visual-node resolution, rig symbol extraction, Tier-A < 8 ms unsaved buffer linting, and atomic CST quick-fix application.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"complete\",\"hover\",\"signature\",\"resolve_def\",\"rig_symbols\",\"lint_fast\",\"apply_fix\",\"bootstrap\"],\"description\":\"Code intelligence query or quick-fix action.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Mod workspace directory for live asset/symbol indexing.\"},"
+          "\"rel_path\":{\"type\":\"string\",\"description\":\"Mod-relative file path (e.g. entities/marauder.decl, scripts/main.lua).\"},"
+          "\"buffer_text\":{\"type\":\"string\",\"description\":\"Optional unsaved editor buffer contents (reads rel_path from disk when omitted).\"},"
+          "\"line\":{\"type\":\"integer\",\"description\":\"1-based cursor line number.\"},"
+          "\"col\":{\"type\":\"integer\",\"description\":\"1-based cursor column number.\"},"
+          "\"active_rig\":{\"type\":\"string\",\"description\":\"Optional active .md6.decl, .bmd6skl, or .bmd6model path for joint/tag completion.\"},"
+          "\"fix\":{\"description\":\"Quick-fix JSON object or JSON string for action=apply_fix.\"}"
+        "},"
+        "\"required\":[\"action\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_frontier_studio\","
+      "\"description\":\"Phase 8 Frontier Creation Studios (Studios 1..6: playable, items, kiosk, narrative, atmosphere, director): list authored Frontier sidecars, initialize starter documents, evaluate < 12 ms deterministic 3D/audio/Monte-Carlo preview & simulation JSON, or compile Rule-46 declarations, DeGamma sky/Wwise/BSW/sh_prefab.zip artifacts, and co-op safe Lua 5.4 scripts via 3-way CST merge.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"studio\":{\"type\":\"string\",\"enum\":[\"playable\",\"items\",\"kiosk\",\"narrative\",\"atmosphere\",\"director\"],\"description\":\"Frontier studio domain.\"},"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"init\",\"preview\",\"compile\",\"mutate\"],\"description\":\"Frontier studio action.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod workspace directory.\"},"
+          "\"subkind\":{\"type\":\"string\",\"description\":\"Optional studio subkind (playable_demon, vehicle, turret, equipment, powerup, perk, loot, kiosk, prefab_kit, music, dialogue, codex, atmosphere, squadmate, wave_director).\"},"
+          "\"slug\":{\"type\":\"string\",\"description\":\"Logical asset slug name.\"},"
+          "\"template_id\":{\"type\":\"string\",\"description\":\"Optional starter template identifier for action=init.\"},"
+          "\"sidecar_path\":{\"type\":\"string\",\"description\":\"Mod-relative Frontier sidecar JSON path for preview or compile.\"},"
+          "\"payload\":{\"description\":\"Optional sidecar or mutation JSON object/string for preview or mutate.\"}"
+        "},"
+        "\"required\":[\"studio\",\"action\",\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"doomforge_deep_tune\","
+      "\"description\":\"Phase 8 Deep Engine Fine-Tuning Studios (Studios 7..9): material_mixer (4-layer PBR height-blend mixer, semantic 5-channel type recolourable armor mask painter, hard 2-aux-slot & 32-VK-tex/8-UBO guard, 1-click BC7 .bimage + HDP .vmtr/.mega2 baker), choreographer (91-joint Slayer + 1P syncCameraJoint PiP + Demon + <= 6 companions, polar approach wedges, 0 <= wound_open < player_release <= numFrames-2 guard, CPU-skinned pose-baked .bmodel + ci_editor_prop_0..N carriers.json preview), and skin_matrix (10 stock + mod 1P weapons across FOV 80..130 & handsFovScale 0.50..1.20 with Z_cam < 3.0u clip detector, 91-joint crc=8090 weight normalizer, and 24-pose < 180 ms self-intersection sweep).\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"domain\":{\"type\":\"string\",\"enum\":[\"material_mixer\",\"choreographer\",\"skin_matrix\"],\"description\":\"Deep fine-tuning studio domain.\"},"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"inspect\",\"paint_stroke\",\"fill_region\",\"bake_mega2\",\"validate_sync\",\"compile\",\"bake_pose_preview\",\"sweep_weapons_poses\",\"fix_weights\",\"save_sidecar\"],\"description\":\"Deep-tuning action.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod workspace directory.\"},"
+          "\"target_path\":{\"type\":\"string\",\"description\":\"Optional target sidecar or declaration path.\"},"
+          "\"params\":{\"type\":\"object\",\"description\":\"Optional domain-specific tuning parameters (layers, brush stroke, sync frames, wedges, companions, fov_deg, hands_fov_scale, vertex_weights).\"}"
+        "},"
+        "\"required\":[\"domain\",\"action\",\"mod_dir\"]"
+      "}"
     "}"
     "]";
 
@@ -551,7 +602,8 @@ static void jval_scalar_to_str(const df_jval_t *v, char *buf, size_t cap)
     }
 }
 
-static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
+static void handle_tools_call(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
+                              const df_jval_t *id_val,
                               const df_jval_t *params, df_jbuf_t *rpc_out)
 {
     const char *tool_name = df_json_str(params, "name", "");
@@ -852,6 +904,96 @@ static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
         df_jbuf_free(&doc_jb);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
+    else if (strcmp(tool_name, "doomforge_code_intel") == 0) {
+        const char *act = df_json_str(args, "action", "complete");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const char *rpath = df_json_str(args, "rel_path", df_json_str(args, "file", ""));
+        const char *btxt = df_json_str(args, "buffer_text", NULL);
+        int line_no = (int)df_json_i64(args, "line", 1);
+        int col_no = (int)df_json_i64(args, "col", 1);
+        const char *rig = df_json_str(args, "active_rig", NULL);
+        const df_jval_t *fix_v = df_json_get(args, "fix");
+        df_jbuf_t fix_jb;
+        const char *fix_str = NULL;
+
+        df_jbuf_init(&fix_jb);
+        if (fix_v) {
+            if (fix_v->type == DF_JSON_STRING) fix_str = fix_v->sval;
+            else {
+                df_json_serialize(fix_v, &fix_jb, 0, 0);
+                fix_str = fix_jb.p;
+            }
+        }
+        ok = df_cli_do_code_intel(core, ci_ctx, act, mdir, rpath, btxt,
+                                  line_no, col_no, rig, fix_str,
+                                  df_json_bool(args, "apply_fixes", 0),
+                                  &payload, &diags);
+        df_jbuf_free(&fix_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_frontier_studio") == 0) {
+        const char *studio = df_json_str(args, "studio", "playable");
+        const char *act = df_json_str(args, "action", "list");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const char *subkind = df_json_str(args, "subkind", "");
+        const char *slug = df_json_str(args, "slug", df_json_str(args, "name", ""));
+        const char *tpl = df_json_str(args, "template_id", df_json_str(args, "template", ""));
+        const char *sc_path = df_json_str(args, "sidecar_path", df_json_str(args, "sidecar", ""));
+        const df_jval_t *pay_v = df_json_get(args, "payload");
+        df_jbuf_t pay_jb;
+        const char *pay_str = NULL;
+
+        df_jbuf_init(&pay_jb);
+        if (pay_v) {
+            if (pay_v->type == DF_JSON_STRING) pay_str = pay_v->sval;
+            else {
+                df_json_serialize(pay_v, &pay_jb, 0, 0);
+                pay_str = pay_jb.p;
+            }
+        }
+        ok = df_cli_do_frontier(core, act, studio, mdir, subkind, slug, tpl, sc_path, pay_str, &payload, &diags);
+        df_jbuf_free(&pay_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "doomforge_deep_tune") == 0) {
+        const char *dom = df_json_str(args, "domain", "material_mixer");
+        const char *act = df_json_str(args, "action", "inspect");
+        const char *mdir = df_json_str(args, "mod_dir", "");
+        const char *tpath = df_json_str(args, "target_path", "");
+        const df_jval_t *p_obj = df_json_get(args, "params");
+        df_jbuf_t p_jb;
+
+        df_jbuf_init(&p_jb);
+        if (p_obj && p_obj->type == DF_JSON_OBJECT) {
+            size_t pi;
+            int has_tp = (df_json_get(p_obj, "target_path") != NULL);
+            df_jbuf_raw(&p_jb, "{");
+            for (pi = 0; pi < p_obj->count; pi++) {
+                if (pi > 0) df_jbuf_raw(&p_jb, ",");
+                df_jbuf_str(&p_jb, p_obj->pairs[pi].key);
+                df_jbuf_raw(&p_jb, ":");
+                df_json_serialize(p_obj->pairs[pi].val, &p_jb, 0, 0);
+            }
+            if (!has_tp && tpath[0]) {
+                if (p_obj->count > 0) df_jbuf_raw(&p_jb, ",");
+                df_jbuf_raw(&p_jb, "\"target_path\":");
+                df_jbuf_str(&p_jb, tpath);
+            }
+            df_jbuf_raw(&p_jb, "}");
+        } else if (tpath[0]) {
+            df_jbuf_raw(&p_jb, "{\"target_path\":");
+            df_jbuf_str(&p_jb, tpath);
+            df_jbuf_raw(&p_jb, "}");
+        } else if (args) {
+            df_json_serialize(args, &p_jb, 0, 0);
+        } else {
+            df_jbuf_raw(&p_jb, "{}");
+        }
+
+        ok = df_cli_do_tune(core, dom, act, mdir, p_jb.p, &payload, &diags);
+        df_jbuf_free(&p_jb);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
     else {
         build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
     }
@@ -894,7 +1036,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":18}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":21}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {
@@ -929,7 +1071,8 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
     df_jbuf_free(&text_jb);
 }
 
-static int handle_rpc_request(df_core_ctx_t *core, const df_jval_t *req,
+static int handle_rpc_request(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
+                              const df_jval_t *req,
                               df_jbuf_t *rpc_out, int *out_should_exit)
 {
     const df_jval_t *id_val;
@@ -1001,7 +1144,7 @@ static int handle_rpc_request(df_core_ctx_t *core, const df_jval_t *req,
     }
 
     if (strcmp(method, "tools/call") == 0) {
-        handle_tools_call(core, id_val, params, rpc_out);
+        handle_tools_call(core, ci_ctx, id_val, params, rpc_out);
         return 1;
     }
 
@@ -1024,6 +1167,7 @@ int df_mcp_run_stdio(const char *doom_root, const char *mods_root)
     int fd_in = _fileno(stdin);
     int fd_out = _fileno(stdout);
     df_core_ctx_t core;
+    df_code_intel_ctx_t *ci_ctx = NULL;
     df_diag_list_t boot_diags;
     mcp_rx_t rx;
     int should_exit = 0;
@@ -1033,6 +1177,7 @@ int df_mcp_run_stdio(const char *doom_root, const char *mods_root)
 
     df_diag_list_init(&boot_diags);
     df_core_init(&core, doom_root, mods_root, &boot_diags);
+    df_code_intel_init(&ci_ctx, &core, &boot_diags);
     mcp_rx_init(&rx);
 
     while (!should_exit) {
@@ -1060,7 +1205,7 @@ int df_mcp_run_stdio(const char *doom_root, const char *mods_root)
                 break;
             }
         } else {
-            int emit = handle_rpc_request(&core, parsed, &resp, &should_exit);
+            int emit = handle_rpc_request(&core, ci_ctx, parsed, &resp, &should_exit);
             df_json_free(parsed);
             if (emit && resp.p) {
                 if (!mcp_write_response(fd_out, framing, resp.p, resp.len)) {
@@ -1073,6 +1218,7 @@ int df_mcp_run_stdio(const char *doom_root, const char *mods_root)
     }
 
     mcp_rx_free(&rx);
+    df_code_intel_shutdown(ci_ctx);
     df_core_shutdown(&core);
     df_diag_list_free(&boot_diags);
     return 0;

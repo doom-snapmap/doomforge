@@ -168,6 +168,29 @@ Supported domain starter templates (`16` total):
 
 ---
 
+### `doomforge code-intel`, `frontier`, and `tune`
+
+Headless `--json` access to Phase 8 Smart Code Intelligence, Frontier Creation Studios (Studios 1..6), and Deep Engine Fine-Tuning Studios (Studios 7..9):
+
+```powershell
+# 1. Smart Code Intelligence (263 decl schemas, 860 Lua APIs + 17 kits, .md6 rig symbols, Tier-A lint)
+doomforge code-intel <complete|hover|signature|resolve-def|rig-symbols|lint> <mod-dir>
+                     [--file <rel-path>] [--line <L>] [--col <C>] [--rig <rel>] [--apply-fixes] [--json]
+
+# 2. Frontier Creation Studios (Studios 1..6: playable, items, kiosk, narrative, atmosphere, director)
+doomforge frontier list    <mod-dir> [--studio <playable|items|kiosk|narrative|atmosphere|director>] [--json]
+doomforge frontier init    <mod-dir> --studio <S> --subkind <K> --slug <name> [--template <T>] [--json]
+doomforge frontier preview <mod-dir> --sidecar <.studio/frontier/...json> [--json]
+doomforge frontier compile <mod-dir> --sidecar <.studio/frontier/...json> [--json]
+
+# 3. Deep Engine Fine-Tuning Studios (Studios 7..9: material-paint, choreo, skin-matrix)
+doomforge tune material-paint <mod-dir> [--sidecar <rel>] [--slug <name>] [--stroke <json>] [--bake-mega2] [--json]
+doomforge tune choreo         <mod-dir> [--sidecar <rel>] [--slug <name>] [--bake-editor-preview] [--json]
+doomforge tune skin-matrix    <mod-dir> [--skin <decl-rel>] [--fov <80..130>] [--hands-scale <0.50..1.20>] [--fix-weights] [--json]
+```
+
+---
+
 ### `doomforge sandbox`
 
 Synthesize a deterministic 1-click ephemeral SnapMap test `.rawmap` (`ind_totally_blank_room_4x` or custom room module) in `%TEMP%\doomforge-sandbox\` (or `--out <path>`) with embedded format-3 Rule-46 mod dependency headers and zero user-folder side effects:
@@ -235,7 +258,7 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 
 `doomforge mcp [--doom <root>] [--mods <root>]` runs a resident JSON-RPC 2.0 MCP server (`protocolVersion: "2024-11-05"`) over binary `stdin`/`stdout`. It automatically detects and replies in the caller's framing mode (`Content-Length: <N>\r\n\r\n` or newline-delimited JSON-RPC 2.0).
 
-### Exposed MCP Tools (`18` Tools in `tools/list`)
+### Exposed MCP Tools (`21` Tools in `tools/list`)
 
 | Tool Name | Required Arguments | Optional Arguments | Purpose |
 |---|---|---|---|
@@ -257,10 +280,13 @@ Run `doomforge convert list [--json]` or `doomforge convert <verb> help` at any 
 | `doomforge_vscript_inspect` | *(one of `lua_path`, `path`, `rel_path`)* | `mod_dir`, `rel_path` | Read-only structural inspection of any `.lua` script (`requires`, `enemies`, `weapons`, `events`, `api_calls`, `realm_summary`, `node_line_map`). |
 | `doomforge_world_builder` | `action`, `mod_dir` | `room_name`, `template_id`, `op`, `stroke`, `nav_hull` | Initialize, mutate CSG/volumes, sculpt 3D terrain, preview AAS2 navmesh & traversal arcs, or export `.map` + 6-stage SnapMap room module. |
 | `doomforge_compose_entity` | `action` | `domain`, `mod_dir`, `name`, `template_id`, `sidecar_path`, `doc_json` | Initialize, preview, or compile visual `.hud.json`, `.enemy.json`, `.weapon.json`, and `.fx.json` sidecars into Rule-46 assets and co-op Lua scripts. |
+| `doomforge_code_intel` | `action` | `mod_dir`, `rel_path`, `buffer_text`, `line`, `col`, `active_rig`, `fix` | Context-aware Decl/Lua/.map/.fga/JSON completions, signature help, hover docs, Ctrl+Click definition & visual-node resolution, `.md6` rig symbols, and `< 8 ms` Tier-A lints + quick-fixes. |
+| `doomforge_frontier_studio` | `studio`, `action`, `mod_dir` | `subkind`, `slug`, `template_id`, `sidecar_path`, `payload` | Author, simulate (`< 12 ms` preview), and compile any of the 6 Frontier Studios (`playable`, `items`, `kiosk`, `narrative`, `atmosphere`, `director`). |
+| `doomforge_deep_tune` | `domain`, `action`, `mod_dir` | `target_path`, `params` | Headlessly drive Studios 7, 8, and 9 (`material_mixer` 5-channel mask paint & `.mega2` bake, `choreographer` sync guard & pose-baked `.bmodel`, `skin_matrix` 10-weapon FOV clip audit & 91-joint weight normalizer). |
 
 ### Exposed MCP Resources (`resources/list` & `resources/read`)
 
-- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`18`).
+- `doomforge://info/server` -- Server version, warm DOOM 2016 install detection status, `doom_root`, `mods_root`, converter count (`17`), and tool count (`21`).
 - `doomforge://catalog/converters` -- Full catalog of all 17 converter verbs, inputs, outputs, and examples.
 - `doomforge://catalog/templates` -- Catalog of all 7 Rule-46 project starter templates.
 - `doomforge://stock/<resource_path>` -- Query existence and byte size of any stock resource inside DOOM 2016's `gameresources` / `snap_gameresources` archives.

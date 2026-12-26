@@ -136,12 +136,47 @@
     if (!el) return;
     ensureStyles();
 
+    var iv = (api && api.initialView) ? String(api.initialView) : '';
+    var matSub = 'single';
+    if (iv === 'mixer' || iv === 'material_mixer' || iv === 'paint' || iv === 'material-paint') matSub = 'mixer';
+    else if (iv === 'atmosphere' || iv === 'reverb') matSub = 'atmosphere';
+
+    function renderMatShell() {
+      var modeBarHtml =
+        '<div class="p7-modebar" role="tablist">' +
+          '<button type="button" class="p7-modetab' + (matSub === 'single' ? ' active' : '') + '" data-msub="single">' + iconUse('swatch-book') + '<span>Single Surface</span></button>' +
+          '<button type="button" class="p7-modetab' + (matSub === 'mixer' ? ' active' : '') + '" data-msub="mixer">' + iconUse('layers') + '<span>4-Layer &amp; Mask Paint</span></button>' +
+          '<button type="button" class="p7-modetab' + (matSub === 'atmosphere' ? ' active' : '') + '" data-msub="atmosphere">' + iconUse('cloud-fog') + '<span>Atmosphere &amp; Reverb</span></button>' +
+        '</div>';
+
+      if (matSub !== 'single') {
+        el.innerHTML = '<div class="p7-studio wbmf-root" data-wb="material">' + modeBarHtml + '<div id="wbmfP8Host"></div></div>';
+        Array.prototype.forEach.call(el.querySelectorAll('[data-msub]'), function (btn) {
+          btn.addEventListener('click', function () {
+            matSub = btn.getAttribute('data-msub') || 'single';
+            renderMatShell();
+          });
+        });
+        var p8 = window.DoomforgeFrontierStudios;
+        var host = el.querySelector('#wbmfP8Host');
+        if (host && p8) {
+          if (matSub === 'mixer') p8.mountStudio7Mixer(host, api);
+          else p8.mountStudio5Atmosphere(host, api);
+        }
+        return;
+      }
+
+      mountSingleSurfaceBody(modeBarHtml);
+    }
+
+    function mountSingleSurfaceBody(modeBarHtml) {
     var famOpts = SHADER_FAMILIES.map(function (f) {
       return '<option value="' + escHtml(f.id) + '">' + escHtml(f.label) + '</option>';
     }).join('');
 
     el.innerHTML =
       '<div class="p7-studio wbmf-root" data-wb="material">' +
+        modeBarHtml +
         '<div class="p7-toolbar">' +
           '<select id="wbmfMatSelect" class="df-tool-select" aria-label="Materials in mod"><option value="">New Material</option></select>' +
           '<button type="button" class="btn st-btn small" id="wbmfMatNewBtn">New</button>' +
@@ -334,7 +369,17 @@
       });
     });
 
+    Array.prototype.forEach.call(el.querySelectorAll('[data-msub]'), function (btn) {
+      btn.addEventListener('click', function () {
+        matSub = btn.getAttribute('data-msub') || 'single';
+        renderMatShell();
+      });
+    });
+
     refreshCatalog('');
+    }
+
+    renderMatShell();
   }
 
   /* =========================================================================

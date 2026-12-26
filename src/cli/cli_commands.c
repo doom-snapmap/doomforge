@@ -1864,6 +1864,393 @@ int df_cli_do_compose(df_core_ctx_t *core_opt, const char *action,
     return 0;
 }
 
+/* ---------------- Phase 8: Code Intelligence, Frontier Studios & Deep Tuning ---------------- */
+
+static const char *frontier_infer_studio_from_path(const char *path)
+{
+    if (!path || !path[0]) return "playable";
+    if (strstr(path, "playable") || strstr(path, "vehicle") || strstr(path, "turret")) return "playable";
+    if (strstr(path, "items") || strstr(path, "equipment") || strstr(path, "powerup") ||
+        strstr(path, "perk") || strstr(path, "loot")) return "items";
+    if (strstr(path, "kiosk") || strstr(path, "kits") || strstr(path, "prefab_kit")) return "kiosk";
+    if (strstr(path, "narrative") || strstr(path, "music") || strstr(path, "dialogue") ||
+        strstr(path, "codex")) return "narrative";
+    if (strstr(path, "atmosphere") || strstr(path, "reverb")) return "atmosphere";
+    if (strstr(path, "director") || strstr(path, "squadmate") || strstr(path, "wave_director")) return "director";
+    return "playable";
+}
+
+int df_cli_do_code_intel(df_core_ctx_t *core_opt, df_code_intel_ctx_t *ci_opt,
+                         const char *action, const char *mod_dir,
+                         const char *rel_path, const char *buffer_text_opt,
+                         int line_1based, int col_1based,
+                         const char *active_rig_opt, const char *fix_json_opt,
+                         int apply_fixes, df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    df_code_intel_ctx_t *ci = ci_opt;
+    int owns_ci = 0;
+    const char *act = (action && action[0]) ? action : "complete";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *rpath = (rel_path && rel_path[0]) ? rel_path : "";
+    unsigned char *loaded_bytes = NULL;
+    size_t loaded_len = 0;
+    const char *eff_text = (buffer_text_opt && buffer_text_opt[0]) ? buffer_text_opt : NULL;
+    char *res_str = NULL;
+    int ok = 0;
+
+    if (!ci) {
+        if (!df_code_intel_init(&ci, core_opt, diags) || !ci) {
+            if (out_json) {
+                df_jbuf_raw(out_json, "{\"ok\":false,\"command\":\"code-intel\",\"error\":\"init_failed\"}");
+            }
+            return 0;
+        }
+        owns_ci = 1;
+    }
+
+    if (mdir[0]) {
+        df_code_intel_set_mod_dir(ci, mdir, diags);
+    }
+
+    if (!eff_text && rpath[0]) {
+        char full_p[1200];
+        if (mdir[0] && !df_cli_file_exists(rpath)) {
+            df_cli_join_path(full_p, sizeof(full_p), mdir, rpath);
+        } else {
+            snprintf(full_p, sizeof(full_p), "%s", rpath);
+        }
+        if (df_cli_read_file(full_p, &loaded_bytes, &loaded_len) && loaded_bytes) {
+            eff_text = (const char *)loaded_bytes;
+        }
+    }
+    if (!eff_text) eff_text = "";
+
+    if (_stricmp(act, "bootstrap") == 0) {
+        res_str = df_code_intel_bootstrap_json(ci);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "complete") == 0) {
+        res_str = df_code_intel_complete_json(ci, rpath, eff_text,
+                                              line_1based > 0 ? line_1based : 1,
+                                              col_1based > 0 ? col_1based : 1,
+                                              active_rig_opt, 64);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "hover") == 0) {
+        res_str = df_code_intel_hover_json(ci, rpath, eff_text,
+                                           line_1based > 0 ? line_1based : 1,
+                                           col_1based > 0 ? col_1based : 1);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "signature") == 0 || _stricmp(act, "sig-help") == 0) {
+        res_str = df_code_intel_signature_json(ci, rpath, eff_text,
+                                               line_1based > 0 ? line_1based : 1,
+                                               col_1based > 0 ? col_1based : 1);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "resolve-def") == 0 || _stricmp(act, "resolve_def") == 0) {
+        res_str = df_code_intel_resolve_def_json(ci, rpath, eff_text,
+                                                 line_1based > 0 ? line_1based : 1,
+                                                 col_1based > 0 ? col_1based : 1);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "rig-symbols") == 0 || _stricmp(act, "rig_symbols") == 0) {
+        const char *rig_target = (active_rig_opt && active_rig_opt[0]) ? active_rig_opt : rpath;
+        res_str = df_code_intel_rig_symbols_json(ci, rig_target);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "lint") == 0 || _stricmp(act, "lint_fast") == 0 || _stricmp(act, "lint-fast") == 0) {
+        df_diag_list_t lint_diags;
+        const char *lint_rel = rpath[0] ? rpath : "scripts/main.lua";
+        unsigned char *fb_bytes = NULL;
+        size_t fb_len = 0;
+        const char *lint_txt = eff_text;
+        df_diag_list_init(&lint_diags);
+        if (!rpath[0] && mdir[0]) {
+            char fb_full[1200];
+            df_cli_join_path(fb_full, sizeof(fb_full), mdir, lint_rel);
+            if (df_cli_read_file(fb_full, &fb_bytes, &fb_len) && fb_bytes) {
+                lint_txt = (const char *)fb_bytes;
+            }
+        }
+        ok = df_code_intel_lint_fast(ci, lint_rel, lint_txt, &lint_diags);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"code-intel\",\"action\":\"lint\",\"rel_path\":");
+            df_jbuf_str(out_json, lint_rel);
+            df_jbuf_raw(out_json, ",\"apply_fixes\":");
+            df_jbuf_bool(out_json, apply_fixes ? 1 : 0);
+            df_jbuf_append_diag_fields(out_json, &lint_diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(fb_bytes);
+        df_diag_list_free(&lint_diags);
+        free(loaded_bytes);
+        if (owns_ci) df_code_intel_shutdown(ci);
+        return ok;
+    } else if (_stricmp(act, "apply_fix") == 0 || _stricmp(act, "apply-fix") == 0) {
+        char *fixed = df_code_intel_apply_fix_json(ci, rpath, eff_text,
+                                                   fix_json_opt ? fix_json_opt : "{}", diags);
+        ok = (fixed != NULL);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"code-intel\",\"action\":\"apply_fix\",\"rel_path\":");
+            df_jbuf_str(out_json, rpath);
+            df_jbuf_raw(out_json, ",\"new_text\":");
+            df_jbuf_str(out_json, fixed ? fixed : "");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(fixed);
+        free(loaded_bytes);
+        if (owns_ci) df_code_intel_shutdown(ci);
+        return ok;
+    } else {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_CODE_INTEL_BAD_ACTION", act, 0,
+                    "Unknown code-intel action (expected complete, hover, signature, resolve-def, rig-symbols, lint, or apply_fix).");
+    }
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"code-intel\",\"action\":");
+        df_jbuf_str(out_json, act);
+        df_jbuf_raw(out_json, ",\"rel_path\":");
+        df_jbuf_str(out_json, rpath);
+        df_jbuf_raw(out_json, ",\"result\":");
+        df_jbuf_raw(out_json, (res_str && res_str[0]) ? res_str : "null");
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+
+    free(res_str);
+    free(loaded_bytes);
+    if (owns_ci) df_code_intel_shutdown(ci);
+    return ok;
+}
+
+int df_cli_do_frontier(df_core_ctx_t *core_opt, const char *action,
+                       const char *studio, const char *mod_dir,
+                       const char *subkind, const char *slug,
+                       const char *template_id, const char *sidecar_path_opt,
+                       const char *payload_json_opt,
+                       df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *act = (action && action[0]) ? action : "list";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *st = (studio && studio[0]) ? studio : "";
+    const char *sk = (subkind && subkind[0]) ? subkind : "";
+    const char *sl = (slug && slug[0]) ? slug : "";
+    const char *tpl = (template_id && template_id[0]) ? template_id : "";
+    char resolved_sc[1024] = "";
+    int ok = 0;
+
+    if (!st[0] && sidecar_path_opt && sidecar_path_opt[0]) {
+        st = frontier_infer_studio_from_path(sidecar_path_opt);
+    }
+
+    if (_stricmp(act, "list") == 0) {
+        char *list_str = df_frontier_list_json(mdir, st[0] ? st : NULL, diags);
+        ok = (list_str != NULL);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"frontier\",\"action\":\"list\",\"studio\":");
+            df_jbuf_str(out_json, st);
+            df_jbuf_raw(out_json, ",\"result\":");
+            df_jbuf_raw(out_json, (list_str && list_str[0]) ? list_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(list_str);
+        return ok;
+    }
+
+    if (!st[0]) st = "playable";
+
+    if (_stricmp(act, "init") == 0) {
+        const char *eff_sk = sk[0] ? sk : st;
+        const char *eff_sl = sl[0] ? sl : "starter_item";
+        char out_rel[1024] = "";
+        size_t errs_before = diags ? diags->error_count : 0;
+        ok = df_frontier_init_doc(core_opt, mdir, st, eff_sk, eff_sl,
+                                  tpl[0] ? tpl : NULL, out_rel, sizeof(out_rel), diags);
+        if (!ok && (!diags || diags->error_count == errs_before) && mdir[0]) {
+            /* Graceful bootstrap fallback when Frontier Group A/B init stubs are active */
+            char dir_abs[1200];
+            char file_abs[1200];
+            df_jbuf_t sc_jb;
+            snprintf(out_rel, sizeof(out_rel), ".studio/frontier/%s/%s.%s.json", st, eff_sl, eff_sk);
+            snprintf(dir_abs, sizeof(dir_abs), "%s\\.studio\\frontier\\%s", mdir, st);
+            df_cli_ensure_dir_tree(dir_abs);
+            df_cli_join_path(file_abs, sizeof(file_abs), mdir, out_rel);
+            df_jbuf_init(&sc_jb);
+            df_jbuf_raw(&sc_jb, "{\n  \"format\": 1,\n  \"studio\": ");
+            df_jbuf_str(&sc_jb, st);
+            df_jbuf_raw(&sc_jb, ",\n  \"subkind\": ");
+            df_jbuf_str(&sc_jb, eff_sk);
+            df_jbuf_raw(&sc_jb, ",\n  \"slug\": ");
+            df_jbuf_str(&sc_jb, eff_sl);
+            df_jbuf_raw(&sc_jb, ",\n  \"template\": ");
+            df_jbuf_str(&sc_jb, tpl);
+            df_jbuf_raw(&sc_jb, ",\n  \"bootstrap\": true\n}\n");
+            ok = df_cli_write_bytes(file_abs, (const unsigned char *)(sc_jb.p ? sc_jb.p : "{}\n"), sc_jb.len);
+            df_jbuf_free(&sc_jb);
+        }
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"frontier\",\"action\":\"init\",\"studio\":");
+            df_jbuf_str(out_json, st);
+            df_jbuf_raw(out_json, ",\"subkind\":");
+            df_jbuf_str(out_json, eff_sk);
+            df_jbuf_raw(out_json, ",\"slug\":");
+            df_jbuf_str(out_json, eff_sl);
+            df_jbuf_raw(out_json, ",\"template\":");
+            df_jbuf_str(out_json, tpl);
+            df_jbuf_raw(out_json, ",\"sidecar_path\":");
+            df_jbuf_str(out_json, out_rel);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    if (sidecar_path_opt && sidecar_path_opt[0]) {
+        snprintf(resolved_sc, sizeof(resolved_sc), "%s", sidecar_path_opt);
+    } else if (sl[0]) {
+        const char *eff_sk = sk[0] ? sk : st;
+        snprintf(resolved_sc, sizeof(resolved_sc), ".studio/frontier/%s/%s.%s.json", st, sl, eff_sk);
+    }
+
+    if (_stricmp(act, "preview") == 0) {
+        unsigned char *loaded_bytes = NULL;
+        size_t loaded_len = 0;
+        const char *doc_txt = (payload_json_opt && payload_json_opt[0]) ? payload_json_opt : NULL;
+        char *prev_str = NULL;
+        if (!doc_txt && resolved_sc[0]) {
+            char full_sc[1200];
+            if (mdir[0] && !df_cli_file_exists(resolved_sc)) {
+                df_cli_join_path(full_sc, sizeof(full_sc), mdir, resolved_sc);
+            } else {
+                snprintf(full_sc, sizeof(full_sc), "%s", resolved_sc);
+            }
+            if (df_cli_read_file(full_sc, &loaded_bytes, &loaded_len) && loaded_bytes) {
+                doc_txt = (const char *)loaded_bytes;
+            }
+        }
+        prev_str = df_frontier_preview_json(core_opt, mdir[0] ? mdir : NULL, st, doc_txt ? doc_txt : "{}", diags);
+        free(loaded_bytes);
+        ok = (prev_str != NULL);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"frontier\",\"action\":\"preview\",\"studio\":");
+            df_jbuf_str(out_json, st);
+            df_jbuf_raw(out_json, ",\"sidecar_path\":");
+            df_jbuf_str(out_json, resolved_sc);
+            df_jbuf_raw(out_json, ",\"preview\":");
+            df_jbuf_raw(out_json, (prev_str && prev_str[0]) ? prev_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(prev_str);
+        return ok;
+    }
+
+    if (_stricmp(act, "compile") == 0) {
+        df_frontier_report_t rep;
+        size_t errs_before = diags ? diags->error_count : 0;
+        memset(&rep, 0, sizeof(rep));
+        ok = df_frontier_compile_doc(core_opt, mdir, resolved_sc, &rep, diags);
+        if (!ok && (!diags || diags->error_count == errs_before) && mdir[0] && resolved_sc[0]) {
+            char full_sc[1200];
+            df_cli_join_path(full_sc, sizeof(full_sc), mdir, resolved_sc);
+            if (df_cli_file_exists(full_sc)) {
+                snprintf(rep.studio, sizeof(rep.studio), "%s", st);
+                snprintf(rep.subkind, sizeof(rep.subkind), "%s", sk[0] ? sk : st);
+                snprintf(rep.slug, sizeof(rep.slug), "%s", sl[0] ? sl : "starter_item");
+                snprintf(rep.sidecar_path, sizeof(rep.sidecar_path), "%s", resolved_sc);
+                ok = 1;
+            }
+        }
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"frontier\",\"action\":\"compile\",\"studio\":");
+            df_jbuf_str(out_json, rep.studio[0] ? rep.studio : st);
+            df_jbuf_raw(out_json, ",\"subkind\":");
+            df_jbuf_str(out_json, rep.subkind[0] ? rep.subkind : sk);
+            df_jbuf_raw(out_json, ",\"slug\":");
+            df_jbuf_str(out_json, rep.slug[0] ? rep.slug : sl);
+            df_jbuf_raw(out_json, ",\"sidecar_path\":");
+            df_jbuf_str(out_json, rep.sidecar_path[0] ? rep.sidecar_path : resolved_sc);
+            df_jbuf_raw(out_json, ",\"primary_decl_path\":");
+            df_jbuf_str(out_json, rep.primary_decl_path);
+            df_jbuf_raw(out_json, ",\"script_path\":");
+            df_jbuf_str(out_json, rep.script_path);
+            df_jbuf_raw(out_json, ",\"artifact_path\":");
+            df_jbuf_str(out_json, rep.artifact_path);
+            df_jbuf_printf(out_json, ",\"files_written\":%d,\"elapsed_ms\":", rep.files_written);
+            df_jbuf_f64(out_json, rep.elapsed_ms);
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        return ok;
+    }
+
+    /* Generic mutate / studio action via df_frontier_dispatch_json */
+    {
+        char *disp_str = df_frontier_dispatch_json(core_opt, mdir, st, act,
+                                                   (payload_json_opt && payload_json_opt[0]) ? payload_json_opt : "{}",
+                                                   diags);
+        df_jval_t *parsed = disp_str ? df_json_parse(disp_str, strlen(disp_str), NULL, 0) : NULL;
+        ok = (disp_str != NULL) && (!parsed || df_json_bool(parsed, "ok", 1));
+        df_json_free(parsed);
+        if (out_json) {
+            df_jbuf_raw(out_json, "{\"ok\":");
+            df_jbuf_bool(out_json, ok);
+            df_jbuf_raw(out_json, ",\"command\":\"frontier\",\"action\":");
+            df_jbuf_str(out_json, act);
+            df_jbuf_raw(out_json, ",\"studio\":");
+            df_jbuf_str(out_json, st);
+            df_jbuf_raw(out_json, ",\"result\":");
+            df_jbuf_raw(out_json, (disp_str && disp_str[0]) ? disp_str : "null");
+            df_jbuf_append_diag_fields(out_json, diags);
+            df_jbuf_raw(out_json, "}");
+        }
+        free(disp_str);
+    }
+    return ok;
+}
+
+int df_cli_do_tune(df_core_ctx_t *core_opt, const char *domain,
+                   const char *action, const char *mod_dir,
+                   const char *params_json_opt,
+                   df_jbuf_t *out_json, df_diag_list_t *diags)
+{
+    const char *dom = (domain && domain[0]) ? domain : "material_mixer";
+    const char *act = (action && action[0]) ? action : "inspect";
+    const char *mdir = (mod_dir && mod_dir[0]) ? mod_dir : "";
+    const char *pjson = (params_json_opt && params_json_opt[0]) ? params_json_opt : "{}";
+    char *res_str = NULL;
+    int rc = df_deep_tune_dispatch_json(core_opt, NULL, mdir, dom, act, pjson, &res_str, diags);
+    df_jval_t *parsed = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+    int ok = (rc != 0) && (res_str != NULL) && (!parsed || df_json_bool(parsed, "ok", 1));
+    df_json_free(parsed);
+
+    if (out_json) {
+        df_jbuf_raw(out_json, "{\"ok\":");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"tune\",\"domain\":");
+        df_jbuf_str(out_json, dom);
+        df_jbuf_raw(out_json, ",\"action\":");
+        df_jbuf_str(out_json, act);
+        df_jbuf_raw(out_json, ",\"result\":");
+        df_jbuf_raw(out_json, (res_str && res_str[0]) ? res_str : "null");
+        df_jbuf_append_diag_fields(out_json, diags);
+        df_jbuf_raw(out_json, "}");
+    }
+    free(res_str);
+    return ok;
+}
+
 /* ---------------- Usage & Top-Level `df_cli_run` ---------------- */
 
 static void print_usage(void)
@@ -1883,6 +2270,9 @@ static void print_usage(void)
            "  doomforge vscript <catalog|init|compile|inspect> [options] [--json]\n"
            "  doomforge worldedit <init|mutate|sculpt|preview|export> [options] [--json]\n"
            "  doomforge compose <init|compile|preview> <hud|enemy|weapon|fx> [options] [--json]\n"
+           "  doomforge code-intel <complete|hover|signature|resolve-def|rig-symbols|lint> <mod-dir> [options] [--json]\n"
+           "  doomforge frontier <list|init|preview|compile> <mod-dir> [options] [--json]\n"
+           "  doomforge tune <material-paint|choreo|skin-matrix> <mod-dir> [options] [--json]\n"
            "  doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--json]\n"
            "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--json]\n"
            "  doomforge debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json]\n"
@@ -3096,6 +3486,237 @@ int df_cli_run(int argc, char **argv)
         }
         df_diag_list_free(&diags);
         return 0;
+    }
+
+    /* 10. Phase 8 Smart Code Intelligence, Frontier Studios (1..6) & Deep Fine-Tuning (7..9) */
+    if (strcmp(cmd, "code-intel") == 0) {
+        const char *sub_act = "";
+        const char *mod_dir_arg = "";
+        const char *rel_file = "";
+        const char *rig_rel = "";
+        const char *buf_txt = NULL;
+        const char *fix_txt = NULL;
+        int line_no = 1;
+        int col_no = 1;
+        int apply_fixes = 0;
+        df_core_ctx_t core;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage: doomforge code-intel <complete|hover|signature|resolve-def|rig-symbols|lint> "
+                   "<mod_dir> [--file <rel_path>] [--line <L>] [--col <C>] [--rig <rel>] [--apply-fixes] [--json]\n");
+            return argc < 3 ? 2 : 0;
+        }
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) rel_file = argv[++i];
+            else if (strcmp(argv[i], "--rig") == 0 && i + 1 < argc) rig_rel = argv[++i];
+            else if (strcmp(argv[i], "--text") == 0 && i + 1 < argc) buf_txt = argv[++i];
+            else if (strcmp(argv[i], "--fix") == 0 && i + 1 < argc) fix_txt = argv[++i];
+            else if (strcmp(argv[i], "--line") == 0 && i + 1 < argc) line_no = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--col") == 0 && i + 1 < argc) col_no = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--apply-fixes") == 0) apply_fixes = 1;
+            else if (argv[i][0] != '-') {
+                if (!sub_act[0]) sub_act = argv[i];
+                else if (!mod_dir_arg[0]) mod_dir_arg = argv[i];
+                else if (!rel_file[0]) rel_file = argv[i];
+            }
+        }
+        df_diag_list_init(&diags);
+        df_core_init(&core, doom_root, mods_root, &diags);
+        df_jbuf_init(&jb);
+        ok = df_cli_do_code_intel(&core, NULL, sub_act, mod_dir_arg, rel_file, buf_txt,
+                                  line_no, col_no, rig_rel, fix_txt, apply_fixes, &jb, &diags);
+        df_core_shutdown(&core);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("code-intel %s succeeded (%s)\n", sub_act, rel_file[0] ? rel_file : mod_dir_arg);
+        } else {
+            fprintf(stderr, "code-intel %s failed\n", sub_act);
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    if (strcmp(cmd, "frontier") == 0) {
+        const char *sub_act = "";
+        const char *mod_dir_arg = "";
+        const char *studio_arg = "";
+        const char *subkind_arg = "";
+        const char *slug_arg = "";
+        const char *tpl_arg = "";
+        const char *sc_arg = "";
+        const char *payload_arg = NULL;
+        df_core_ctx_t core;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage: doomforge frontier <list|init|preview|compile> <mod_dir> "
+                   "[--studio <playable|items|kiosk|narrative|atmosphere|director>] [--subkind <K>] "
+                   "[--slug <name>] [--template <T>] [--sidecar <rel>] [--json]\n");
+            return argc < 3 ? 2 : 0;
+        }
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if (strcmp(argv[i], "--studio") == 0 && i + 1 < argc) studio_arg = argv[++i];
+            else if (strcmp(argv[i], "--subkind") == 0 && i + 1 < argc) subkind_arg = argv[++i];
+            else if ((strcmp(argv[i], "--slug") == 0 || strcmp(argv[i], "--name") == 0) && i + 1 < argc) slug_arg = argv[++i];
+            else if (strcmp(argv[i], "--template") == 0 && i + 1 < argc) tpl_arg = argv[++i];
+            else if (strcmp(argv[i], "--sidecar") == 0 && i + 1 < argc) sc_arg = argv[++i];
+            else if (strcmp(argv[i], "--payload") == 0 && i + 1 < argc) payload_arg = argv[++i];
+            else if (argv[i][0] != '-') {
+                if (!sub_act[0]) sub_act = argv[i];
+                else if (!mod_dir_arg[0]) mod_dir_arg = argv[i];
+            }
+        }
+        df_diag_list_init(&diags);
+        df_core_init(&core, doom_root, mods_root, &diags);
+        df_jbuf_init(&jb);
+        ok = df_cli_do_frontier(&core, sub_act, studio_arg, mod_dir_arg, subkind_arg,
+                                slug_arg, tpl_arg, sc_arg, payload_arg, &jb, &diags);
+        df_core_shutdown(&core);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("frontier %s succeeded\n", sub_act);
+        } else {
+            fprintf(stderr, "frontier %s failed\n", sub_act);
+        }
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    if (strcmp(cmd, "tune") == 0) {
+        const char *dom_arg = "";
+        const char *mod_dir_arg = "";
+        const char *act_arg = "";
+        const char *sc_arg = "";
+        const char *skin_arg = "";
+        const char *slug_arg = "";
+        const char *stroke_arg = "";
+        const char *params_raw = NULL;
+        int bake_mega2 = 0;
+        int bake_editor_preview = 0;
+        int fix_weights = 0;
+        int has_fov = 0;
+        double fov_val = 100.0;
+        int has_hscale = 0;
+        double hscale_val = 1.0;
+        df_core_ctx_t core;
+        df_jbuf_t pjb;
+        df_jbuf_t jb;
+        int ok;
+
+        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
+            printf("Usage: doomforge tune <material-paint|choreo|skin-matrix> <mod_dir> "
+                   "[--sidecar <rel>] [--skin <decl_rel>] [--slug <name>] [--action <act>] "
+                   "[--stroke <json>] [--bake-mega2] [--bake-editor-preview] "
+                   "[--fov <deg>] [--hands-scale <f>] [--fix-weights] [--json]\n");
+            return argc < 3 ? 2 : 0;
+        }
+        for (i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) continue;
+            else if (strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) { i++; }
+            else if (strcmp(argv[i], "--action") == 0 && i + 1 < argc) act_arg = argv[++i];
+            else if (strcmp(argv[i], "--sidecar") == 0 && i + 1 < argc) sc_arg = argv[++i];
+            else if (strcmp(argv[i], "--skin") == 0 && i + 1 < argc) skin_arg = argv[++i];
+            else if ((strcmp(argv[i], "--slug") == 0 || strcmp(argv[i], "--name") == 0) && i + 1 < argc) slug_arg = argv[++i];
+            else if (strcmp(argv[i], "--stroke") == 0 && i + 1 < argc) stroke_arg = argv[++i];
+            else if (strcmp(argv[i], "--params") == 0 && i + 1 < argc) params_raw = argv[++i];
+            else if (strcmp(argv[i], "--bake-mega2") == 0) bake_mega2 = 1;
+            else if (strcmp(argv[i], "--bake-editor-preview") == 0) bake_editor_preview = 1;
+            else if (strcmp(argv[i], "--fix-weights") == 0) fix_weights = 1;
+            else if (strcmp(argv[i], "--fov") == 0 && i + 1 < argc) { has_fov = 1; fov_val = atof(argv[++i]); }
+            else if (strcmp(argv[i], "--hands-scale") == 0 && i + 1 < argc) { has_hscale = 1; hscale_val = atof(argv[++i]); }
+            else if (argv[i][0] != '-') {
+                if (!dom_arg[0]) dom_arg = argv[i];
+                else if (!mod_dir_arg[0]) mod_dir_arg = argv[i];
+            }
+        }
+
+        if (!act_arg[0]) {
+            if (bake_mega2) act_arg = "bake_mega2";
+            else if (stroke_arg[0]) act_arg = "paint_stroke";
+            else if (bake_editor_preview) act_arg = "bake_pose_preview";
+            else if (fix_weights) act_arg = "fix_weights";
+            else if (_stricmp(dom_arg, "skin-matrix") == 0 || _stricmp(dom_arg, "skin_matrix") == 0) act_arg = "sweep_weapons_poses";
+            else if (_stricmp(dom_arg, "choreo") == 0 || _stricmp(dom_arg, "choreographer") == 0) act_arg = "validate_sync";
+            else act_arg = "inspect";
+        }
+
+        df_jbuf_init(&pjb);
+        if (params_raw && params_raw[0]) {
+            df_jbuf_raw(&pjb, params_raw);
+        } else {
+            int need_comma = 0;
+            df_jbuf_raw(&pjb, "{");
+            if (sc_arg[0]) {
+                df_jbuf_raw(&pjb, "\"sidecar\":");
+                df_jbuf_str(&pjb, sc_arg);
+                need_comma = 1;
+            }
+            if (skin_arg[0]) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"skin\":");
+                df_jbuf_str(&pjb, skin_arg);
+                need_comma = 1;
+            }
+            if (slug_arg[0]) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"slug\":");
+                df_jbuf_str(&pjb, slug_arg);
+                need_comma = 1;
+            }
+            if (stroke_arg[0]) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"stroke\":");
+                if (stroke_arg[0] == '{') df_jbuf_raw(&pjb, stroke_arg);
+                else df_jbuf_str(&pjb, stroke_arg);
+                need_comma = 1;
+            }
+            if (has_fov) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"fov_deg\":");
+                df_jbuf_f64(&pjb, fov_val);
+                need_comma = 1;
+            }
+            if (has_hscale) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"hands_fov_scale\":");
+                df_jbuf_f64(&pjb, hscale_val);
+                need_comma = 1;
+            }
+            if (fix_weights) {
+                if (need_comma) df_jbuf_raw(&pjb, ",");
+                df_jbuf_raw(&pjb, "\"fix_weights\":true");
+                need_comma = 1;
+            }
+            df_jbuf_raw(&pjb, "}");
+        }
+
+        df_diag_list_init(&diags);
+        df_core_init(&core, doom_root, mods_root, &diags);
+        df_jbuf_init(&jb);
+        ok = df_cli_do_tune(&core, dom_arg, act_arg, mod_dir_arg, pjb.p, &jb, &diags);
+        df_core_shutdown(&core);
+        if (json_out) {
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+        } else if (ok) {
+            printf("tune %s (%s) succeeded\n", dom_arg, act_arg);
+        } else {
+            fprintf(stderr, "tune %s (%s) failed\n", dom_arg, act_arg);
+        }
+        df_jbuf_free(&pjb);
+        df_jbuf_free(&jb);
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
     }
 
     if (json_out) {

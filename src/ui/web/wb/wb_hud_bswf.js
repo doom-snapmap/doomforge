@@ -196,8 +196,10 @@
     if (!el) return;
     ensureStyles();
 
-    var startTab = (api && (api.initialView === 'hud' || api.initialView === 'gui' || api.initialView === 'font'))
-      ? api.initialView
+    var rawIv = (api && api.initialView) ? String(api.initialView) : '';
+    if (rawIv === 'terminal') rawIv = 'kiosk';
+    var startTab = (rawIv === 'hud' || rawIv === 'gui' || rawIv === 'font' || rawIv === 'kiosk')
+      ? rawIv
       : (defaultTab || 'hud');
 
     var uiState = {
@@ -708,6 +710,7 @@
       if (!el.isConnected) return;
       var isGui = (uiState.tab === 'gui');
       var isFont = (uiState.tab === 'font');
+      var isKiosk = (uiState.tab === 'kiosk');
       var activeDocName = isGui ? uiState.guiName : uiState.hudName;
       var catList = (isGui ? uiState.guisCatalog : uiState.hudsCatalog).slice();
       if (catList.indexOf(activeDocName) < 0) catList.unshift(activeDocName);
@@ -722,9 +725,10 @@
       }).join('');
 
       var tabsHtml = [
-        { id: 'hud',  label: 'HUD Canvas',        icon: 'film' },
-        { id: 'gui',  label: '3D World Screen',   icon: 'monitor' },
-        { id: 'font', label: 'Font Baker (idf+)', icon: 'type' }
+        { id: 'hud',   label: 'HUD Canvas',                  icon: 'film' },
+        { id: 'gui',   label: '3D World Screen',             icon: 'monitor' },
+        { id: 'kiosk', label: '3D Terminals, Kiosks & Video', icon: 'clapperboard' },
+        { id: 'font',  label: 'Font Baker (idf+)',           icon: 'type' }
       ].map(function (t) {
         return '<button type="button" class="p7-modetab' + (uiState.tab === t.id ? ' active' : '') + '" data-tab="' + t.id + '">' +
           iconUse(t.icon) + '<span>' + esc(t.label) + '</span></button>';
@@ -732,26 +736,33 @@
 
       el.innerHTML = [
         '<div class="p7-studio wbhud-root" data-wb="hud">',
-        '  <div class="p7-toolbar">',
-        '    <input type="text" class="mono" id="wbhudDocName" list="wbhudDocList" value="' + esc(activeDocName) + '" style="flex:1 1 82px;max-width:110px;" title="Active HUD or 3D Screen name">',
-        '    <datalist id="wbhudDocList">' + catList.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>',
-        '    <select id="wbhudTplSel" class="df-tool-select" style="flex:1 1 96px;max-width:128px;" title="Starter HUD / Screen template">' + tplOpts + '</select>',
-        '    <span class="spacer"></span>',
-        '    <select id="wbhudCodeKind" class="df-tool-select" title="Low-level code representation" style="width:58px;padding:0 16px 0 5px;">',
-        '      <option value="decl"' + (uiState.codeFormat === 'decl' ? ' selected' : '') + '>.decl</option>',
-        '      <option value="json"' + (uiState.codeFormat === 'json' ? ' selected' : '') + '>.json</option>',
-        '      <option value="lua"' + (uiState.codeFormat === 'lua' ? ' selected' : '') + '>.lua</option>',
-        '    </select>',
-        '    <button type="button" class="btn st-btn small" id="wbhudViewCodeBtn">View HUD Code</button>',
-        (!isFont ? ('    <button type="button" class="btn st-btn small primary" id="wbhudCookBtn">' + (isGui ? 'Compile Screen' : 'Compile HUD') + '</button>') : ''),
-        '  </div>',
+        (!isKiosk ? [
+          '  <div class="p7-toolbar">',
+          '    <input type="text" class="mono" id="wbhudDocName" list="wbhudDocList" value="' + esc(activeDocName) + '" style="flex:1 1 82px;max-width:110px;" title="Active HUD or 3D Screen name">',
+          '    <datalist id="wbhudDocList">' + catList.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>',
+          '    <select id="wbhudTplSel" class="df-tool-select" style="flex:1 1 96px;max-width:128px;" title="Starter HUD / Screen template">' + tplOpts + '</select>',
+          '    <span class="spacer"></span>',
+          '    <select id="wbhudCodeKind" class="df-tool-select" title="Low-level code representation" style="width:58px;padding:0 16px 0 5px;">',
+          '      <option value="decl"' + (uiState.codeFormat === 'decl' ? ' selected' : '') + '>.decl</option>',
+          '      <option value="json"' + (uiState.codeFormat === 'json' ? ' selected' : '') + '>.json</option>',
+          '      <option value="lua"' + (uiState.codeFormat === 'lua' ? ' selected' : '') + '>.lua</option>',
+          '    </select>',
+          '    <button type="button" class="btn st-btn small" id="wbhudViewCodeBtn">View HUD Code</button>',
+          (!isFont ? ('    <button type="button" class="btn st-btn small primary" id="wbhudCookBtn">' + (isGui ? 'Compile Screen' : 'Compile HUD') + '</button>') : ''),
+          '  </div>'
+        ].join('\n') : ''),
         '  <div class="p7-modebar" role="tablist">' + tabsHtml + '</div>',
-        (isFont ? renderFontTab() : renderCanvasAndInspectorSection(isGui)),
-        '  <div class="p7-strip"><span id="wbhudStatus">' + esc(isGui ? uiState.guiReadout : uiState.status) + '</span></div>',
+        (isKiosk ? '<div id="wbhud-p8-kiosk-host"></div>' : (isFont ? renderFontTab() : renderCanvasAndInspectorSection(isGui))),
+        (!isKiosk ? ('  <div class="p7-strip"><span id="wbhudStatus">' + esc(isGui ? uiState.guiReadout : uiState.status) + '</span></div>') : ''),
         '</div>'
       ].join('\n');
 
-      if (!isFont) paintCanvasSvg();
+      if (isKiosk && window.DoomforgeFrontierStudios) {
+        var kh = el.querySelector('#wbhud-p8-kiosk-host');
+        if (kh) window.DoomforgeFrontierStudios.mountStudio3Kiosk(kh, api);
+      } else if (!isFont && !isKiosk) {
+        paintCanvasSvg();
+      }
       bindEvents();
     }
 

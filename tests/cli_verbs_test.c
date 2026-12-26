@@ -625,6 +625,34 @@ int main(int argc, char **argv)
             CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "sim --coop passes on CLI-composed FX mod");
             proc_res_free(&r);
         }
+
+        /* Phase 8 `doomforge code-intel`, `doomforge frontier`, and `doomforge tune` CLI verbs */
+        snprintf(cmd, sizeof(cmd), "code-intel complete \"%s\" --file scripts/main.lua --line 1 --col 1 --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "code-intel complete --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "command", ""), "code-intel") == 0,
+              "code-intel complete returned structured JSON");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "frontier list \"%s\" --studio playable --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "frontier list --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "command", ""), "frontier") == 0,
+              "frontier list returned structured JSON");
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "tune skin-matrix \"%s\" --skin player/skins/cli_skin.decl --fov 110 --fix-weights --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "tune skin-matrix --json exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 &&
+              strcmp(df_json_str(doc, "command", ""), "tune") == 0,
+              "tune skin-matrix returned structured JSON");
+        df_json_free(doc);
+        proc_res_free(&r);
     }
 
     remove_tree_ascii(root_tmp);

@@ -75,6 +75,13 @@ doomforge compose init enemy .\my-demon --name aegis_knight --template kitbash_s
 doomforge compose compile enemy .\my-demon --name aegis_knight --json
 doomforge worldedit preview .\my-demon --room arena_01 --hull monster48 --json
 
+# Query smart code intelligence, Frontier Creation Studios (1..6), and Deep Fine-Tuning (7..9)
+doomforge code-intel complete .\my-demon --file scripts/main.lua --line 1 --col 1 --json
+doomforge frontier list .\my-demon --studio playable --json
+doomforge tune material-paint .\my-demon --slug uac_armor --bake-mega2 --json
+doomforge tune choreo .\my-demon --slug hk_sync --bake-editor-preview --json
+doomforge tune skin-matrix .\my-demon --skin player/skins/praetor.decl --fov 110 --fix-weights --json
+
 # Pre-validate and hot-reload into a running DOOM 2016 session in < 50 ms
 doomforge reload-live .\my-demon --json
 ```
@@ -109,7 +116,7 @@ AI coding assistants and studio tools can attach to Doomforge's resident binary-
 
 - [Architecture & Non-Clobbering `.studio/` Engine](docs/ARCHITECTURE.md) -- `libsnapmap_core` parity, 3-way CST merger, 7-layer Build-Check, D3D11/WARP `.rp` visual oracle, and Live-Link / DAP IPC.
 - [Visual Authoring Workbenches](docs/WORKBENCHES.md) -- Guide to all 8 authoring domains (`Materials & FX`, `Actors / Ragdolls / Living Gore`, `Weapons & Skins`, `Audio & Lip-Sync VO`, `Worlds & OIDN/RNM Lighting`, `HUD, idf+ Fonts & 3D GUIs`, `Gameplay & Prefab Kits`, and `Multi-Map Episodes`).
-- [CLI, Converter Shims & MCP Reference](docs/CLI_AND_MCP.md) -- Complete `--json` CLI command flags, all 17 `convert <verb>` shims, and all 18 `doomforge mcp` tool schemas.
+- [CLI, Converter Shims & MCP Reference](docs/CLI_AND_MCP.md) -- Complete `--json` CLI command flags, all 17 `convert <verb>` shims, and all 21 `doomforge mcp` tool schemas.
 - [Blender & TrenchBroom Bridges](docs/DCC_BRIDGES.md) -- Optional Blender `4.2-5.3+` (`io_snapmap_studio`) and TrenchBroom v8 (`GameConfig.cfg` + `SnapmapPlus.fgd`) live-sync workflows.
 - [Contributing & Clean-Room Policy](docs/CONTRIBUTING.md) -- Clean-room ground rules, pure 7-bit ASCII & zero-binary CI gates, commit style, and test runner guide.
 

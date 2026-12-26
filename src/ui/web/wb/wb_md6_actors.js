@@ -8,12 +8,14 @@
   window.DfWorkbenches = window.DfWorkbenches || {};
 
   var STAGE_TABS = [
-    { id: 'composer', label: 'Composer',   icon: 'skull' },
-    { id: 'rig',      label: 'Rig & Mesh', icon: 'bone' },
-    { id: 'sockets',  label: 'Sockets',    icon: 'target' },
-    { id: 'wounds',   label: 'Hit Zones',  icon: 'heart-crack' },
-    { id: 'ragdoll',  label: 'Ragdoll',    icon: 'activity' },
-    { id: 'anims',    label: 'Animations', icon: 'circle-play' }
+    { id: 'composer', label: 'Composer',  icon: 'skull' },
+    { id: 'rig',      label: 'Rig',       icon: 'bone' },
+    { id: 'sockets',  label: 'Sockets',   icon: 'target' },
+    { id: 'wounds',   label: 'Hit Zones', icon: 'heart-crack' },
+    { id: 'ragdoll',  label: 'Ragdoll',   icon: 'activity' },
+    { id: 'anims',    label: 'Anims',     icon: 'circle-play' },
+    { id: 'choreo',   label: 'Choreo',    icon: 'swords' },
+    { id: 'playable', label: 'Playable',  icon: 'gamepad-2' }
   ];
 
   var STOCK_CHASSIS = [
@@ -99,7 +101,8 @@
       '.wbmd6-xray-bar { height:6px; border-radius:999px; background:var(--border); overflow:hidden; }',
       '.wbmd6-xray-fill { height:100%; background:var(--accent); transition:width 0.2s ease; }',
       '.wbmd6-xray-fill.bad { background:var(--danger); }',
-      '.wbmd6-traj-stage { height:142px; }'
+      '.wbmd6-traj-stage { height:142px; }',
+      '.wbmd6-root .p7-modetab { padding:0 6px; gap:3px; font-size:11px; }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -185,8 +188,11 @@
     if (!el) return;
     ensureLocalStyles();
 
-    var initTab = (api && api.initialView && STAGE_TABS.some(function (t) { return t.id === api.initialView; }))
-      ? api.initialView : 'composer';
+    var rawInit = (api && api.initialView) ? String(api.initialView) : '';
+    if (rawInit === 'choreographer' || rawInit === 'sync') rawInit = 'choreo';
+    else if (rawInit === 'possession' || rawInit === 'playable_demon') rawInit = 'playable';
+    var initTab = (rawInit && STAGE_TABS.some(function (t) { return t.id === rawInit; }))
+      ? rawInit : 'composer';
 
     var starter = buildEnemyTemplate('kitbash_shield_knight');
     var defaultBoneMap = {};
@@ -572,9 +578,9 @@
             if (res.recipe.actor_name) state.actorName = res.recipe.actor_name;
           }
         }
-        render();
+        if (state.activeTab !== 'choreo' && state.activeTab !== 'playable') render();
       }).catch(function () {
-        render();
+        if (state.activeTab !== 'choreo' && state.activeTab !== 'playable') render();
       });
     }
 
@@ -740,8 +746,10 @@
           iconUse(t.icon) + '<span>' + esc(t.label) + '</span></button>';
       }).join('');
 
+      var isP8Sub = (state.activeTab === 'choreo' || state.activeTab === 'playable');
       var bodyHtml = '';
-      if (state.activeTab === 'composer') bodyHtml = renderComposerTab();
+      if (isP8Sub) bodyHtml = '<div id="wbmd6-p8-host"></div>';
+      else if (state.activeTab === 'composer') bodyHtml = renderComposerTab();
       else if (state.activeTab === 'rig') bodyHtml = renderRigTab(rec, insp);
       else if (state.activeTab === 'sockets') bodyHtml = renderSocketsTab(rec);
       else if (state.activeTab === 'wounds') bodyHtml = renderWoundsTab(rec);
@@ -750,20 +758,31 @@
 
       el.innerHTML = [
         '<div class="p7-studio wbmd6-root">',
-        '  <div class="p7-toolbar">',
-        '    <input id="wbmd6-actor-name" list="wbmd6-actor-list" class="mono" type="text" value="' + esc(state.actorName) + '" style="flex:1 1 76px;max-width:98px;" title="Active Actor slug">',
-        '    <datalist id="wbmd6-actor-list">' + actorOpts.map(function (a) { return '<option value="' + esc(a) + '"></option>'; }).join('') + '</datalist>',
-        '    <select id="wbmd6-tpl-sel" class="df-tool-select" style="flex:1 1 84px;max-width:108px;padding:0 18px 0 6px;" title="Enemy Composer template">' + tplOpts + '</select>',
-        '    <span class="spacer"></span>',
-        '    <button type="button" class="btn st-btn small" id="wbmd6-open-fsm" title="Edit AI &amp; boss phases in State Machine">Open AI State Machine</button>',
-        '    <button type="button" class="btn st-btn small" id="wbmd6-view-decl" title="Open generated enemy .decl in Code tab">View Decl</button>',
-        '    <button type="button" class="btn st-btn small primary" id="wbmd6-compile-btn"' + (state.busy ? ' disabled' : '') + '>Compile Enemy</button>',
-        '  </div>',
+        (!isP8Sub ? [
+          '  <div class="p7-toolbar">',
+          '    <input id="wbmd6-actor-name" list="wbmd6-actor-list" class="mono" type="text" value="' + esc(state.actorName) + '" style="flex:1 1 76px;max-width:98px;" title="Active Actor slug">',
+          '    <datalist id="wbmd6-actor-list">' + actorOpts.map(function (a) { return '<option value="' + esc(a) + '"></option>'; }).join('') + '</datalist>',
+          '    <select id="wbmd6-tpl-sel" class="df-tool-select" style="flex:1 1 84px;max-width:108px;padding:0 18px 0 6px;" title="Enemy Composer template">' + tplOpts + '</select>',
+          '    <span class="spacer"></span>',
+          '    <button type="button" class="btn st-btn small" id="wbmd6-open-fsm" title="Edit AI &amp; boss phases in State Machine">Open AI State Machine</button>',
+          '    <button type="button" class="btn st-btn small" id="wbmd6-view-decl" title="Open generated enemy .decl in Code tab">View Decl</button>',
+          '    <button type="button" class="btn st-btn small primary" id="wbmd6-compile-btn"' + (state.busy ? ' disabled' : '') + '>Compile Enemy</button>',
+          '  </div>'
+        ].join('\n') : ''),
         '  <div class="p7-modebar" role="tablist">' + tabsHtml + '</div>',
         bodyHtml,
-        '  <div class="p7-strip"><span>' + esc(state.lastStatus) + '</span></div>',
+        (!isP8Sub ? ('  <div class="p7-strip"><span>' + esc(state.lastStatus) + '</span></div>') : ''),
         '</div>'
       ].join('\n');
+
+      if (isP8Sub) {
+        var host = el.querySelector('#wbmd6-p8-host');
+        var p8 = window.DoomforgeFrontierStudios;
+        if (host && p8) {
+          if (state.activeTab === 'choreo') p8.mountStudio8Choreo(host, api, { actorName: state.actorName });
+          else p8.mountStudio1Playable(host, api);
+        }
+      }
 
       bindEvents();
     }

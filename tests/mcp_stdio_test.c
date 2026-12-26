@@ -276,23 +276,24 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 18 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 21 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[18] = {
+        static const char *const k_expected_tools[21] = {
             "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
             "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
             "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload",
             "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect",
-            "doomforge_world_builder", "doomforge_compose_entity"
+            "doomforge_world_builder", "doomforge_compose_entity",
+            "doomforge_code_intel", "doomforge_frontier_studio", "doomforge_deep_tune"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 18, "tools/list exposes all 18 tools");
-        for (kj = 0; kj < 18; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 21, "tools/list exposes all 21 tools");
+        for (kj = 0; kj < 21; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {
@@ -648,6 +649,53 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
         resp = recv_fn(&child);
         res = df_json_get(resp, "result");
         CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_compose_entity compile isError == false");
+        df_json_free(resp);
+
+        /* Phase 8 MCP tools: doomforge_code_intel, doomforge_frontier_studio, doomforge_deep_tune */
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_code_intel\",\"arguments\":{\"action\":\"complete\","
+                          "\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"rel_path\":\"scripts/main.lua\",\"line\":1,\"col\":1}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_code_intel complete");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_code_intel complete isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_frontier_studio\",\"arguments\":{\"studio\":\"playable\","
+                          "\"action\":\"list\",\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, "}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_frontier_studio list");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_frontier_studio list isError == false");
+        df_json_free(resp);
+
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"doomforge_deep_tune\",\"arguments\":{\"domain\":\"skin_matrix\","
+                          "\"action\":\"sweep_weapons_poses\",\"mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"params\":{\"slug\":\"mcp_praetor\",\"fov_deg\":105}}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_deep_tune skin_matrix");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_deep_tune skin_matrix isError == false");
+        {
+            const df_jval_t *sc = df_json_get(res, "structuredContent");
+            const df_jval_t *inner = sc ? df_json_get(sc, "result") : NULL;
+            CHECK(inner && df_json_i64(inner, "stock_weapon_count", 0) == 10 &&
+                  df_json_i64(inner, "pose_sweep_count", 0) == 24,
+                  "doomforge_deep_tune returned 10 stock weapons and 24-pose sweep");
+        }
         df_json_free(resp);
     }
 
