@@ -524,6 +524,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Dark frameless .win-controls flush at top-right of #topCommandBar");
         CHECK(receipt.find("\"maximizeToggleOk\":true") != std::string::npos, "Dark #winMax toggles windowState & hides 8 .rz resize strips");
         CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Dark zero-robot gate: 0 tris on mod.json/unlinked decl, >0 tris on real .obj");
+        CHECK(receipt.find("\"worldsViewportOk\":true") != std::string::npos, "Dark Worlds tab renders active 3D world geometry (tris > 0)");
         CHECK(receipt.find("\"webglPerfOk\":true") != std::string::npos, "Dark WebGL2 30-step orbit < 8 ms/frame with 0 /api/viewport.rgba fetches");
 
         if (receipt.find("\"tested\":true") != std::string::npos) {
@@ -601,6 +602,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock tabs");
         CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Light frameless .win-controls flush at top-right");
         CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Light zero-robot gate passed");
+        CHECK(receipt.find("\"worldsViewportOk\":true") != std::string::npos, "Light Worlds tab renders active 3D world geometry (tris > 0)");
         CHECK(receipt.find("\"webglPerfOk\":true") != std::string::npos, "Light WebGL2 30-step orbit < 8 ms/frame with 0 HTTP fetches");
 
         std::string fixed_mat = read_str_file(light_mod + "\\materials\\dead_emissive.decl");

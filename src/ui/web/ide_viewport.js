@@ -2028,6 +2028,14 @@ var DfIdeViewport = (function () {
       updateFooter();
     }
 
+    function setWorldActive(enableWorld) {
+      var on = !!enableWorld;
+      activateWorldCameraFrame(on);
+      postHost({ cmd: 'viewportSetWorldActive', active: on });
+      if (!on) st.sceneAutoFrame = true;
+      return invalidateScene(!on);
+    }
+
     function setTargetAsset(relPath, forceReload) {
       var next = String(relPath || '');
       var changed = (next !== st.targetAsset) || !!forceReload;
@@ -2826,6 +2834,7 @@ var DfIdeViewport = (function () {
       setSplitPreview: setSplitPreview,
       setPreviewFrame: setPreviewFrame,
       listGizmos: listGizmos,
+      setWorldActive: setWorldActive,
       setWorldTool: setWorldTool,
       setWorldScene: setWorldScene,
       setComposerOverlay: setComposerOverlay,

@@ -591,7 +591,9 @@
 
   function openProjectFile(relPath) {
     if (!relPath) return;
-    if (state.activeSubTab === 'visual' && state.activeDomain === 'scene') {
+    if (state.activeSubTab === 'visual' &&
+        (state.activeDomain === 'scene' ||
+         (state.activeDomain === 'world' && !/(\.world\.json|\.map)$/i.test(relPath)))) {
       switchSubTab('code');
     }
     post({ cmd: 'readFile', relPath: relPath });
@@ -1413,12 +1415,16 @@
     }
 
     if (prevDomain && prevDomain !== state.activeDomain) {
-      if (state.activeDomain !== 'world') {
-        post({ cmd: 'viewportSetWorldActive', active: false });
-      }
       if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
         window.DoomforgeViewport.setComposerOverlay('none', null);
       }
+      if (state.activeDomain === 'world') {
+        viewport.setWorldActive(true);
+      } else if (prevDomain === 'world') {
+        viewport.setWorldActive(false);
+      }
+    } else if (state.activeDomain === 'world') {
+      viewport.setWorldActive(true);
     }
 
     if (state.activeDomain === 'scene') {
@@ -2072,6 +2078,12 @@
         }
         await viewport.setOverlay('bounds', true);
         await waitFrames(200);
+        var worldsVpSt = await viewport.requestFrame();
+        if (!worldsVpSt.worldActive || worldsVpSt.tris <= 0 || !worldsVpSt.nonBlank) {
+          throw new Error('Worlds tab must render active 3D world geometry (tris > 0), got: ' + JSON.stringify(worldsVpSt));
+        }
+        receipt.worldsViewportOk = true;
+        receipt.worldsViewportTris = worldsVpSt.tris;
         if (state.hasScreenshotDir) {
           await captureNamedScreenshot('doomforge_clean_worlds_light.png');
           receipt.screenshotsCaptured.push('doomforge_clean_worlds_light.png');
@@ -2507,7 +2519,13 @@
       /* 17. Post-pipe Phase 7 1440x900 visual verification screenshots (after pipe_client finished) */
       if (state.hasScreenshotDir) {
         byId('tabDomainWorlds').click();
-        await waitFrames(8);
+        await waitFrames(40);
+        var p7WorldSt = await viewport.requestFrame();
+        if (!p7WorldSt.worldActive || p7WorldSt.tris <= 0 || !p7WorldSt.nonBlank) {
+          throw new Error('Worlds tab dark/light post-pipe render must have tris > 0, got: ' + JSON.stringify(p7WorldSt));
+        }
+        receipt.worldsViewportOk = true;
+        receipt.worldsViewportTris = p7WorldSt.tris;
         await captureNamedScreenshot(dark ? 'doomforge_phase7_world_dark.png' : 'doomforge_phase7_world_light.png');
         if (!dark) {
           var tBtn2 = document.querySelector('#workbenchMount [data-wmode="terrain"]');
@@ -2788,7 +2806,12 @@
       syncEditorHighlightAndGutter();
       mountCstTypedInspector(state.cstFields);
       renderProjectTree();
-      viewport.setTargetAsset(state.openRelPath);
+      if (state.activeDomain === 'world' && state.activeSubTab === 'visual' &&
+          !/(\.world\.json|\.map)$/i.test(state.openRelPath)) {
+        viewport.setWorldActive(true);
+      } else {
+        viewport.setTargetAsset(state.openRelPath);
+      }
       if (vscript && /\.lua$/i.test(state.openRelPath)) {
         vscript.onLuaOpened(state.openRelPath);
       }
