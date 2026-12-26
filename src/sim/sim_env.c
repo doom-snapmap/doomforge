@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "script/script_sdk.h"
+#include "sim_api_tables.h"
 
 #define SIM_PEER_REG_KEY "df_sim_peer_ptr"
 
@@ -84,7 +85,9 @@ df_sim_entity_t *df_sim_peer_find_by_sid(df_sim_peer_t *peer, uint32_t sid)
 static df_sim_entity_t *se_check_ent(lua_State *L, df_sim_peer_t *peer, int idx)
 {
     if (!lua_istable(L, idx)) return NULL;
-    lua_getfield(L, idx, "_ent_id");
+    int abs_idx = lua_absindex(L, idx);
+    lua_pushliteral(L, "_ent_id");
+    lua_rawget(L, abs_idx);
     int id = lua_isinteger(L, -1) ? (int)lua_tointeger(L, -1) : 0;
     lua_pop(L, 1);
     return df_sim_peer_find_by_id(peer, id);
@@ -170,6 +173,11 @@ df_sim_entity_t *df_sim_peer_spawn_entity(df_sim_peer_t *peer, const char *def, 
     e->reserve_ammo = 60;
     e->max_clip_cap = 30;
     e->max_reserve_cap = 300;
+    e->solid = 1;
+    e->gravity = 1.0f;
+    e->mass = 1.0f;
+    e->friction = 0.5f;
+    e->bounce = 0.0f;
     e->spawn_count = 1;
     sh_cheat_keep_end(&e->cheat_keep);
     e->lua_data_ref = LUA_NOREF;
@@ -219,9 +227,445 @@ static int l_ent_eye_position(lua_State *L)
 {
     df_sim_peer_t *peer = se_peer(L);
     df_sim_entity_t *e = se_check_ent(L, peer, 1);
-    float p[3] = {0, 0, 64.0f};
-    if (e) { p[0] = e->pos[0]; p[1] = e->pos[1]; p[2] = e->pos[2] + (e->is_player ? 68.0f : 56.0f); }
+    float p[3] = {0, 0, 56.0f};
+    if (e) { p[0] = e->pos[0]; p[1] = e->pos[1]; p[2] = e->pos[2] + 56.0f; }
     se_push_vec3(L, p);
+    return 1;
+}
+
+static int l_ent_is_solid(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e ? (e->solid != 0) : 0);
+    return 1;
+}
+
+static int l_ent_set_solid(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    if (peer->is_client) {
+        df_sim_record_authority_fault(peer, "entity:set_solid", "Client mutated entity solid state.");
+        return luaL_error(L, "realm_refuse_client: set_solid");
+    }
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    int on = lua_isnoneornil(L, 2) ? 1 : lua_toboolean(L, 2);
+    if (e) e->solid = on ? 1 : 0;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_reclaim(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    if (peer->is_client) {
+        df_sim_record_authority_fault(peer, "ai:reclaim", "Client called server-only ai:reclaim.");
+        return luaL_error(L, "realm_refuse_client: reclaim");
+    }
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->reclaimed = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_hold(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->held = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_held(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e && e->held);
+    return 1;
+}
+
+static int l_ent_release(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->held = 0;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_pull_trigger(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->trigger_pulled = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_release_trigger(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->trigger_pulled = 0;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_trigger_pulled(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e && e->trigger_pulled);
+    return 1;
+}
+
+static int l_ent_velocity_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    float v[3] = {0, 0, 0};
+    if (e) { v[0] = e->vel[0]; v[1] = e->vel[1]; v[2] = e->vel[2]; }
+    se_push_vec3(L, v);
+    return 1;
+}
+
+static int l_ent_velocity_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    if (peer->is_client) {
+        df_sim_record_authority_fault(peer, "entity:set_velocity", "Client mutated entity velocity.");
+        return luaL_error(L, "realm_refuse_client: set_velocity");
+    }
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) se_read_vec3(L, 2, e->vel);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_ang_vel_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    float v[3] = {0, 0, 0};
+    if (e) { v[0] = e->ang_vel[0]; v[1] = e->ang_vel[1]; v[2] = e->ang_vel[2]; }
+    se_push_vec3(L, v);
+    return 1;
+}
+
+static int l_ent_ang_vel_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) se_read_vec3(L, 2, e->ang_vel);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_mass_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->mass : 1.0);
+    return 1;
+}
+
+static int l_ent_mass_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->mass = (float)luaL_optnumber(L, 2, 1.0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_friction_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->friction : 0.5);
+    return 1;
+}
+
+static int l_ent_friction_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->friction = (float)luaL_optnumber(L, 2, 0.5);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_bounce_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->bounce : 0.0);
+    return 1;
+}
+
+static int l_ent_bounce_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->bounce = (float)luaL_optnumber(L, 2, 0.0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_yaw_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->yaw : 0.0);
+    return 1;
+}
+
+static int l_ent_yaw_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->yaw = (float)luaL_optnumber(L, 2, 0.0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_team_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushstring(L, e ? e->team : "TEAM_NONE");
+    return 1;
+}
+
+static int l_ent_team_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    const char *t = luaL_optstring(L, 2, "TEAM_NONE");
+    if (e) strncpy_s(e->team, sizeof(e->team), t, _TRUNCATE);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_gravity_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->gravity : 1.0);
+    return 1;
+}
+
+static int l_ent_gravity_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->gravity = (float)luaL_optnumber(L, 2, 1.0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_move_type_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushinteger(L, e ? e->move_type : 0);
+    return 1;
+}
+
+static int l_ent_move_type_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->move_type = (int)luaL_optinteger(L, 2, 0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_set_angles(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e && lua_istable(L, 2)) {
+        lua_getfield(L, 2, "pitch");
+        if (lua_isnumber(L, -1)) e->pitch = (float)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "yaw");
+        if (lua_isnumber(L, -1)) e->yaw = (float)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_ent_health_fraction(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (!e || e->max_hp <= 0.0f) { lua_pushnumber(L, 0.0); return 1; }
+    lua_pushnumber(L, (double)(e->hp / e->max_hp));
+    return 1;
+}
+
+static int l_ent_is_on_ground(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e && e->pos[2] <= 1.0f);
+    return 1;
+}
+
+static int l_ent_is_projectile(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e && strcmp(e->cls, "idProjectile") == 0);
+    return 1;
+}
+
+static int l_ent_body_count(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushinteger(L, e ? 1 : 0);
+    return 1;
+}
+
+static int l_ent_push_typed_handle(lua_State *L, int ent_id, int kind, int sub_idx)
+{
+    lua_newtable(L);
+    lua_pushinteger(L, ent_id);
+    lua_setfield(L, -2, "_ent_id");
+    lua_pushinteger(L, kind);
+    lua_setfield(L, -2, "_handle_kind");
+    if (sub_idx >= 0) {
+        lua_pushinteger(L, sub_idx);
+        lua_setfield(L, -2, "_body_idx");
+    }
+    luaL_getmetatable(L, "df_sim_entity_mt");
+    lua_setmetatable(L, -2);
+    return 1;
+}
+
+static int l_ent_physics_body(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (!e || e->removed) { lua_pushnil(L); return 1; }
+    int idx = (int)luaL_optinteger(L, 2, 0);
+    if (idx < 0) { lua_pushnil(L); return 1; }
+    return l_ent_push_typed_handle(L, e->id, DF_SIM_KIND_PHYSICS_BODY, idx);
+}
+
+static int l_ent_weapon_handle(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (!e || e->removed) { lua_pushnil(L); return 1; }
+    return l_ent_push_typed_handle(L, e->id, DF_SIM_KIND_WEAPON, -1);
+}
+
+static int l_ent_hud_element_handle(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (!e || e->removed) { lua_pushnil(L); return 1; }
+    return l_ent_push_typed_handle(L, e->id, DF_SIM_KIND_HUD_ELEMENT, -1);
+}
+
+static int l_body_index(lua_State *L)
+{
+    int idx = 0;
+    if (lua_istable(L, 1)) {
+        lua_pushliteral(L, "_body_idx");
+        lua_rawget(L, 1);
+        if (lua_isinteger(L, -1)) idx = (int)lua_tointeger(L, -1);
+        lua_pop(L, 1);
+    }
+    lua_pushinteger(L, idx);
+    return 1;
+}
+
+static int l_body_name(lua_State *L)
+{
+    lua_pushstring(L, "body_0");
+    return 1;
+}
+
+static int l_handle_owner(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (!e || e->removed) { lua_pushnil(L); return 1; }
+    df_sim_push_entity(L, peer, e->id);
+    return 1;
+}
+
+static int l_wpn_fire_mode_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushinteger(L, e ? e->weapon_fire_mode : 0);
+    return 1;
+}
+
+static int l_wpn_fire_mode_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->weapon_fire_mode = (int)luaL_optinteger(L, 2, 0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_wpn_mod_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushinteger(L, e ? e->weapon_mod : 0);
+    return 1;
+}
+
+static int l_wpn_mod_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->weapon_mod = (int)luaL_optinteger(L, 2, 0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_wpn_charge_get(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushnumber(L, e ? e->weapon_charge : 0.0);
+    return 1;
+}
+
+static int l_wpn_charge_set(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->weapon_charge = (float)luaL_optnumber(L, 2, 0.0);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_wpn_discharge(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e) e->weapon_charge = 0.0f;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_wpn_can_fire(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    lua_pushboolean(L, e && e->alive && e->aim_blend_complete && e->clip_ammo > 0);
     return 1;
 }
 
@@ -779,7 +1223,7 @@ static int l_ent_set_net_var(lua_State *L)
     return 1;
 }
 
-static int l_ent_noop_true(lua_State *L)
+static int l_cancel_handle_noop(lua_State *L)
 {
     lua_pushboolean(L, 1);
     return 1;
@@ -811,6 +1255,30 @@ void df_sim_push_entity(lua_State *L, df_sim_peer_t *peer, int ent_id)
 
 /* ---- Global namespaces (entity, ai, weapon, player, net, game, on, require) ---- */
 
+static int se_def_is_ai(df_sim_peer_t *peer, const char *def)
+{
+    if (!def || !def[0]) return 0;
+    if (_strnicmp(def, "ai/", 3) == 0 || strstr(def, "demon") != NULL) return 1;
+    if (!peer || !peer->mod_dir[0]) return 0;
+    const char *base = strrchr(def, '/');
+    base = base ? (base + 1) : def;
+    const char *base2 = strrchr(base, '\\');
+    base = base2 ? (base2 + 1) : base;
+    if (!base[0]) return 0;
+    char path[1400];
+    snprintf(path, sizeof(path), "%s\\entities\\%s.decl", peer->mod_dir, base);
+    FILE *fp = NULL;
+    if (fopen_s(&fp, path, "rb") != 0 || !fp) return 0;
+    char buf[4096];
+    size_t got = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[got] = '\0';
+    if (strstr(buf, "type enemy") != NULL || strstr(buf, "idAI2") != NULL || strstr(buf, "ai/") != NULL) {
+        return 1;
+    }
+    return 0;
+}
+
 static int l_entity_spawn(lua_State *L)
 {
     df_sim_peer_t *peer = se_peer(L);
@@ -821,7 +1289,7 @@ static int l_entity_spawn(lua_State *L)
     const char *def = luaL_checkstring(L, 1);
     float pos[3] = {0, 0, 0};
     if (!lua_isnoneornil(L, 2)) se_read_vec3(L, 2, pos);
-    int is_ai = (_strnicmp(def, "ai/", 3) == 0 || strstr(def, "demon") != NULL);
+    int is_ai = se_def_is_ai(peer, def);
     df_sim_entity_t *e = df_sim_peer_spawn_entity(peer, def, is_ai ? "idAI2" : "idEntity", 0, 0, 1, 0, pos);
     if (!e) { lua_pushnil(L); return 1; }
     df_sim_peer_dispatch(peer, "spawn", e->def, NULL, e->id, 0, 0.0);
@@ -929,16 +1397,6 @@ static int l_weapon_set_ammo_pair(lua_State *L)
 }
 
 static int l_ai_server_mutator(lua_State *L);
-
-static int l_ai_index_fallback(lua_State *L)
-{
-    const char *k = luaL_optstring(L, 2, "op");
-    char full_op[64];
-    snprintf(full_op, sizeof(full_op), "ai.%s", k);
-    lua_pushstring(L, full_op);
-    lua_pushcclosure(L, l_ai_server_mutator, 1);
-    return 1;
-}
 
 static int l_entity_destroy(lua_State *L)
 {
@@ -1058,9 +1516,9 @@ static int l_net_player_peer(lua_State *L)
 static void se_push_cancel_handle(lua_State *L)
 {
     lua_newtable(L);
-    lua_pushcfunction(L, l_ent_noop_true);
+    lua_pushcfunction(L, l_cancel_handle_noop);
     lua_setfield(L, -2, "remove");
-    lua_pushcfunction(L, l_ent_noop_true);
+    lua_pushcfunction(L, l_cancel_handle_noop);
     lua_setfield(L, -2, "cancel");
 }
 
@@ -1557,22 +2015,170 @@ static const char *k_sim_bootstrap_lua =
     "owns = function() end; uses = function() end; warn = function() end\n"
     "sdk = setmetatable({}, { __index = function(t, k) local ok, m = pcall(require, k); if ok then rawset(t, k, m); return m end; return nil end })\n";
 
+static const char *se_article(const char *word)
+{
+    if (!word || !word[0]) return "a";
+    char c = word[0];
+    if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' ||
+        c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U') {
+        return "an";
+    }
+    return "a";
+}
+
+static int se_class_to_kind(const char *cls)
+{
+    if (!cls || !cls[0]) return DF_SIM_KIND_ENTITY;
+    for (int i = 0; i < DF_SIM_KIND_COUNT; i++) {
+        if (k_sim_kinds[i].is_entity && strcmp(k_sim_kinds[i].engine_class, cls) == 0) {
+            return i;
+        }
+    }
+    if (strcmp(cls, "idAI") == 0) return DF_SIM_KIND_AI;
+    return DF_SIM_KIND_ENTITY;
+}
+
+static int se_kind_inherits(int kind, int ancestor)
+{
+    for (int k = kind; k >= 0 && k < DF_SIM_KIND_COUNT; k = k_sim_kinds[k].parent) {
+        if (k == ancestor) return 1;
+    }
+    return 0;
+}
+
+static const df_sim_method_row_t *se_find_method_for_kind(const char *name, int kind)
+{
+    if (!name || !name[0]) return NULL;
+    int lo = 0, hi = DF_SIM_METHOD_COUNT - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int cmp = strcmp(k_sim_methods[mid].name, name);
+        if (cmp < 0) lo = mid + 1;
+        else if (cmp > 0) hi = mid - 1;
+        else {
+            int first = mid;
+            while (first > 0 && strcmp(k_sim_methods[first - 1].name, name) == 0) first--;
+            for (int i = first; i < DF_SIM_METHOD_COUNT && strcmp(k_sim_methods[i].name, name) == 0; i++) {
+                if (se_kind_inherits(kind, k_sim_methods[i].kind)) {
+                    return &k_sim_methods[i];
+                }
+            }
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+static const df_sim_method_row_t *se_find_any_method(const char *name)
+{
+    if (!name || !name[0]) return NULL;
+    int lo = 0, hi = DF_SIM_METHOD_COUNT - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int cmp = strcmp(k_sim_methods[mid].name, name);
+        if (cmp < 0) lo = mid + 1;
+        else if (cmp > 0) hi = mid - 1;
+        else {
+            while (mid > 0 && strcmp(k_sim_methods[mid - 1].name, name) == 0) mid--;
+            return &k_sim_methods[mid];
+        }
+    }
+    return NULL;
+}
+
+static int l_ent_wrong_kind(lua_State *L)
+{
+    const char *mname = lua_tostring(L, lua_upvalueindex(1));
+    const char *owner_label = lua_tostring(L, lua_upvalueindex(2));
+    const char *actual_cls = lua_tostring(L, lua_upvalueindex(3));
+    return luaL_error(L, "\"%s\" is %s %s call; this is %s %s",
+                      mname ? mname : "?",
+                      se_article(owner_label), owner_label ? owner_label : "entity",
+                      se_article(actual_cls), actual_cls ? actual_cls : "idEntity");
+}
+
+static int l_ent_verified_stub(lua_State *L)
+{
+    df_sim_peer_t *peer = se_peer(L);
+    const char *mname = lua_tostring(L, lua_upvalueindex(1));
+    int realm = (int)lua_tointeger(L, lua_upvalueindex(2));
+    int is_query = (int)lua_tointeger(L, lua_upvalueindex(3));
+    if (realm == 0 && peer && peer->is_client && !is_query) {
+        df_sim_record_authority_fault(peer, mname ? mname : "method", "Client called server-only method.");
+        return luaL_error(L, "realm_refuse_client: %s", mname ? mname : "method");
+    }
+    if (is_query) lua_pushnil(L);
+    else lua_pushboolean(L, 1);
+    return 1;
+}
+
 static int l_ent_fallback_index(lua_State *L)
 {
-    /* First look up explicit C entity method table */
-    luaL_getmetatable(L, "df_sim_entity_methods");
+    df_sim_peer_t *peer = se_peer(L);
+    if (lua_type(L, 2) != LUA_TSTRING) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const char *mname = lua_tostring(L, 2);
+
+    /* Determine handle kind strictly from _handle_kind or entity engine class (rawget avoids __index recursion). */
+    int kind = -1;
+    if (lua_istable(L, 1)) {
+        lua_pushliteral(L, "_handle_kind");
+        lua_rawget(L, 1);
+        if (lua_isinteger(L, -1)) {
+            kind = (int)lua_tointeger(L, -1);
+        }
+        lua_pop(L, 1);
+    }
+    if (kind < 0 || kind >= DF_SIM_KIND_COUNT) {
+        df_sim_entity_t *e = se_check_ent(L, peer, 1);
+        kind = se_class_to_kind(e ? e->cls : "idEntity");
+    }
+
+    const df_sim_method_row_t *row = se_find_method_for_kind(mname, kind);
+    if (!row) {
+        const df_sim_method_row_t *other = se_find_any_method(mname);
+        if (other) {
+            /* Exists on a different handle kind: raise real Snapmap+ wrong-kind Lua error. */
+            lua_pushstring(L, mname);
+            lua_pushstring(L, k_sim_kinds[other->kind].label);
+            lua_pushstring(L, k_sim_kinds[kind].engine_class);
+            lua_pushcclosure(L, l_ent_wrong_kind, 3);
+            return 1;
+        }
+        /* Nonexistent method: return nil so Lua raises a runtime error instead of silently returning true. */
+        lua_pushnil(L);
+        return 1;
+    }
+
+    /* Check bespoke C method table for the resolved handle kind chain. */
+    const char *tbl_name = "df_sim_entity_methods";
+    if (kind == DF_SIM_KIND_PHYSICS_BODY) tbl_name = "df_sim_body_methods";
+    else if (kind == DF_SIM_KIND_WEAPON || kind == DF_SIM_KIND_ITEM) tbl_name = "df_sim_weapon_methods";
+    else if (kind == DF_SIM_KIND_PLAYER) tbl_name = "df_sim_player_methods";
+    else if (kind == DF_SIM_KIND_AI) tbl_name = "df_sim_ai_methods";
+
+    luaL_getmetatable(L, tbl_name);
     lua_pushvalue(L, 2);
     lua_rawget(L, -2);
     if (!lua_isnil(L, -1)) return 1;
     lua_pop(L, 2);
 
-    /* Permissive read-only fallback for auxiliary query methods */
-    const char *mname = lua_tostring(L, 2);
-    if (mname && (strcmp(mname, "angles") == 0 || strcmp(mname, "view_angles") == 0)) {
-        lua_pushcfunction(L, l_ent_noop_true);
-        /* Return Angles(0,0,0) */
+    /* Fall back to base entity methods for entity-derived kinds only. */
+    if (k_sim_kinds[kind].is_entity && strcmp(tbl_name, "df_sim_entity_methods") != 0) {
+        luaL_getmetatable(L, "df_sim_entity_methods");
+        lua_pushvalue(L, 2);
+        lua_rawget(L, -2);
+        if (!lua_isnil(L, -1)) return 1;
+        lua_pop(L, 2);
     }
-    lua_pushcfunction(L, l_ent_noop_true);
+
+    /* Valid Snapmap+ API method without bespoke sim state: typed realm-aware stub. */
+    lua_pushstring(L, mname);
+    lua_pushinteger(L, row->realm);
+    lua_pushinteger(L, row->is_query);
+    lua_pushcclosure(L, l_ent_verified_stub, 3);
     return 1;
 }
 
@@ -1669,76 +2275,154 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
     lua_pushcfunction(L, l_custom_require);
     lua_setglobal(L, "require");
 
-    /* Entity method table + metatable */
-    static const luaL_Reg ent_methods[] = {
+    /* Kind-scoped C method tables (checked strictly against sim_api_tables.h). */
+    static const luaL_Reg entity_methods[] = {
         { "position", l_ent_position },
-        { "eye_position", l_ent_eye_position },
         { "set_position", l_ent_set_position },
-        { "place", l_ent_set_position },
-        { "velocity", l_ent_position },
-        { "set_velocity", l_ent_set_position },
+        { "velocity", l_ent_velocity_get },
+        { "set_velocity", l_ent_velocity_set },
         { "angles", l_ent_angles },
-        { "view_angles", l_ent_angles },
+        { "set_angles", l_ent_set_angles },
+        { "yaw", l_ent_yaw_get },
+        { "set_yaw", l_ent_yaw_set },
         { "axis", l_ent_axis },
         { "bounds", l_ent_bounds },
         { "distance", l_ent_distance },
         { "health", l_ent_health },
         { "max_health", l_ent_max_health },
         { "set_health", l_ent_set_health },
+        { "health_fraction", l_ent_health_fraction },
         { "alive", l_ent_alive },
         { "exists", l_ent_exists },
         { "remove", l_ent_remove },
-        { "destroy", l_ent_remove },
         { "definition", l_ent_definition },
         { "class", l_ent_class },
         { "is_player", l_ent_is_player },
-        { "slot", l_ent_slot },
-        { "player_slot", l_ent_slot },
+        { "is_projectile", l_ent_is_projectile },
+        { "is_solid", l_ent_is_solid },
+        { "set_solid", l_ent_set_solid },
+        { "team", l_ent_team_get },
+        { "set_team", l_ent_team_set },
+        { "body_count", l_ent_body_count },
+        { "physics_body", l_ent_physics_body },
+        { "mass", l_ent_mass_get },
+        { "set_mass", l_ent_mass_set },
+        { "friction", l_ent_friction_get },
+        { "set_friction", l_ent_friction_set },
+        { "bounce", l_ent_bounce_get },
+        { "set_bounce", l_ent_bounce_set },
         { "spawn_id", l_ent_spawn_id },
         { "data", l_ent_data },
+        { "damage", l_ent_damage },
+        { "force_animation", l_ent_force_animation },
+        { "animation_state", l_ent_force_animation },
+        { "current_animation", l_ent_current_animation },
+        { "animation_event", l_ent_animation_event },
+        { "set", l_ent_set_field },
+        { "get", l_ent_get_field },
+        { "tag", l_ent_tag },
+        { "tag_frame", l_ent_tag },
+        { "net_var", l_ent_net_var },
+        { "set_net_var", l_ent_set_net_var },
+        { NULL, NULL }
+    };
+    static const luaL_Reg ai_methods[] = {
+        { "eye_position", l_ent_eye_position },
         { "enemy", l_ent_enemy },
         { "set_enemy", l_ent_set_enemy },
         { "move_to", l_ent_move_to },
         { "move_to_entity", l_ent_move_to },
         { "pursue", l_ent_move_to },
-        { "damage", l_ent_damage },
-        { "damage_hit", l_ent_damage },
-        { "force_animation", l_ent_force_animation },
-        { "force_animation_via", l_ent_force_animation },
-        { "animation_state", l_ent_force_animation },
-        { "play_anim", l_ent_force_animation },
-        { "current_animation", l_ent_current_animation },
-        { "animation_event", l_ent_animation_event },
+        { "reclaim", l_ent_reclaim },
+        { "hold", l_ent_hold },
+        { "held", l_ent_held },
+        { "release", l_ent_release },
+        { "pull_trigger", l_ent_pull_trigger },
+        { "release_trigger", l_ent_release_trigger },
+        { "trigger_pulled", l_ent_trigger_pulled },
         { "equip", l_ent_equip },
-        { "hands_play_action", l_ent_hands_play_action },
         { "fire", l_ent_fire },
-        { "launch", l_ent_fire },
-        { "give_weapon", l_ent_give_weapon },
-        { "set_ammo", l_ent_set_ammo },
-        { "set_clip_ammo", l_ent_set_clip_ammo },
-        { "ammo", l_ent_ammo },
-        { "clip_ammo", l_ent_clip_ammo },
-        { "weapon_ammo", l_ent_clip_ammo },
-        { "weapon", l_ent_active_weapon },
-        { "active_weapon", l_ent_active_weapon },
-        { "weapon_magazine", l_ent_weapon_magazine },
-        { "hands_state", l_ent_hands_state },
-        { "set_cheat", l_ent_set_cheat },
-        { "set", l_ent_set_field },
-        { "set_field", l_ent_set_field },
-        { "get", l_ent_get_field },
-        { "get_field", l_ent_get_field },
-        { "tag", l_ent_tag },
-        { "tag_frame", l_ent_tag },
-        { "net_var", l_ent_net_var },
-        { "set_net_var", l_ent_set_net_var },
-        { "skin", l_ent_skin },
-        { "set_skin", l_ent_set_skin },
+        { "is_on_ground", l_ent_is_on_ground },
+        { "force_animation_via", l_ent_force_animation },
         { NULL, NULL }
     };
-    luaL_newmetatable(L, "df_sim_entity_methods");
-    luaL_setfuncs(L, ent_methods, 0);
-    lua_pop(L, 1);
+    static const luaL_Reg player_methods[] = {
+        { "slot", l_ent_slot },
+        { "view_angles", l_ent_angles },
+        { "set_view_angles", l_ent_set_angles },
+        { "gravity", l_ent_gravity_get },
+        { "set_gravity", l_ent_gravity_set },
+        { "move_type", l_ent_move_type_get },
+        { "set_move_type", l_ent_move_type_set },
+        { "is_on_ground", l_ent_is_on_ground },
+        { "hands_play_action", l_ent_hands_play_action },
+        { "hands_state", l_ent_hands_state },
+        { "give_weapon", l_ent_give_weapon },
+        { "weapon", l_ent_weapon_handle },
+        { "active_weapon", l_ent_active_weapon },
+        { "weapon_magazine", l_ent_weapon_magazine },
+        { "weapon_ammo", l_ent_clip_ammo },
+        { "set_weapon_ammo", l_ent_set_ammo },
+        { "weapon_fire_mode", l_wpn_fire_mode_get },
+        { "set_weapon_fire_mode", l_wpn_fire_mode_set },
+        { "weapon_mod", l_wpn_mod_get },
+        { "set_weapon_mod", l_wpn_mod_set },
+        { "weapon_charge", l_wpn_charge_get },
+        { "set_weapon_charge", l_wpn_charge_set },
+        { "weapon_can_fire", l_wpn_can_fire },
+        { "discharge_weapon_charge", l_wpn_discharge },
+        { "hud_element", l_ent_hud_element_handle },
+        { "skin", l_ent_skin },
+        { "set_skin", l_ent_set_skin },
+        { "respawn", l_player_respawn },
+        { NULL, NULL }
+    };
+    static const luaL_Reg body_methods[] = {
+        { "body_index", l_body_index },
+        { "body_name", l_body_name },
+        { "owner", l_handle_owner },
+        { "position", l_ent_position },
+        { "set_position", l_ent_set_position },
+        { "velocity", l_ent_velocity_get },
+        { "set_velocity", l_ent_velocity_set },
+        { "angular_velocity", l_ent_ang_vel_get },
+        { "set_angular_velocity", l_ent_ang_vel_set },
+        { "angles", l_ent_angles },
+        { "set_angles", l_ent_set_angles },
+        { "mass", l_ent_mass_get },
+        { "set_mass", l_ent_mass_set },
+        { "friction", l_ent_friction_get },
+        { "set_friction", l_ent_friction_set },
+        { "bounce", l_ent_bounce_get },
+        { "set_bounce", l_ent_bounce_set },
+        { "is_on_ground", l_ent_is_on_ground },
+        { "exists", l_ent_exists },
+        { "class", l_ent_class },
+        { "get", l_ent_get_field },
+        { "set", l_ent_set_field },
+        { NULL, NULL }
+    };
+    static const luaL_Reg weapon_methods[] = {
+        { "owner", l_handle_owner },
+        { "weapon_fire_mode", l_wpn_fire_mode_get },
+        { "set_weapon_fire_mode", l_wpn_fire_mode_set },
+        { "weapon_mod", l_wpn_mod_get },
+        { "set_weapon_mod", l_wpn_mod_set },
+        { "weapon_charge", l_wpn_charge_get },
+        { "set_weapon_charge", l_wpn_charge_set },
+        { "weapon_can_fire", l_wpn_can_fire },
+        { "discharge_weapon_charge", l_wpn_discharge },
+        { "exists", l_ent_exists },
+        { "class", l_ent_class },
+        { "get", l_ent_get_field },
+        { "set", l_ent_set_field },
+        { NULL, NULL }
+    };
+    luaL_newmetatable(L, "df_sim_entity_methods"); luaL_setfuncs(L, entity_methods, 0); lua_pop(L, 1);
+    luaL_newmetatable(L, "df_sim_ai_methods");     luaL_setfuncs(L, ai_methods, 0);     lua_pop(L, 1);
+    luaL_newmetatable(L, "df_sim_player_methods"); luaL_setfuncs(L, player_methods, 0); lua_pop(L, 1);
+    luaL_newmetatable(L, "df_sim_body_methods");   luaL_setfuncs(L, body_methods, 0);   lua_pop(L, 1);
+    luaL_newmetatable(L, "df_sim_weapon_methods"); luaL_setfuncs(L, weapon_methods, 0); lua_pop(L, 1);
 
     luaL_newmetatable(L, "df_sim_entity_mt");
     lua_pushcfunction(L, l_ent_fallback_index);
@@ -1800,10 +2484,7 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
         lua_pushcclosure(L, l_ai_server_mutator, 1);
         lua_setfield(L, -2, ai_ops[i]);
     }
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "destructible");
-    lua_newtable(L);
-    lua_pushcfunction(L, l_ai_index_fallback); lua_setfield(L, -2, "__index");
-    lua_setmetatable(L, -2);
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "destructible");
     lua_setglobal(L, "ai");
 
     /* weapon.* */
@@ -1814,17 +2495,17 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
     lua_pushcfunction(L, l_ent_fire); lua_setfield(L, -2, "fire_projectile");
     lua_pushcfunction(L, l_weapon_fire); lua_setfield(L, -2, "hitscan");
     lua_pushcfunction(L, l_weapon_set_ammo_pair); lua_setfield(L, -2, "set_ammo");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "register");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "set_weapon_spread_response");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "set_first_person_weapon_tracers");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "register");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "set_weapon_spread_response");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "set_first_person_weapon_tracers");
     lua_setglobal(L, "weapon");
 
     /* console.* */
     lua_newtable(L);
     lua_pushcfunction(L, l_console_set); lua_setfield(L, -2, "set");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "get");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "command");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "variable");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "get");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "command");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "variable");
     lua_setglobal(L, "console");
 
     /* net.* */
@@ -1847,7 +2528,7 @@ int df_sim_peer_init(df_sim_peer_t *peer, int is_client, int coop_mode,
     lua_pushcfunction(L, l_net_var); lua_setfield(L, -2, "get_var");
     lua_pushcfunction(L, l_net_set_var); lua_setfield(L, -2, "set_var");
     lua_pushcfunction(L, l_net_on_var); lua_setfield(L, -2, "on_var");
-    lua_pushcfunction(L, l_ent_noop_true); lua_setfield(L, -2, "show_message");
+    lua_pushcfunction(L, l_cancel_handle_noop); lua_setfield(L, -2, "show_message");
     lua_setglobal(L, "net");
 
     /* Spawn default players (slot 0, and slot 1 if coop_mode). */

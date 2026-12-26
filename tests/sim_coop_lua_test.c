@@ -270,7 +270,7 @@ int main(void)
                    "on.map_start(function()\n"
                    "    local p = player.get(1)\n"
                    "    weapon.equip(p, \"mods/simtst01/plasma_rifle\")\n"
-                   "    p:play_anim(\"fire\")\n"
+                   "    p:force_animation(\"fire\")\n"
                    "end)\n"
                    "on.anim_event(\"ae_sound\", function(ent, arg)\n"
                    "    if arg == \"SND_FIRE\" then frame_ev_seen = true end\n"
@@ -342,7 +342,7 @@ int main(void)
                    "    end\n"
                    "    if net.is_client() and demon_ent then\n"
                    "        local lp = player.local_player()\n"
-                   "        assert(lp:player_slot() == 1)\n"
+                   "        assert(lp:slot() == 1)\n"
                    "        assert(net.player_peer(player.get(1)) == nil)\n"
                    "        ui.hud_notify(\"Target acquired\")\n"
                    "    end\n"
@@ -450,7 +450,7 @@ int main(void)
                    "        weapon.set_ammo(p, -4, 50)\n"
                    "        weapon.set_ammo(p, 999, 9999)\n"
                    "        player.give_weapon(p, \"weapon/illegal_unregistered_bfg\")\n"
-                   "        pcall(function() p:set_field(\"godmode\", true) end)\n"
+                   "        pcall(function() p:set(\"godmode\", true) end)\n"
                    "    end\n"
                    "end)\n");
     {
@@ -465,6 +465,141 @@ int main(void)
         CHECK(has_diag_code(&diags, "L6_CHEAT_AMMO_CAP_EXCEEDED"), "Flagged L6_CHEAT_AMMO_CAP_EXCEEDED");
         CHECK(has_diag_code(&diags, "L6_CHEAT_INVALID_LOADOUT_WEAPON"), "Flagged L6_CHEAT_INVALID_LOADOUT_WEAPON");
         CHECK(has_diag_code(&diags, "L6_CHEAT_ILLEGAL_PLAYER_FLAG"), "Flagged L6_CHEAT_ILLEGAL_PLAYER_FLAG");
+        df_diag_list_free(&diags);
+    }
+
+    /* -------------------------------------------------------------------------
+     * TEST 7: Strict Nonexistent Method Rejection & Real Entity :is_solid()
+     * ------------------------------------------------------------------------- */
+    write_file_str(mod_dir, "scripts/main.lua",
+                   "api = 1\n"
+                   "on.map_start(function()\n"
+                   "    local p = player.get(1)\n"
+                   "    assert(p:is_solid() == true)\n"
+                   "    p:set_solid(false)\n"
+                   "    assert(p:is_solid() == false)\n"
+                   "    p:no_such_method_xyz()\n"
+                   "end)\n");
+    {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        df_sim_opts_t opts = { 5, 1, 0, 0, 606 };
+        df_sim_report_t rep;
+        int ok = df_sim_mod(&core, mod_dir, &opts, &rep, &diags);
+        CHECK(ok == 0, "Nonexistent method call fails df_sim_mod instead of returning true");
+        CHECK(has_diag_code(&diags, "L5_LUA_CALLBACK_ERROR"), "Flagged L5_LUA_CALLBACK_ERROR on nonexistent method");
+        df_diag_list_free(&diags);
+    }
+
+    /* Also prove bogus ai.* fallback is gone */
+    write_file_str(mod_dir, "scripts/main.lua",
+                   "api = 1\n"
+                   "on.map_start(function()\n"
+                   "    ai.nonexistent_helper()\n"
+                   "end)\n");
+    {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        df_sim_opts_t opts = { 5, 1, 0, 0, 607 };
+        df_sim_report_t rep;
+        int ok = df_sim_mod(&core, mod_dir, &opts, &rep, &diags);
+        CHECK(ok == 0, "Nonexistent ai.* call fails df_sim_mod");
+        CHECK(has_diag_code(&diags, "L5_LUA_CALLBACK_ERROR"), "Flagged L5_LUA_CALLBACK_ERROR on nonexistent ai.*");
+        df_diag_list_free(&diags);
+    }
+
+    /* -------------------------------------------------------------------------
+     * TEST 8: Strict Kind Boundary (AI-only calls rejected on idPlayer, pass on idAI2)
+     * ------------------------------------------------------------------------- */
+    write_file_str(mod_dir, "scripts/main.lua",
+                   "api = 1\n"
+                   "on.map_start(function()\n"
+                   "    local p = player.get(1)\n"
+                   "    local d = entity.spawn(\"ai/imp\", { x = 100, y = 0, z = 0 })\n"
+                   "    local eye = d:eye_position()\n"
+                   "    assert(type(eye) == \"table\" and eye.z > 0)\n"
+                   "    assert(d:reclaim() == true)\n"
+                   "    assert(d:set_enemy(p) == true)\n"
+                   "    assert(d:move_to({ x = 200, y = 0, z = 0 }) == true)\n"
+                   "    -- Verify all 4 demon-only calls fail strictly on idPlayer\n"
+                   "    local calls = { \"eye_position\", \"reclaim\", \"set_enemy\", \"move_to\" }\n"
+                   "    for i = 1, #calls do\n"
+                   "        local name = calls[i]\n"
+                   "        local ok, err = pcall(function() return p[name](p) end)\n"
+                   "        assert(not ok, name .. \" must fail on idPlayer\")\n"
+                   "        assert(string.find(tostring(err), \"demon call; this is an idPlayer\", 1, true) ~= nil,\n"
+                   "               \"unexpected error for \" .. name .. \": \" .. tostring(err))\n"
+                   "    end\n"
+                   "    -- Also verify physics_body and weapon typed handles enforce boundaries\n"
+                   "    local b = p:physics_body(0)\n"
+                   "    assert(b:body_index() == 0)\n"
+                   "    local bok, berr = pcall(function() return b:eye_position() end)\n"
+                   "    assert(not bok and string.find(tostring(berr), \"demon call; this is an idPhysics\", 1, true) ~= nil)\n"
+                   "    local w = p:weapon()\n"
+                   "    assert(w:weapon_fire_mode() == 0)\n"
+                   "    local wok, werr = pcall(function() return w:eye_position() end)\n"
+                   "    assert(not wok and string.find(tostring(werr), \"demon call; this is an idWeapon\", 1, true) ~= nil)\n"
+                   "end)\n");
+    {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        df_sim_opts_t opts = { 10, 1, 0, 0, 707 };
+        df_sim_report_t rep;
+        int ok = df_sim_mod(&core, mod_dir, &opts, &rep, &diags);
+        CHECK(ok == 1, "AI-only calls pass on idAI2 and raise exact wrong-kind errors on idPlayer/idPhysics/idWeapon");
+        df_diag_list_free(&diags);
+    }
+
+    /* Direct un-caught :eye_position() on idPlayer must fail df_sim_mod */
+    write_file_str(mod_dir, "scripts/main.lua",
+                   "api = 1\n"
+                   "on.map_start(function()\n"
+                   "    player.get(1):eye_position()\n"
+                   "end)\n");
+    {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        df_sim_opts_t opts = { 5, 1, 0, 0, 708 };
+        df_sim_report_t rep;
+        int ok = df_sim_mod(&core, mod_dir, &opts, &rep, &diags);
+        CHECK(ok == 0, "Uncaught player:eye_position() fails df_sim_mod");
+        int saw_msg = 0;
+        for (size_t i = 0; i < diags.count; i++) {
+            if (diags.items[i].message && strstr(diags.items[i].message, "demon call; this is an idPlayer")) {
+                saw_msg = 1;
+            }
+        }
+        CHECK(saw_msg == 1, "Diagnostic reports exact demon call; this is an idPlayer error");
+        df_diag_list_free(&diags);
+    }
+
+    /* -------------------------------------------------------------------------
+     * TEST 9: All 18 Snapmap+ SDK Lua kits load and step cleanly under strict parity
+     * ------------------------------------------------------------------------- */
+    write_file_str(mod_dir, "scripts/main.lua",
+                   "api = 1\n"
+                   "local kits = {\n"
+                   "    \"campaign\", \"combat\", \"enemy\", \"enemy_archetype\", \"enemy_locomotion\",\n"
+                   "    \"enemy_phase\", \"enemy_placement\", \"enemy_probe\", \"enemy_snapmap\",\n"
+                   "    \"enemy_status\", \"enemy_target\", \"enemy_weapon\", \"frontier\", \"hud\",\n"
+                   "    \"playable\", \"player\", \"weapon\", \"world\"\n"
+                   "}\n"
+                   "for i = 1, #kits do\n"
+                   "    local mod = require(kits[i])\n"
+                   "    assert(type(mod) == \"table\", \"SDK kit failed to load: \" .. kits[i])\n"
+                   "end\n");
+    {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        df_sim_opts_t opts = { 30, 1, 0, 0, 808 };
+        df_sim_report_t rep;
+        int ok = df_sim_mod(&core, mod_dir, &opts, &rep, &diags);
+        if (!ok) {
+            for (size_t i = 0; i < diags.count; i++) {
+                fprintf(stderr, "  SDK sim diag [%s]: %s\n", diags.items[i].code, diags.items[i].message);
+            }
+        }
+        CHECK(ok == 1, "All 18 Snapmap+ SDK Lua kits load and pass strict engine-parity simulation");
         df_diag_list_free(&diags);
     }
 

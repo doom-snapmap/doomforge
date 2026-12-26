@@ -491,11 +491,10 @@ static std::string resolve_valid_companion_base(df_core_ctx_t *core, const std::
 {
     std::vector<std::string> cands;
     if (!requested.empty()) cands.push_back(to_lower_ascii(requested));
+    cands.push_back("ai/demon/imp_coop");
     cands.push_back("snapmaps/ai/imp");
     cands.push_back("snapmaps/ai/soldier_blaster");
-    cands.push_back("ai/fodder/imp");
-    cands.push_back("snapmaps/props/new/barrel01");
-    cands.push_back("prop/static");
+    cands.push_back("ai/demon/hellknight_coop");
 
     if (core && core->has_doom_install) {
         for (const auto &c : cands) {
@@ -503,7 +502,7 @@ static std::string resolve_valid_companion_base(df_core_ctx_t *core, const std::
             if (df_core_stock_exists(core, req.c_str())) return c;
         }
     }
-    return !requested.empty() ? to_lower_ascii(requested) : std::string("snapmaps/props/new/barrel01");
+    return !requested.empty() ? to_lower_ascii(requested) : std::string("ai/demon/imp_coop");
 }
 
 static bool is_text_mod_file(const std::string &rel)

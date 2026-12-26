@@ -401,56 +401,11 @@ void build_narrative_template_doc(const std::string &slug, const std::string &su
     doc.set("codex", std::move(codex_arr));
 }
 
-/* Synthesize clean 48 kHz mono/stereo PCM for Wwise v113 .wem/.bnk cooking */
-void synthesize_narrative_pcm(const std::string &tag, double duration_s, bool stereo_music,
-                              std::vector<int16_t> &out_samples, uint16_t &out_ch, size_t &out_frames)
+static bool is_abs_path_ascii(const std::string &p)
 {
-    const uint32_t sr = 48000u;
-    duration_s = std::clamp(duration_s, 0.30, 4.0);
-    out_ch = stereo_music ? 2u : 1u;
-    out_frames = static_cast<size_t>(std::llround(duration_s * static_cast<double>(sr)));
-    if (out_frames < 4800u) out_frames = 4800u;
-    out_samples.resize(out_frames * static_cast<size_t>(out_ch));
-
-    std::string low = to_lower_ascii(tag);
-    double f0 = 110.0;
-    double f1 = 165.0;
-    double mod_hz = 2.0;
-    if (low.find("boss") != std::string::npos) { f0 = 73.42; f1 = 110.0; mod_hz = 6.0; }
-    else if (low.find("heavy") != std::string::npos) { f0 = 82.41; f1 = 123.47; mod_hz = 5.0; }
-    else if (low.find("combat") != std::string::npos) { f0 = 98.00; f1 = 146.83; mod_hz = 4.0; }
-    else if (low.find("suspense") != std::string::npos) { f0 = 123.47; f1 = 174.61; mod_hz = 2.5; }
-    else if (!stereo_music) { f0 = 145.0; f1 = 290.0; mod_hz = 5.5; }
-
-    double dur = static_cast<double>(out_frames) / static_cast<double>(sr);
-    double c0 = std::max(1.0, std::round(f0 * dur)) / dur;
-    double c1 = std::max(1.0, std::round(f1 * dur)) / dur;
-    double cm = std::max(1.0, std::round(mod_hz * dur)) / dur;
-
-    for (size_t i = 0; i < out_frames; ++i) {
-        double t = static_cast<double>(i) / static_cast<double>(sr);
-        double env = stereo_music
-            ? (0.65 + 0.35 * std::sin(2.0 * kPi * cm * t))
-            : std::max(0.08, 0.50 + 0.45 * std::sin(2.0 * kPi * cm * t) * std::cos(2.0 * kPi * 1.3 * t));
-        if (!stereo_music) {
-            if (i < 960u) env *= static_cast<double>(i) / 960.0;
-            else if (i + 1600u > out_frames) env *= static_cast<double>(out_frames - i) / 1600.0;
-        }
-        double sig_l = (0.58 * std::sin(2.0 * kPi * c0 * t) +
-                        0.28 * std::sin(2.0 * kPi * c1 * t) +
-                        0.14 * std::sin(4.0 * kPi * c0 * t)) * env * 0.65;
-        int16_t sl = static_cast<int16_t>(std::clamp(static_cast<int>(std::llround(sig_l * 32767.0)), -32767, 32767));
-        if (out_ch == 1u) {
-            out_samples[i] = sl;
-        } else {
-            double sig_r = (0.58 * std::sin(2.0 * kPi * c0 * t) +
-                            0.28 * std::sin(2.0 * kPi * c1 * t - 0.25) +
-                            0.14 * std::sin(4.0 * kPi * c0 * t + 0.20)) * env * 0.65;
-            int16_t sr_v = static_cast<int16_t>(std::clamp(static_cast<int>(std::llround(sig_r * 32767.0)), -32767, 32767));
-            out_samples[i * 2u + 0u] = sl;
-            out_samples[i * 2u + 1u] = sr_v;
-        }
-    }
+    if (p.size() >= 3u && std::isalpha(static_cast<unsigned char>(p[0])) && p[1] == ':' &&
+        (p[2] == '\\' || p[2] == '/')) return true;
+    return (!p.empty() && (p[0] == '\\' || p[0] == '/'));
 }
 
 JVal evaluate_narrative_preview_dom(const char *mod_dir_opt, const JVal &doc, df_diag_list_t *diags)
@@ -811,7 +766,8 @@ std::string build_narrative_lua_script(const std::string &slug, const std::strin
         "local g_combat_enter_acc = 0.0\n"
         "local g_combat_exit_acc = 0.0\n"
         "local g_in_combat = false\n"
-        "local g_comms_until = -1.0\n\n"
+        "local g_comms_until = -1.0\n"
+        "local g_comms_shown_for = nil\n\n"
         "local function resolve_local_subtitle()\n"
         "    local lang = \"english\"\n"
         "    if type(platform) == \"function\" then\n"
@@ -921,13 +877,10 @@ std::string build_narrative_lua_script(const std::string &slug, const std::strin
         "    end\n"
         "    local now_t = (game and type(game.real_time) == \"function\") and game.real_time() or 0.0\n"
         "    local deadline = tonumber(net.var(COMMS_STATE_VAR)) or g_comms_until\n"
-        "    if hud and deadline and now_t <= deadline then\n"
-        "        local sub_line = resolve_local_subtitle()\n"
-        "        if type(hud.box) == \"function\" then\n"
-        "            hud.box(240, 588, 800, 76, 0.04, 0.07, 0.11, 0.84)\n"
-        "        end\n"
-        "        if type(hud.text) == \"function\" then\n"
-        "            hud.text(260, 600, SPEAKER_NAME .. \": \" .. sub_line, 0.90, 0.92, 0.96, 1.0, 0.98)\n"
+        "    if deadline and now_t <= deadline and g_comms_shown_for ~= deadline then\n"
+        "        g_comms_shown_for = deadline\n"
+        "        if ui and type(ui.hud_notify) == \"function\" then\n"
+        "            ui.hud_notify(SPEAKER_NAME .. \": \" .. resolve_local_subtitle())\n"
         "        end\n"
         "    end\n"
         "end)\n\n"
@@ -1043,21 +996,26 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
     std::vector<PendingEvent> bnk_events;
     std::vector<std::string> lua_stem_events;
 
-    auto cook_stem_or_line_wem = [&](const std::string &ev_name, const std::string &tag,
-                                     double dur_s, bool stereo_loop, float gain_db, float max_dist) -> bool {
-        std::vector<int16_t> samples;
-        uint16_t ch = 1u;
-        size_t frames = 0u;
-        synthesize_narrative_pcm(tag, dur_s, stereo_loop, samples, ch, frames);
+    auto cook_wav_file_to_wem = [&](const std::string &ev_name, const std::string &wav_rel_in,
+                                  bool stereo_loop, float gain_db, float max_dist) -> bool {
+        std::string wav_rel = norm_rel_fwd(wav_rel_in);
+        std::string wav_abs = is_abs_path_ascii(wav_rel) ? wav_rel : join_win_path(mod_dir, wav_rel);
+        if (wav_rel.empty() || !file_exists_abs(wav_abs)) {
+            char emsg[512];
+            std::snprintf(emsg, sizeof(emsg),
+                          "Audio source file '%s' for event '%s' does not exist on disk. "
+                          "Supply a real .wav file or a stock DOOM 2016 soundEvent name.",
+                          wav_rel.c_str(), ev_name.c_str());
+            df_diag_add(diags, 3, DF_SEV_ERROR, "DF_AUDIO_SOURCE_MISSING",
+                        wav_rel.empty() ? sidecar_rel.c_str() : wav_rel.c_str(), 0, emsg);
+            return false;
+        }
 
         df_audio_pcm_t pcm{};
-        pcm.samples = samples.data();
-        pcm.frame_count = frames;
-        pcm.sample_rate = 48000u;
-        pcm.channels = ch;
+        if (!df_audio_decode_file(wav_abs.c_str(), &pcm, diags)) return false;
         pcm.has_loop = stereo_loop ? 1 : 0;
         pcm.loop_start = 0u;
-        pcm.loop_end = static_cast<uint32_t>(frames > 0 ? frames - 1u : 0u);
+        pcm.loop_end = static_cast<uint32_t>(pcm.frame_count > 0 ? pcm.frame_count - 1u : 0u);
 
         df_cook_wem_ext_req_t wreq{};
         wreq.use_pcm16 = 0; /* Wwise 0x0002 4-bit IMA ADPCM (cbSize=6) */
@@ -1067,7 +1025,9 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
 
         uint8_t *wem_bytes = nullptr;
         size_t wem_len = 0u;
-        if (!df_cook_wem_from_pcm(&pcm, &wreq, &wem_bytes, &wem_len, diags)) return false;
+        int cok = df_cook_wem_from_pcm(&pcm, &wreq, &wem_bytes, &wem_len, diags);
+        df_audio_pcm_free(&pcm);
+        if (!cok) return false;
 
         std::string wem_rel = ".studio/local/audio/" + ev_name + ".wem";
         bool ok_w = write_bytes_tx(mod_dir, wem_rel, wem_bytes, wem_len, "frontier.narrative.wem", diags);
@@ -1086,25 +1046,78 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
         return true;
     };
 
-    /* Primary event play_<slug> ALWAYS present so sounds/<slug>.decl has 100% matching bank event! */
-    if (!cook_stem_or_line_wem("play_" + slug, slug, 0.75, subkind == "music", -1.5f,
-                               subkind == "dialogue" ? 45.0f : 0.0f)) {
-        return 0;
-    }
+    std::string primary_event_name = "play_" + slug;
+    std::string first_cooked_wav;
 
     const JVal *mobj = doc.get("music");
     const JVal *stems = mobj ? mobj->get("stems") : nullptr;
     if (stems && stems->is_arr() && !stems->arr.empty()) {
         for (size_t i = 0; i < stems->arr.size(); ++i) {
-            std::string sid = sanitize_slug(stems->arr[i].str_or("id", ("s" + std::to_string(i)).c_str()), "stem");
+            const JVal &st = stems->arr[i];
+            std::string sid = sanitize_slug(st.str_or("id", ("s" + std::to_string(i)).c_str()), "stem");
             std::string ev = "play_" + slug + "_" + sid;
-            bool lp = stems->arr[i].bool_or("loop", true);
-            float gdb = static_cast<float>(stems->arr[i].num_or("gainDb", -2.0));
-            if (!cook_stem_or_line_wem(ev, sid, 0.65, lp, gdb, 0.0f)) return 0;
-            lua_stem_events.push_back(ev);
+            std::string wav_p = st.str_or("wavPath", "");
+            std::string stock_ev = st.str_or("soundEvent", "");
+            bool lp = st.bool_or("loop", true);
+            float gdb = static_cast<float>(st.num_or("gainDb", -2.0));
+            if (!wav_p.empty()) {
+                if (!cook_wav_file_to_wem(ev, wav_p, lp, gdb, 0.0f)) return 0;
+                if (first_cooked_wav.empty()) first_cooked_wav = wav_p;
+                lua_stem_events.push_back(ev);
+            } else if (!stock_ev.empty()) {
+                lua_stem_events.push_back(stock_ev);
+            } else if (subkind == "music") {
+                char emsg[512];
+                std::snprintf(emsg, sizeof(emsg),
+                              "Music stem '%s' has no wavPath or stock soundEvent specified.",
+                              sid.c_str());
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_AUDIO_SOURCE_MISSING",
+                            sidecar_rel.c_str(), 0, emsg);
+                return 0;
+            }
         }
-    } else {
-        lua_stem_events.push_back("play_" + slug);
+    }
+
+    const JVal *dlg_arr = doc.get("dialogue");
+    if (dlg_arr && dlg_arr->is_arr() && !dlg_arr->arr.empty()) {
+        for (size_t i = 0; i < dlg_arr->arr.size(); ++i) {
+            const JVal &ln = dlg_arr->arr[i];
+            std::string lid = sanitize_slug(ln.str_or("lineId", ("l" + std::to_string(i)).c_str()), "line");
+            std::string ev = "play_" + slug + "_" + lid;
+            std::string wav_p = ln.str_or("wavPath", "");
+            std::string stock_ev = ln.str_or("soundEvent", "");
+            if (!wav_p.empty()) {
+                if (!cook_wav_file_to_wem(ev, wav_p, false, -1.5f, 45.0f)) return 0;
+                if (first_cooked_wav.empty()) first_cooked_wav = wav_p;
+            } else if (!stock_ev.empty()) {
+                if (primary_event_name == "play_" + slug) primary_event_name = stock_ev;
+            } else if (subkind == "dialogue") {
+                char emsg[512];
+                std::snprintf(emsg, sizeof(emsg),
+                              "Dialogue line '%s' has no wavPath or stock soundEvent specified.",
+                              lid.c_str());
+                df_diag_add(diags, 3, DF_SEV_ERROR, "DF_AUDIO_SOURCE_MISSING",
+                            sidecar_rel.c_str(), 0, emsg);
+                return 0;
+            }
+        }
+    }
+
+    /* Register primary event play_<slug> from the first real cooked .wav when custom audio exists. */
+    if (!first_cooked_wav.empty()) {
+        if (!cook_wav_file_to_wem("play_" + slug, first_cooked_wav, subkind == "music", -1.5f,
+                                  subkind == "dialogue" ? 45.0f : 0.0f)) {
+            return 0;
+        }
+    } else if (subkind == "music" || subkind == "dialogue") {
+        if (lua_stem_events.empty() && primary_event_name == "play_" + slug) {
+            df_diag_add(diags, 3, DF_SEV_ERROR, "DF_AUDIO_SOURCE_MISSING", sidecar_rel.c_str(), 0,
+                        "Narrative pack requires at least one real .wav file or stock DOOM 2016 soundEvent.");
+            return 0;
+        }
+    }
+    if (lua_stem_events.empty()) {
+        lua_stem_events.push_back(primary_event_name);
     }
 
     std::vector<df_cook_bnk_event_t> raw_evs;
@@ -1127,49 +1140,52 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
         for (size_t p = 0; (p = bank_stem.find("_sp", p)) != std::string::npos; ) bank_stem.replace(p, 3u, "_s");
     }
 
-    std::string bnk_rel = "sounds/" + bank_stem + ".bnk";
-    std::string bnk_abs = join_win_path(mod_dir, bnk_rel);
-    ensure_parent_dirs_abs(bnk_abs);
-
-    std::vector<uint8_t> prior_bnk;
-    bool had_bnk = file_exists_abs(bnk_abs) && read_bytes_abs(bnk_abs, prior_bnk);
-
-    df_cook_bnk_req_t breq{};
-    breq.bank_name = bank_stem.c_str();
-    breq.out_bnk_path = bnk_abs.c_str();
-    breq.events = raw_evs.data();
-    breq.event_count = raw_evs.size();
-    breq.embed_media_didx = 1;
-    if (!df_cook_soundbank(&breq, diags)) return 0;
-
-    std::vector<uint8_t> cooked_bnk;
-    if (!read_bytes_abs(bnk_abs, cooked_bnk)) return 0;
-    if (had_bnk) write_bytes_abs(bnk_abs, prior_bnk.data(), prior_bnk.size());
-    else DeleteFileA(bnk_abs.c_str());
-
-    if (!write_bytes_tx(mod_dir, bnk_rel, cooked_bnk.data(), cooked_bnk.size(),
-                        "frontier.narrative.bnk", diags)) {
-        return 0;
-    }
-    ++files_written;
-
-    /* 2. Primary Sound Declaration: sounds/<slug>.decl (3-way CST merged) */
+    std::string bnk_rel;
     std::string snd_decl_rel = "sounds/" + slug + ".decl";
-    char snd_buf[512];
-    std::snprintf(snd_buf, sizeof(snd_buf),
-        "// Doomforge Studio 4 Wwise v113 Sound Event ('play_%s' in bank '%s')\n"
-        "{\n"
-        "\tedit = {\n"
-        "\t\tvolume = -1.50;\n"
-        "\t\tminDistance = 2.00;\n"
-        "\t\tmaxDistance = 48.00;\n"
-        "\t}\n"
-        "}\n",
-        slug.c_str(), bank_stem.c_str());
-    if (!write_cooked_decl_merged(mod_dir, snd_decl_rel, snd_buf, "frontier.narrative.sound_decl", nullptr, diags)) {
-        return 0;
+    if (!bnk_events.empty()) {
+        bnk_rel = "sounds/" + bank_stem + ".bnk";
+        std::string bnk_abs = join_win_path(mod_dir, bnk_rel);
+        ensure_parent_dirs_abs(bnk_abs);
+
+        std::vector<uint8_t> prior_bnk;
+        bool had_bnk = file_exists_abs(bnk_abs) && read_bytes_abs(bnk_abs, prior_bnk);
+
+        df_cook_bnk_req_t breq{};
+        breq.bank_name = bank_stem.c_str();
+        breq.out_bnk_path = bnk_abs.c_str();
+        breq.events = raw_evs.data();
+        breq.event_count = raw_evs.size();
+        breq.embed_media_didx = 1;
+        if (!df_cook_soundbank(&breq, diags)) return 0;
+
+        std::vector<uint8_t> cooked_bnk;
+        if (!read_bytes_abs(bnk_abs, cooked_bnk)) return 0;
+        if (had_bnk) write_bytes_abs(bnk_abs, prior_bnk.data(), prior_bnk.size());
+        else DeleteFileA(bnk_abs.c_str());
+
+        if (!write_bytes_tx(mod_dir, bnk_rel, cooked_bnk.data(), cooked_bnk.size(),
+                            "frontier.narrative.bnk", diags)) {
+            return 0;
+        }
+        ++files_written;
+
+        /* 2. Primary Sound Declaration: sounds/<slug>.decl (3-way CST merged) */
+        char snd_buf[512];
+        std::snprintf(snd_buf, sizeof(snd_buf),
+            "// Doomforge Studio 4 Wwise v113 Sound Event ('play_%s' in bank '%s')\n"
+            "{\n"
+            "\tedit = {\n"
+            "\t\tvolume = -1.50;\n"
+            "\t\tminDistance = 2.00;\n"
+            "\t\tmaxDistance = 48.00;\n"
+            "\t}\n"
+            "}\n",
+            slug.c_str(), bank_stem.c_str());
+        if (!write_cooked_decl_merged(mod_dir, snd_decl_rel, snd_buf, "frontier.narrative.sound_decl", nullptr, diags)) {
+            return 0;
+        }
+        ++files_written;
     }
-    ++files_written;
 
     /* 3. 11-Language Localization Tables:
      *    - Flat string catalog in editor/strings/<slug>.json (Rule-46 strcatalog.h requires flat string->string!)
@@ -1240,34 +1256,36 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
         ++files_written;
     }
 
-    /* 4. Voiceover, AudioLog, and Codex Declarations (3-way CST merged) */
-    std::string vo_decl_txt =
-        "// Doomforge Studio 4 Voiceover Declaration ('" + slug + "')\n"
-        "{\n"
-        "\tedit = {\n"
-        "\t\tsound = \"sounds/" + slug + "\";\n"
-        "\t}\n"
-        "}\n";
-    /* Native DOOM 2016 decl type folder is decls/aivoiceover/; also mirror sidecar .studio/decls/voiceover/ */
-    if (!write_cooked_decl_merged(mod_dir, "decls/aivoiceover/" + slug + ".decl", vo_decl_txt,
-                                  "frontier.narrative.aivoiceover", nullptr, diags)) return 0;
-    ++files_written;
-    if (!write_cooked_decl_merged(mod_dir, ".studio/decls/voiceover/" + slug + ".decl", vo_decl_txt,
-                                  "frontier.narrative.voiceover_sidecar", nullptr, diags)) return 0;
-    ++files_written;
+    /* 4. Voiceover & AudioLog declarations (only when custom audio bank was cooked), plus Codex decl */
+    if (!bnk_events.empty()) {
+        std::string vo_decl_txt =
+            "// Doomforge Studio 4 Voiceover Declaration ('" + slug + "')\n"
+            "{\n"
+            "\tedit = {\n"
+            "\t\tsound = \"sounds/" + slug + "\";\n"
+            "\t}\n"
+            "}\n";
+        /* Native DOOM 2016 decl type folder is decls/aivoiceover/; also mirror sidecar .studio/decls/voiceover/ */
+        if (!write_cooked_decl_merged(mod_dir, "decls/aivoiceover/" + slug + ".decl", vo_decl_txt,
+                                      "frontier.narrative.aivoiceover", nullptr, diags)) return 0;
+        ++files_written;
+        if (!write_cooked_decl_merged(mod_dir, ".studio/decls/voiceover/" + slug + ".decl", vo_decl_txt,
+                                      "frontier.narrative.voiceover_sidecar", nullptr, diags)) return 0;
+        ++files_written;
 
-    std::string al_decl_rel = "decls/audiolog/" + slug + ".decl";
-    std::string al_decl_txt =
-        "// Doomforge Studio 4 Collectable 3D AudioLog Declaration ('" + slug + "')\n"
-        "{\n"
-        "\tedit = {\n"
-        "\t\tsound = \"sounds/" + slug + "\";\n"
-        "\t\theader = \"" + codex_hdr_key + "\";\n"
-        "\t}\n"
-        "}\n";
-    if (!write_cooked_decl_merged(mod_dir, al_decl_rel, al_decl_txt,
-                                  "frontier.narrative.audiolog", nullptr, diags)) return 0;
-    ++files_written;
+        std::string al_decl_rel = "decls/audiolog/" + slug + ".decl";
+        std::string al_decl_txt =
+            "// Doomforge Studio 4 Collectable 3D AudioLog Declaration ('" + slug + "')\n"
+            "{\n"
+            "\tedit = {\n"
+            "\t\tsound = \"sounds/" + slug + "\";\n"
+            "\t\theader = \"" + codex_hdr_key + "\";\n"
+            "\t}\n"
+            "}\n";
+        if (!write_cooked_decl_merged(mod_dir, al_decl_rel, al_decl_txt,
+                                      "frontier.narrative.audiolog", nullptr, diags)) return 0;
+        ++files_written;
+    }
 
     std::string cx_decl_rel = "decls/codex/" + slug + ".decl";
     std::string cx_decl_txt =
@@ -1333,7 +1351,7 @@ int narrative_compile_doc(df_core_ctx_t *core_opt, const char *mod_dir,
     }
     ++files_written;
 
-    std::string primary_decl = (subkind == "music") ? snd_decl_rel : ent_rel;
+    std::string primary_decl = (subkind == "music" && !bnk_rel.empty()) ? snd_decl_rel : ent_rel;
     if (out_rep) {
         std::memset(out_rep, 0, sizeof(*out_rep));
         out_rep->ok = 1;

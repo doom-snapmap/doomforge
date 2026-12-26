@@ -142,6 +142,20 @@ typedef struct df_sim_entity_s {
     int max_clip_cap;
     int max_reserve_cap;
     char skin[128];
+    /* Physics / AI / weapon handle state */
+    int solid;
+    int move_type;
+    float gravity;
+    float mass;
+    float friction;
+    float bounce;
+    float ang_vel[3];
+    int reclaimed;
+    int held;
+    int trigger_pulled;
+    int weapon_fire_mode;
+    int weapon_mod;
+    float weapon_charge;
     /* cheatkeep.h integration */
     sh_cheat_keep cheat_keep;
     int32_t spawn_count;
