@@ -25,6 +25,7 @@
 #include "../sim/df_sim.h"
 #include "../render/df_render.h"
 #include "../composer/df_composer.h"
+#include "../codeintel/df_code_intel.h"
 
 struct ICoreWebView2;
 struct ICoreWebView2Controller;
@@ -411,6 +412,9 @@ struct DfUiApp {
     /* Phase 7 3D World & Terrain Builder scene + Composer 3D overlays */
     DfVpWorldScene vp_world;
     DfVpComposerOverlay vp_composer;
+
+    /* Phase 8 Smart Code / Decl / Lua Intelligence context */
+    df_code_intel_ctx_t *code_intel = nullptr;
 };
 
 /* ui_shell.cpp exports to bridge */
@@ -425,6 +429,13 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json);
 void df_ui_on_bus_event(void *user_data, const char *event_kind,
                         const char *rel_path, const char *payload_json);
 void df_ui_poll_background(DfUiApp *app, unsigned tick);
+
+/* ui_phase8_rpc.cpp */
+void df_ui_phase8_on_init(DfUiApp *app, df_diag_list_t *boot_diags);
+void df_ui_phase8_on_mod_opened(DfUiApp *app, const std::string &mod_dir);
+void df_ui_phase8_on_shutdown(DfUiApp *app);
+bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
+                                 const DfJVal &msg, const std::string &utf8_json);
 
 /* ui_viewport.cpp -- shading passes 0..5 match df_view_debug_mode_t; 6..9 are studio-only:
  * 6 Base Color, 7 Normals, 8 Roughness, 9 Hit Zones. */

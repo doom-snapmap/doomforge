@@ -1252,6 +1252,7 @@ static void open_project_internal(DfUiApp *app, const std::string &mod_dir_in)
     app->vp_drag = DfVpDrag();
     app->vp_world = DfVpWorldScene();
     app->vp_composer = DfVpComposerOverlay();
+    df_ui_phase8_on_mod_opened(app, app->active_mod_dir);
     df_ui_viewport_set_frame(app, 0, 0);
     app->cold_audit_ms = 0.0;
     app->warm_audit_ms = 0.0;
@@ -2464,6 +2465,7 @@ void df_ui_bridge_init(DfUiApp *app, df_diag_list_t *boot_diags)
     df_render_init(&app->render_ctx, app->opts.prefer_warp, boot_diags);
     app->livelink_online = probe_livelink_pipe(app->livelink_pipe);
     init_studio_pipe(app);
+    df_ui_phase8_on_init(app, boot_diags);
 
     if (app->opts.mod_dir && app->opts.mod_dir[0]) {
         open_project_internal(app, app->opts.mod_dir);
@@ -2473,6 +2475,7 @@ void df_ui_bridge_init(DfUiApp *app, df_diag_list_t *boot_diags)
 void df_ui_bridge_shutdown(DfUiApp *app)
 {
     if (!app) return;
+    df_ui_phase8_on_shutdown(app);
     shutdown_studio_pipe(app);
     if (app->bus) {
         df_coedit_server_stop(app->bus);
@@ -2663,6 +2666,8 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
 
     std::string cmd = msg.str("cmd", "");
     if (cmd.empty()) return;
+
+    if (df_ui_handle_phase8_message(app, cmd, msg, utf8_json)) return;
 
     /* 1. Initial DOM handshake */
     if (cmd == "appReady") {
