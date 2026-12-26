@@ -8,6 +8,7 @@
  * Pure 7-bit ASCII.
  */
 #include "ui/ui_internal.h"
+#include "cook/model/df_model_ext.h"
 #include "vscript/df_vscript.h"
 
 #include <cmath>
@@ -296,6 +297,15 @@ static void test_sphere_radius_and_bounds_corner_drag()
 
 static void test_timeline_pose_and_viewport_rendering()
 {
+    /* Verify frameless Win32 non-client hit-test token mapping */
+    CHECK(df_ui_map_nc_hit("caption") == HTCAPTION, "caption maps to HTCAPTION");
+    CHECK(df_ui_map_nc_hit("top") == HTTOP && df_ui_map_nc_hit("bottom") == HTBOTTOM, "top/bottom map to HTTOP/HTBOTTOM");
+    CHECK(df_ui_map_nc_hit("left") == HTLEFT && df_ui_map_nc_hit("right") == HTRIGHT, "left/right map to HTLEFT/HTRIGHT");
+    CHECK(df_ui_map_nc_hit("topleft") == HTTOPLEFT && df_ui_map_nc_hit("topright") == HTTOPRIGHT &&
+          df_ui_map_nc_hit("bottomleft") == HTBOTTOMLEFT && df_ui_map_nc_hit("bottomright") == HTBOTTOMRIGHT,
+          "4 corner hit strips map to HTTOPLEFT..HTBOTTOMRIGHT");
+    CHECK(df_ui_map_nc_hit("invalid") == 0, "unknown hit token maps to 0");
+
     CHECK(std::fabs(df_ui_viewport_frame_phase(0, 48) - 0.0f) < 1e-6f, "phase at frame 0/48 is 0.0");
     CHECK(std::fabs(df_ui_viewport_frame_phase(12, 48) - 0.25f) < 1e-6f, "phase at frame 12/48 is 0.25");
     CHECK(std::fabs(df_ui_viewport_frame_phase(24, 48) - 0.5f) < 1e-6f, "phase at frame 24/48 is 0.5");
@@ -314,32 +324,124 @@ static void test_timeline_pose_and_viewport_rendering()
     CHECK(weap_peak.recoil > 5.5f && weap_tail.recoil < 0.2f,
           "weapon timeline recoil kicks and decays smoothly");
 
-    /* Verify actual rendered RGBA8 frames reflect both gizmo overlays and timeline scrubbing. */
+    /* 1. Verify zero-robot empty stage when no mod/model is assigned */
     DfUiApp app;
     const df_viewport_camera_t cam = make_persp_cam();
-    std::vector<uint8_t> rgba0, rgba12, rgba_gizmos;
+    std::vector<uint8_t> rgba_empty, rgba0, rgba24, rgba_gizmos, dfvs_pkt;
     std::string src;
     DfViewportStats st = {};
 
+    CHECK(df_ui_render_viewport_frame(&app, "", cam, 0, DF_VP_OVERLAY_GRID, 320, 200, rgba_empty, src, &st),
+          "render cold-launch empty stage succeeds");
+    CHECK(st.tris == 0 && src == "empty_stage", "cold-launch empty stage has 0 tris (zero fake robot geometry)");
+
+    CHECK(df_ui_render_viewport_frame(&app, "mod.json", cam, 0, DF_VP_OVERLAY_GRID, 320, 200, rgba_empty, src, &st),
+          "render non-3D mod.json stage succeeds");
+    CHECK(st.tris == 0 && src == "empty_stage", "non-3D mod.json stage has 0 tris");
+
+    CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 0, DF_VP_OVERLAY_GRID, 320, 200, rgba_empty, src, &st),
+          "render model-less entity decl succeeds");
+    CHECK(st.tris == 0 && src == "no_model", "model-less entity decl reports no_model with 0 tris");
+
+    CHECK(df_ui_export_viewport_scene(&app, "", dfvs_pkt, src, &st) && dfvs_pkt.size() >= 16,
+          "export DFVS v1 binary packet for empty stage");
+    uint32_t magic = 0;
+    std::memcpy(&magic, dfvs_pkt.data(), 4);
+    CHECK(magic == 0x53564644u && st.tris == 0 && src == "empty_stage",
+          "DFVS v1 packet carries 'DFVS' magic 0x53564644 and 0 tris on empty stage");
+
+    /* 2. Author a real cooked .bmodel + emissive material in a temp workspace and verify real rendering + timeline scrub */
+    char tmp[MAX_PATH] = {0};
+    GetTempPathA(MAX_PATH, tmp);
+    char folder[128];
+    std::snprintf(folder, sizeof(folder), "df_p6_real_vp_%lu", (unsigned long)GetCurrentProcessId());
+    std::string mod_dir = std::string(tmp) + folder;
+    remove_tree_ascii(mod_dir);
+    df_ui_ensure_dir(df_ui_join_path(mod_dir, "entities"));
+    df_ui_ensure_dir(df_ui_join_path(mod_dir, "materials"));
+    df_ui_ensure_dir(df_ui_join_path(mod_dir, "generated/model/monsters"));
+    df_ui_ensure_dir(df_ui_join_path(mod_dir, ".studio/sources"));
+
+    const char *obj_txt =
+        "o sentinel_core\n"
+        "usemtl materials/sentinel_glow\n"
+        "v -18 -18  4\n"
+        "v  18 -18  4\n"
+        "v  18  18  4\n"
+        "v -18  18  4\n"
+        "v -14 -14 68\n"
+        "v  14 -14 68\n"
+        "v  14  14 68\n"
+        "v -14  14 68\n"
+        "vt 0 0\n"
+        "vt 1 0\n"
+        "vt 1 1\n"
+        "vt 0 1\n"
+        "f 1/1 4/4 3/3 2/2\n"
+        "f 5/1 6/2 7/3 8/4\n"
+        "f 1/1 2/2 6/3 5/4\n"
+        "f 2/1 3/2 7/3 6/4\n"
+        "f 3/1 4/2 8/3 7/4\n"
+        "f 4/1 1/2 5/3 8/4\n";
+    std::string obj_path = df_ui_join_path(mod_dir, ".studio/sources/sentinel_core.obj");
+    std::string bm_path = df_ui_join_path(mod_dir, "generated/model/monsters/sentinel_core.bmodel");
+    df_ui_write_file_atomic(obj_path, obj_txt, std::strlen(obj_txt));
+
+    df_diag_list_t cdiags = {};
+    df_diag_list_init(&cdiags);
+    df_cook_model_req_t mreq = { DF_MODEL_STATIC_BMODEL, obj_path.c_str(), bm_path.c_str(), nullptr, nullptr, 1.0f, 0 };
+    CHECK(df_cook_model(&mreq, &cdiags) == 1, "cooked real sentinel_core.bmodel for viewport test");
+    df_diag_list_free(&cdiags);
+
+    const char *mat_txt =
+        "material {\n"
+        "    program \"basicemissive\"\n"
+        "    color 0.35 0.55 0.85 1.0\n"
+        "    color2 0.90 0.45 0.15 1.6\n"
+        "}\n";
+    df_ui_write_file_atomic(df_ui_join_path(mod_dir, "materials/sentinel_glow.decl"), mat_txt, std::strlen(mat_txt));
+
+    const char *ent_txt =
+        "{\n"
+        "    type enemy\n"
+        "    model \"generated/model/monsters/sentinel_core.bmodel\"\n"
+        "}\n";
+    df_ui_write_file_atomic(df_ui_join_path(mod_dir, "entities/sentinel_striker.decl"), ent_txt, std::strlen(ent_txt));
+
+    app.active_mod_dir = mod_dir;
     df_ui_viewport_set_frame(&app, 0, 48);
     CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 0,
                                       DF_VP_OVERLAY_GRID, 320, 200, rgba0, src, &st),
-          "render viewport at timeline frame 0/48 succeeds");
-    CHECK(st.tris > 50 && rgba0.size() == 320u * 200u * 4u, "rendered frame 0 has geometry and valid RGBA8 buffer");
+          "render real entity model at timeline frame 0/48 succeeds");
+    CHECK(st.tris == 12 && src == "cooked_model" && rgba0.size() == 320u * 200u * 4u,
+          "entity decl resolves and renders exact 12-triangle cooked .bmodel");
 
-    df_ui_viewport_set_frame(&app, 12, 48);
+    CHECK(df_ui_export_viewport_scene(&app, "entities/sentinel_striker.decl", dfvs_pkt, src, &st),
+          "export DFVS v1 binary scene for resolved entity .bmodel");
+    uint32_t jlen = 0, boff = 0;
+    std::memcpy(&jlen, dfvs_pkt.data() + 8, 4);
+    std::memcpy(&boff, dfvs_pkt.data() + 12, 4);
+    std::string meta_json(reinterpret_cast<const char *>(dfvs_pkt.data() + 16), jlen);
+    CHECK(meta_json.find("\"tris\":12") != std::string::npos &&
+          meta_json.find("\"hasSubject\":true") != std::string::npos &&
+          dfvs_pkt.size() >= boff + 36u * 80u,
+          "DFVS v1 packet contains 12 real triangles (36 * 80-byte GPU vertices)");
+
+    df_ui_viewport_set_frame(&app, 24, 48);
     CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 0,
-                                      DF_VP_OVERLAY_GRID, 320, 200, rgba12, src, &st),
-          "render viewport at timeline frame 12/48 succeeds");
-    CHECK(fnv1a_rgba(rgba0) != fnv1a_rgba(rgba12),
-          "scrubbing timeline from frame 0 to frame 12 animates 3D viewport pixels");
+                                      DF_VP_OVERLAY_GRID, 320, 200, rgba24, src, &st),
+          "render real entity model at timeline frame 24/48 succeeds");
+    CHECK(fnv1a_rgba(rgba0) != fnv1a_rgba(rgba24),
+          "scrubbing timeline from frame 0 to frame 24 modulates HDR emissive shading");
 
     CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 9,
                                       DF_VP_OVERLAY_GRID | DF_VP_OVERLAY_BOUNDS | DF_VP_OVERLAY_SOCKETS,
                                       320, 200, rgba_gizmos, src, &st),
           "render viewport with Sockets + Bounds + Hit Zones gizmos succeeds");
-    CHECK(fnv1a_rgba(rgba12) != fnv1a_rgba(rgba_gizmos),
+    CHECK(fnv1a_rgba(rgba24) != fnv1a_rgba(rgba_gizmos),
           "spatial gizmos and Hit Zones alter rendered viewport output");
+
+    remove_tree_ascii(mod_dir);
 }
 
 static void test_bridge_vscript_rpcs_and_path_jail()

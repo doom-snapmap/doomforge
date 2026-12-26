@@ -201,6 +201,36 @@
   flex: none;
 }
 
+/* Snapmap+-styled frameless window controls & outer resize hit-strips */
+.df-menubar .win-controls {
+  margin: 0 -8px 0 4px;
+  flex: none;
+}
+
+.df-menubar .win-btn {
+  width: 42px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.df-menubar .win-btn:hover {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.df-menubar .win-btn-close:hover,
+.df-menubar .win-btn-close:focus-visible {
+  background: var(--danger);
+  color: rgb(255, 255, 255);
+}
+
+.df-ide-root.is-maximized > .rz {
+  display: none;
+}
+
 /* 1b. Domain tabstrip with semantic icons (muted at rest, toned when active) */
 .df-domain-tabs {
   height: 34px;

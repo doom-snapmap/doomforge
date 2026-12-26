@@ -415,11 +415,16 @@ struct DfUiApp {
 
     /* Phase 8 Smart Code / Decl / Lua Intelligence context */
     df_code_intel_ctx_t *code_intel = nullptr;
+
+    /* Native frameless window state (interactive mode) */
+    bool window_maximized = false;
 };
 
 /* ui_shell.cpp exports to bridge */
 void df_ui_apply_dwm_theme(HWND hwnd, bool is_dark);
 void df_ui_post_json(DfUiApp *app, const std::string &utf8_json);
+void df_ui_post_window_state(DfUiApp *app);
+int df_ui_map_nc_hit(const std::string &hit_name);
 void df_ui_request_screenshot(DfUiApp *app, const std::string &out_png_path, bool quit_when_done);
 
 /* ui_bridge.cpp */
@@ -450,6 +455,12 @@ struct DfViewportStats {
     int tris = 0;
     int surfaces = 0;
 };
+
+bool df_ui_export_viewport_scene(DfUiApp *app,
+                                 const std::string &target_asset,
+                                 std::vector<uint8_t> &out_packet,
+                                 std::string &out_source,
+                                 DfViewportStats *out_stats);
 
 bool df_ui_render_viewport_frame(DfUiApp *app,
                                  const std::string &target_asset,

@@ -168,7 +168,17 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </svg>
 
 <div class="app df-ide-root" id="ideRoot">
-  <!-- 1. Menubar: brand, app menus, centered command palette trigger, workspace actions -->
+  <!-- Frameless outer resize hit-strips (disabled when maximized) -->
+  <div class="rz rz-t" data-hit="top"></div>
+  <div class="rz rz-b" data-hit="bottom"></div>
+  <div class="rz rz-l" data-hit="left"></div>
+  <div class="rz rz-r" data-hit="right"></div>
+  <div class="rz rz-tl" data-hit="topleft"></div>
+  <div class="rz rz-tr" data-hit="topright"></div>
+  <div class="rz rz-bl" data-hit="bottomleft"></div>
+  <div class="rz rz-br" data-hit="bottomright"></div>
+
+  <!-- 1. Menubar: brand, app menus, centered command palette trigger, workspace actions, window controls -->
   <header class="menubar df-menubar" id="topCommandBar">
     <div class="df-brand-mark" aria-hidden="true">
       <svg class="ui-icon"><use href="#icon-hammer"></use></svg>
@@ -238,6 +248,18 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       </button>
       <button type="button" class="btn st-btn" id="btnReloadLive" title="Hot-reload active mod in running DOOM 2016 (F5)">Reload in DOOM</button>
       <button type="button" class="btn st-btn primary" id="btnVerify" title="Run offline mod verification and co-op script check (Ctrl+Shift+B)">Verify</button>
+    </div>
+
+    <div class="win-controls" id="winControls">
+      <button type="button" class="win-btn icon-button" id="winMin" title="Minimize" aria-label="Minimize">
+        <svg class="ui-icon" aria-hidden="true"><use href="#icon-minus"></use></svg>
+      </button>
+      <button type="button" class="win-btn icon-button" id="winMax" title="Maximize" aria-label="Maximize">
+        <svg class="ui-icon" aria-hidden="true"><use id="winMaxUse" href="#icon-square"></use></svg>
+      </button>
+      <button type="button" class="win-btn win-btn-close icon-button" id="winClose" title="Close" aria-label="Close">
+        <svg class="ui-icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+      </button>
     </div>
   </header>
 

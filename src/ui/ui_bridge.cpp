@@ -2672,11 +2672,14 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
     /* 1. Initial DOM handshake */
     if (cmd == "appReady") {
         app->webview_ready = true;
+        if (app->hwnd && !app->headless_smoke) app->window_maximized = (IsZoomed(app->hwnd) != FALSE);
 
         DfJWriter jw;
         jw.raw("{\"kind\":\"initState\",");
         jw.key("version"); jw.str_c(DOOMFORGE_VERSION); jw.ch(',');
         jw.key("theme"); jw.str(app->current_theme); jw.ch(',');
+        jw.key("maximized"); jw.boolean(app->window_maximized); jw.ch(',');
+        jw.key("hasInitialProject"); jw.boolean(!app->active_mod_dir.empty()); jw.ch(',');
         jw.key("headlessSmoke"); jw.boolean(app->headless_smoke); jw.ch(',');
         jw.key("hasScreenshotTarget"); jw.boolean(!app->screenshot_target_path.empty() || !app->screenshot_dir.empty()); jw.ch(',');
         jw.key("hasScreenshotDir"); jw.boolean(!app->screenshot_dir.empty()); jw.ch(',');
@@ -2708,6 +2711,37 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         if (!app->active_mod_dir.empty()) {
             open_project_internal(app, app->active_mod_dir);
         }
+        df_ui_post_window_state(app);
+        return;
+    }
+
+    /* 1b. Frameless Window Non-Client Drag, Edge Resize & Minimize/Maximize/Close Controls */
+    if (cmd == "windowNcDrag") {
+        int ht_code = df_ui_map_nc_hit(msg.str("hit", ""));
+        if (ht_code != 0 && app->hwnd && !app->headless_smoke) {
+            ReleaseCapture();
+            SendMessageW(app->hwnd, WM_NCLBUTTONDOWN, (WPARAM)ht_code, 0);
+        }
+        return;
+    }
+
+    if (cmd == "windowControl") {
+        std::string action = msg.str("action", "");
+        if (app->hwnd && !app->headless_smoke) {
+            if (action == "minimize") {
+                ShowWindow(app->hwnd, SW_MINIMIZE);
+            } else if (action == "toggleMaximize") {
+                ShowWindow(app->hwnd, IsZoomed(app->hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+                df_ui_post_window_state(app);
+            } else if (action == "close") {
+                PostMessageW(app->hwnd, WM_CLOSE, 0, 0);
+            }
+        } else {
+            if (action == "toggleMaximize") {
+                app->window_maximized = !app->window_maximized;
+                df_ui_post_window_state(app);
+            }
+        }
         return;
     }
 
@@ -2724,7 +2758,12 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         return;
     }
 
-    /* 3. Open Project / List Installed Mods */
+    /* 3. Open / Close Project / List Installed Mods */
+    if (cmd == "closeProject") {
+        open_project_internal(app, "");
+        return;
+    }
+
     if (cmd == "openProject") {
         std::string dir = msg.str("modDir", "");
         if (dir.empty() || !df_ui_dir_exists(dir)) {

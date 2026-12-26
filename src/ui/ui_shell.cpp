@@ -344,7 +344,33 @@ static HRESULT handle_web_resource_requested(DfUiApp *app, ICoreWebView2WebResou
     }
     if (rel_url.empty()) rel_url = "index.html";
 
-    /* 1. Raw binary 3D viewport frame endpoint: /api/viewport.rgba?... */
+    /* 0. Compact binary WebGL2 3D scene packet: /api/viewport.scene?asset=... */
+    if (rel_url == "api/viewport.scene") {
+        std::string asset = query_param(query_str, "asset", "");
+        std::vector<uint8_t> packet;
+        std::string source_kind;
+        DfViewportStats vstats;
+        df_ui_export_viewport_scene(app, asset, packet, source_kind, &vstats);
+
+        wchar_t hdr_buf[640];
+        _snwprintf_s(hdr_buf, _countof(hdr_buf), _TRUNCATE,
+            L"Content-Type: application/octet-stream\r\n"
+            L"Cache-Control: no-store\r\n"
+            L"Access-Control-Allow-Origin: https://app.doomforge.local\r\n"
+            L"Access-Control-Expose-Headers: X-Viewport-Source, X-Viewport-Tris, X-Viewport-Surfaces\r\n"
+            L"X-Viewport-Tris: %d\r\n"
+            L"X-Viewport-Surfaces: %d\r\n"
+            L"X-Viewport-Source: %ls",
+            vstats.tris, vstats.surfaces, df_ui_widen(source_kind).c_str());
+
+        ComPtr<ICoreWebView2WebResourceResponse> resp;
+        if (SUCCEEDED(make_stream_response(app->wv_env, packet.data(), packet.size(), 200, L"OK", hdr_buf, resp.GetAddressOf())) && resp) {
+            args->put_Response(resp.Get());
+        }
+        return S_OK;
+    }
+
+    /* 1. Raw binary 3D viewport frame fallback endpoint: /api/viewport.rgba?... */
     if (rel_url == "api/viewport.rgba") {
         int w = std::clamp(atoi(query_param(query_str, "w", "800").c_str()), 64, 1920);
         int h = std::clamp(atoi(query_param(query_str, "h", "480").c_str()), 64, 1200);
@@ -451,13 +477,39 @@ static LRESULT CALLBACK DfIdeWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         break;
     }
-    case WM_SIZE:
-        if (app && app->wv_ctrl) {
-            RECT rc = {};
-            GetClientRect(hwnd, &rc);
-            if (rc.right > rc.left && rc.bottom > rc.top) {
-                app->wv_ctrl->put_Bounds(rc);
+    case WM_NCCALCSIZE:
+        if (wp != 0 && app && !app->headless_smoke) {
+            if (IsZoomed(hwnd)) {
+                NCCALCSIZE_PARAMS *p = reinterpret_cast<NCCALCSIZE_PARAMS *>(lp);
+                int fx = GetSystemMetrics(SM_CXFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+                int fy = GetSystemMetrics(SM_CYFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+                p->rgrc[0].left   += fx;
+                p->rgrc[0].right  -= fx;
+                p->rgrc[0].top    += fy;
+                p->rgrc[0].bottom -= fy;
             }
+            return 0;
+        }
+        break;
+    case WM_GETMINMAXINFO:
+        if (app && !app->headless_smoke) {
+            MINMAXINFO *mmi = reinterpret_cast<MINMAXINFO *>(lp);
+            mmi->ptMinTrackSize.x = 760;
+            mmi->ptMinTrackSize.y = 480;
+            return 0;
+        }
+        break;
+    case WM_SIZE:
+        if (app) {
+            app->window_maximized = (IsZoomed(hwnd) != FALSE);
+            if (app->wv_ctrl) {
+                RECT rc = {};
+                GetClientRect(hwnd, &rc);
+                if (rc.right > rc.left && rc.bottom > rc.top) {
+                    app->wv_ctrl->put_Bounds(rc);
+                }
+            }
+            df_ui_post_window_state(app);
         }
         return 0;
     case WM_TIMER:
@@ -531,6 +583,31 @@ void df_ui_post_json(DfUiApp *app, const std::string &utf8_json)
     if (!app || !app->webview) return;
     std::wstring w = df_ui_widen(utf8_json);
     app->webview->PostWebMessageAsJson(w.c_str());
+}
+
+void df_ui_post_window_state(DfUiApp *app)
+{
+    if (!app) return;
+    bool zoomed = (app->hwnd && !app->headless_smoke) ? (IsZoomed(app->hwnd) != FALSE) : app->window_maximized;
+    app->window_maximized = zoomed;
+    if (!app->webview || !app->webview_ready) return;
+    df_ui_post_json(app, zoomed
+        ? "{\"kind\":\"windowState\",\"maximized\":true}"
+        : "{\"kind\":\"windowState\",\"maximized\":false}");
+}
+
+int df_ui_map_nc_hit(const std::string &hit_name)
+{
+    if (_stricmp(hit_name.c_str(), "caption") == 0)     return HTCAPTION;
+    if (_stricmp(hit_name.c_str(), "top") == 0)         return HTTOP;
+    if (_stricmp(hit_name.c_str(), "bottom") == 0)      return HTBOTTOM;
+    if (_stricmp(hit_name.c_str(), "left") == 0)        return HTLEFT;
+    if (_stricmp(hit_name.c_str(), "right") == 0)       return HTRIGHT;
+    if (_stricmp(hit_name.c_str(), "topleft") == 0)     return HTTOPLEFT;
+    if (_stricmp(hit_name.c_str(), "topright") == 0)    return HTTOPRIGHT;
+    if (_stricmp(hit_name.c_str(), "bottomleft") == 0)  return HTBOTTOMLEFT;
+    if (_stricmp(hit_name.c_str(), "bottomright") == 0) return HTBOTTOMRIGHT;
+    return 0;
 }
 
 void df_ui_request_screenshot(DfUiApp *app, const std::string &out_png_path, bool quit_when_done)
@@ -634,8 +711,11 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
         return 0;
     }
 
-    /* If headless_smoke has no explicit mod_dir, synthesize an ephemeral mod with a fixable fault */
-    if (app.headless_smoke && (!app.opts.mod_dir || !app.opts.mod_dir[0])) {
+    /* If headless_smoke has no explicit mod_dir, synthesize an ephemeral mod unless empty launch was requested */
+    char empty_launch_env[16] = {0};
+    bool force_empty_launch = (GetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", empty_launch_env, sizeof(empty_launch_env)) > 0 &&
+                               empty_launch_env[0] == '1');
+    if (app.headless_smoke && !force_empty_launch && (!app.opts.mod_dir || !app.opts.mod_dir[0])) {
         app.temp_smoke_mod_dir = create_default_smoke_mod();
         app.opts.mod_dir = app.temp_smoke_mod_dir.c_str();
         app.cleanup_smoke_mod_on_exit = true;
@@ -659,12 +739,16 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
     wc.lpszClassName = kClassName;
     RegisterClassExW(&wc);
 
-    DWORD style = app.headless_smoke ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    DWORD style = app.headless_smoke ? WS_POPUP : (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN);
     DWORD ex_style = app.headless_smoke ? (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) : 0;
-    RECT wr = {0, 0, client_w, client_h};
-    AdjustWindowRectEx(&wr, style, FALSE, ex_style);
-    int win_w = wr.right - wr.left;
-    int win_h = wr.bottom - wr.top;
+    int win_w = client_w;
+    int win_h = client_h;
+    if (app.headless_smoke) {
+        RECT wr = {0, 0, client_w, client_h};
+        AdjustWindowRectEx(&wr, style, FALSE, ex_style);
+        win_w = wr.right - wr.left;
+        win_h = wr.bottom - wr.top;
+    }
     int win_x = app.headless_smoke ? -16000 : CW_USEDEFAULT;
     int win_y = app.headless_smoke ? -16000 : CW_USEDEFAULT;
 
@@ -680,6 +764,13 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
         df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_HWND_FAILED", "", 0,
                     "CreateWindowExW failed for Doomforge IDE window.");
         return 0;
+    }
+
+    if (!app.headless_smoke) {
+        MARGINS shadow = {1, 1, 1, 1};
+        DwmExtendFrameIntoClientArea(app.hwnd, &shadow);
+        SetWindowPos(app.hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     df_ui_apply_dwm_theme(app.hwnd, app.current_theme == "dark");

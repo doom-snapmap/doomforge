@@ -18,6 +18,7 @@
 #endif
 #include <windows.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -163,6 +164,89 @@ static std::string escape_json_str(const std::string &s)
     return out;
 }
 
+static void write_sentinel_relic_obj(const std::string &mod_dir)
+{
+    /* Real 3D UAC/Sentinel energy pylon + floating containment ring + beveled plinth with explicit normals & UVs */
+    std::string obj = "# Sentinel Energy Relic 3D Asset\no sentinel_relic\n";
+    int v_cnt = 0, vt_cnt = 0, vn_cnt = 0;
+    const int N = 16;
+    const float kPi = 3.1415926535f;
+
+    auto emit_frustum = [&](float r0, float r1, float z0, float z1, const char *mtl) {
+        obj += std::string("usemtl ") + mtl + "\n";
+        char line[192];
+        float dz = z1 - z0;
+        float dr = r0 - r1;
+        float sl = sqrtf(dz * dz + dr * dr);
+        float nr = (sl > 1e-4f) ? (dz / sl) : 1.0f;
+        float nz = (sl > 1e-4f) ? (dr / sl) : 0.0f;
+
+        /* Side wall vertices with smooth radial normals */
+        int side_v = v_cnt + 1, side_vt = vt_cnt + 1, side_vn = vn_cnt + 1;
+        for (int i = 0; i <= N; i++) {
+            float a = ((float)i / (float)N) * 2.0f * kPi;
+            float ca = cosf(a), sa = sinf(a);
+            float u = (float)i / (float)N;
+            snprintf(line, sizeof(line),
+                     "v %.3f %.3f %.3f\nv %.3f %.3f %.3f\nvt %.3f 0.000\nvt %.3f 1.000\nvn %.4f %.4f %.4f\n",
+                     ca * r0, sa * r0, z0, ca * r1, sa * r1, z1, u, u, ca * nr, sa * nr, nz);
+            obj += line;
+            v_cnt += 2;
+            vt_cnt += 2;
+            vn_cnt += 1;
+        }
+        for (int i = 0; i < N; i++) {
+            int b0 = side_v + 2 * i, t0 = b0 + 1;
+            int b1 = side_v + 2 * (i + 1), t1 = b1 + 1;
+            int tb0 = side_vt + 2 * i, tt0 = tb0 + 1;
+            int tb1 = side_vt + 2 * (i + 1), tt1 = tb1 + 1;
+            int n0 = side_vn + i, n1 = side_vn + i + 1;
+            snprintf(line, sizeof(line),
+                     "f %d/%d/%d %d/%d/%d %d/%d/%d\nf %d/%d/%d %d/%d/%d %d/%d/%d\n",
+                     b0, tb0, n0, b1, tb1, n1, t1, tt1, n1,
+                     b0, tb0, n0, t1, tt1, n1, t0, tt0, n0);
+            obj += line;
+        }
+
+        /* Flat bottom & top caps with crisp vertical normals */
+        snprintf(line, sizeof(line), "vn 0.0000 0.0000 -1.0000\nvn 0.0000 0.0000 1.0000\n");
+        obj += line;
+        int n_bot = vn_cnt + 1, n_top = vn_cnt + 2;
+        vn_cnt += 2;
+
+        snprintf(line, sizeof(line), "v 0.000 0.000 %.3f\nv 0.000 0.000 %.3f\nvt 0.500 0.500\n", z0, z1);
+        obj += line;
+        int c_bot = v_cnt + 1, c_top = v_cnt + 2, tc = vt_cnt + 1;
+        v_cnt += 2;
+        vt_cnt += 1;
+
+        int rim_vt = vt_cnt + 1;
+        for (int i = 0; i <= N; i++) {
+            float a = ((float)i / (float)N) * 2.0f * kPi;
+            snprintf(line, sizeof(line), "vt %.3f %.3f\n", 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+            obj += line;
+            vt_cnt += 1;
+        }
+        for (int i = 0; i < N; i++) {
+            int b0 = side_v + 2 * i, t0 = b0 + 1;
+            int b1 = side_v + 2 * (i + 1), t1 = b1 + 1;
+            int r0_uv = rim_vt + i, r1_uv = rim_vt + i + 1;
+            snprintf(line, sizeof(line),
+                     "f %d/%d/%d %d/%d/%d %d/%d/%d\nf %d/%d/%d %d/%d/%d %d/%d/%d\n",
+                     c_bot, tc, n_bot, b1, r1_uv, n_bot, b0, r0_uv, n_bot,
+                     c_top, tc, n_top, t0, r0_uv, n_top, t1, r1_uv, n_top);
+            obj += line;
+        }
+    };
+    emit_frustum(26.0f, 23.0f, 0.0f, 8.0f, "materials/sentinel_plinth");
+    emit_frustum(23.0f, 15.0f, 8.0f, 16.0f, "materials/sentinel_plinth");
+    emit_frustum(11.0f, 15.0f, 16.0f, 46.0f, "materials/sentinel_coil");
+    emit_frustum(15.0f, 3.5f, 46.0f, 74.0f, "materials/sentinel_coil");
+    emit_frustum(27.0f, 27.0f, 41.0f, 47.0f, "materials/sentinel_ring");
+
+    write_str_file(mod_dir, ".studio/sources/models/sentinel_relic.obj", obj.c_str());
+}
+
 static void populate_dark_fixture_mod(const std::string &mod_dir)
 {
     remove_tree_ascii(mod_dir);
@@ -201,6 +285,7 @@ static void populate_dark_fixture_mod(const std::string &mod_dir)
         "end)\n");
 
     write_str_file(mod_dir, ".studio/ledger/cook-state.json", "{}\n");
+    write_sentinel_relic_obj(mod_dir);
 
     /* Stage real production AI Proposal via df_coedit_propose_change */
     const char *proposed_mat =
@@ -241,6 +326,7 @@ static void populate_pipe_target_mod(const std::string &mod_dir)
     write_str_file(mod_dir, "scripts/main.lua",
         "api = 1\n"
         "on.map_start(function() end)\n");
+    write_sentinel_relic_obj(mod_dir);
 }
 
 static void populate_light_fixture_mod(const std::string &mod_dir)
@@ -283,6 +369,7 @@ static void populate_light_fixture_mod(const std::string &mod_dir)
     write_str_file(mod_dir, "scripts/main.lua",
         "api = 1\n"
         "on.map_start(function() end)\n");
+    write_sentinel_relic_obj(mod_dir);
 }
 
 } /* namespace */
@@ -433,6 +520,12 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"paletteNavOk\":true") != std::string::npos, "Command palette fuzzy-navigated to Worlds");
         CHECK(receipt.find("\"paletteFileOk\":true") != std::string::npos, "Command palette quick-opened the entity declaration");
 
+        /* Frameless Snapmap+ window chrome, zero-robot stage, & 60-144 FPS WebGL2 perf gates */
+        CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Dark frameless .win-controls flush at top-right of #topCommandBar");
+        CHECK(receipt.find("\"maximizeToggleOk\":true") != std::string::npos, "Dark #winMax toggles windowState & hides 8 .rz resize strips");
+        CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Dark zero-robot gate: 0 tris on mod.json/unlinked decl, >0 tris on real .obj");
+        CHECK(receipt.find("\"webglPerfOk\":true") != std::string::npos, "Dark WebGL2 30-step orbit < 8 ms/frame with 0 /api/viewport.rgba fetches");
+
         if (receipt.find("\"tested\":true") != std::string::npos) {
             CHECK(receipt.find("\"activeModLabel\":\"Sentinel Pipe Workspace\"") != std::string::npos,
                   "\\\\.\\pipe\\doomforge-studio switched active mod to Sentinel Pipe Workspace");
@@ -506,19 +599,61 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Light run two-column property grid");
         CHECK(receipt.find("\"paletteNavOk\":true") != std::string::npos, "Light run command palette navigation");
         CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock tabs");
+        CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Light frameless .win-controls flush at top-right");
+        CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Light zero-robot gate passed");
+        CHECK(receipt.find("\"webglPerfOk\":true") != std::string::npos, "Light WebGL2 30-step orbit < 8 ms/frame with 0 HTTP fetches");
 
         std::string fixed_mat = read_str_file(light_mod + "\\materials\\dead_emissive.decl");
         CHECK(fixed_mat.find("0, 0, 0") == std::string::npos, "L2_ZERO_COLOR2 repaired on disk by Quick-Fix");
     }
 
-    /* Verify all 6 full-window 1440x900 PNG screenshots were captured cleanly */
+    /* -------------------------------------------------------------------------
+     * PASS 3 & 4: True Cold Launch (No Mod Open) in Dark & Light Themes
+     * ------------------------------------------------------------------------- */
+    SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", "1");
+    for (int t = 0; t < 2; t++) {
+        const char *th = (t == 0) ? "dark" : "light";
+        std::string empty_dump = work_root + (t == 0 ? "\\receipt_empty_dark.json" : "\\receipt_empty_light.json");
+        df_ui_opts_t eopts = {};
+        eopts.mod_dir = nullptr;
+        eopts.doom_root = explicit_doom;
+        eopts.theme = th;
+        eopts.prefer_warp = 1;
+        eopts.headless_smoke = 1;
+        eopts.headless_dump_json_path = empty_dump.c_str();
+        eopts.width = 1440;
+        eopts.height = 900;
+
+        df_diag_list_t ediags;
+        df_diag_list_init(&ediags);
+        int eok = df_ui_run(&eopts, &ediags);
+        df_diag_list_free(&ediags);
+        CHECK(eok == 1, "df_ui_run cold-launch (No Mod Open) succeeded");
+
+        std::string ereceipt = read_str_file(empty_dump);
+        CHECK(ereceipt.find("\"ok\":true") != std::string::npos &&
+              ereceipt.find("\"emptyLaunch\":true") != std::string::npos &&
+              ereceipt.find("\"activeModLabel\":\"No Mod Open\"") != std::string::npos &&
+              ereceipt.find("\"footerSource\":\"Empty stage\"") != std::string::npos &&
+              ereceipt.find("\"footerTris\":\"0 tris\"") != std::string::npos &&
+              ereceipt.find("\"rgbaFetchesDuringOrbit\":0") != std::string::npos,
+              "Cold-launch No Mod Open verified Empty stage (0 tris), .win-controls, and WebGL2 orbit");
+    }
+    SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", nullptr);
+
+    /* Verify all full-window 1440x900 PNG screenshots were captured cleanly */
     static const char *const kShots[] = {
         "doomforge_clean_files_dark.png",
         "doomforge_clean_properties_dark.png",
         "doomforge_clean_actors_dark.png",
         "doomforge_clean_cmdpalette_dark.png",
         "doomforge_clean_settings_dark.png",
-        "doomforge_clean_worlds_light.png"
+        "doomforge_clean_worlds_light.png",
+        "doomforge_empty_stage_dark.png",
+        "doomforge_empty_stage_light.png",
+        "doomforge_webgl_asset_dark.png",
+        "doomforge_webgl_asset_light.png",
+        "doomforge_webgl_normals_wire_dark.png"
     };
     for (const char *shot : kShots) {
         std::string label = std::string("Captured 1440x900 PNG: ") + shot;

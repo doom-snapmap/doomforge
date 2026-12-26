@@ -13,6 +13,9 @@
  * Pure 7-bit ASCII.
  */
 #include "ui_internal.h"
+#include "../cook/model/df_model_ext.h"
+#include "../cook/image/df_image_ext.h"
+#include "../cook/world/world_internal.h"
 
 #include <algorithm>
 #include <cctype>
@@ -360,15 +363,6 @@ static void push_box(std::vector<SceneTri> &tris, Vec3 mn, Vec3 mx, SurfKind kin
     push_quad(tris, c010, c110, c100, c000, kind, true, uv_scale);
 }
 
-/* Beveled box: core box plus thin inset trim plates on +X/-X faces for visible panel breakup. */
-static void push_plated_box(std::vector<SceneTri> &tris, Vec3 mn, Vec3 mx, SurfKind body, SurfKind plate, float uv_scale)
-{
-    push_box(tris, mn, mx, body, uv_scale);
-    float inset_y = (mx.y - mn.y) * 0.18f;
-    float inset_z = (mx.z - mn.z) * 0.18f;
-    push_box(tris, v3(mx.x - 0.2f, mn.y + inset_y, mn.z + inset_z), v3(mx.x + 0.7f, mx.y - inset_y, mx.z - inset_z), plate, uv_scale);
-}
-
 /* Attempt to load a simple .obj source mesh if one exists in the mod folder */
 static bool try_load_obj_tris(const std::string &obj_path, std::vector<SceneTri> &out_tris, Vec3 &out_min, Vec3 &out_max)
 {
@@ -419,83 +413,6 @@ static bool try_load_obj_tris(const std::string &obj_path, std::vector<SceneTri>
         }
     }
     return !out_tris.empty();
-}
-
-static void build_showcase_rig(std::vector<SceneTri> &tris, const DfVpPose &pose, bool is_weapon_hint)
-{
-    const float bob = pose.bob;
-    if (is_weapon_hint) {
-        g_zone = ZONE_WEAPON;
-        /* Plasma receiver, barrel shroud, polymer grip, emissive coils and optic card; the
-         * whole weapon kicks back along -X by the timeline recoil curve. */
-        const float k = -pose.recoil;
-        push_plated_box(tris, v3(-26.0f + k, -5.5f, 24.0f + bob), v3(18.0f + k, 5.5f, 36.0f + bob), SURF_ARMOR, SURF_METAL_TRIM, 2.0f);
-        push_box(tris, v3(18.0f + k, -3.2f, 27.5f + bob), v3(44.0f + k, 3.2f, 33.5f + bob), SURF_METAL_TRIM, 2.0f);
-        push_box(tris, v3(-16.0f + k, -3.0f, 12.0f + bob), v3(-6.0f + k, 3.0f, 24.0f + bob), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-30.0f + k, -4.0f, 26.0f + bob), v3(-26.0f + k, 4.0f, 34.0f + bob), SURF_METAL_TRIM, 1.0f);
-        push_box(tris, v3(-4.0f + k, -6.2f, 29.0f + bob), v3(16.0f + k, 6.2f, 32.5f + bob), SURF_EMISSIVE, 1.0f);
-        push_box(tris, v3(24.0f + k, -3.8f, 29.5f + bob), v3(38.0f + k, 3.8f, 31.8f + bob), SURF_EMISSIVE, 1.0f);
-        push_quad(tris,
-                  v3(-8.0f + k, 0.0f, 36.5f + bob),
-                  v3(6.0f + k, 0.0f, 36.5f + bob),
-                  v3(6.0f + k, 0.0f, 46.5f + bob),
-                  v3(-8.0f + k, 0.0f, 46.5f + bob),
-                  SURF_ALPHA_CARD, true, 1.0f);
-    } else {
-        /* Articulated armored sentinel actor rig (Z = 0..76 units) */
-        g_zone = ZONE_LEGS;
-        push_plated_box(tris, v3(-6.0f, -13.0f, 0.0f), v3(7.0f, -4.5f, 20.0f), SURF_METAL_TRIM, SURF_ARMOR, 1.5f);
-        push_plated_box(tris, v3(-6.0f,  4.5f, 0.0f), v3(7.0f, 13.0f, 20.0f), SURF_METAL_TRIM, SURF_ARMOR, 1.5f);
-        push_box(tris, v3(-5.0f, -12.0f, 20.0f), v3(5.0f, -4.0f, 36.0f), SURF_UNDERSUIT, 1.5f);
-        push_box(tris, v3(-5.0f,  4.0f, 20.0f), v3(5.0f, 12.0f, 36.0f), SURF_UNDERSUIT, 1.5f);
-        push_plated_box(tris, v3(-4.5f, -12.5f, 24.0f), v3(6.2f, -3.5f, 31.0f), SURF_ARMOR, SURF_METAL_TRIM, 1.0f);
-        push_plated_box(tris, v3(-4.5f,  3.5f, 24.0f), v3(6.2f, 12.5f, 31.0f), SURF_ARMOR, SURF_METAL_TRIM, 1.0f);
-
-        g_zone = ZONE_TORSO;
-        push_box(tris, v3(-7.0f, -11.5f, 34.0f), v3(7.0f, 11.5f, 42.0f), SURF_METAL_TRIM, 1.5f);
-        push_plated_box(tris, v3(-9.5f, -14.5f, 42.0f + bob * 0.4f), v3(10.5f, 14.5f, 61.0f + bob * 0.4f), SURF_ARMOR, SURF_METAL_TRIM, 2.0f);
-        push_box(tris, v3(10.0f, -4.5f, 48.5f + bob * 0.4f), v3(11.6f, 4.5f, 55.5f + bob * 0.4f), SURF_EMISSIVE, 1.0f);
-
-        /* Right arm (-Y, weapon hand) swings forward/back with the timeline; left arm mirrors.
-         * Shoulder plates swing at 35% so the articulation reads as a pivot at the shoulder. */
-        const float sr = pose.arm_swing;
-        const float sl = -pose.arm_swing;
-        g_zone = ZONE_ARMS;
-        push_plated_box(tris, v3(-8.5f + sr * 0.35f, -23.0f, 50.0f + bob * 0.5f), v3(8.5f + sr * 0.35f, -14.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
-        push_plated_box(tris, v3(-8.5f + sl * 0.35f,  14.0f, 50.0f + bob * 0.5f), v3(8.5f + sl * 0.35f,  23.0f, 63.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.5f);
-        push_box(tris, v3(-3.0f + sr * 0.7f, -21.0f, 40.0f + bob * 0.5f), v3(4.0f + sr * 0.7f, -16.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-3.0f + sl * 0.7f,  16.0f, 40.0f + bob * 0.5f), v3(4.0f + sl * 0.7f,  21.0f, 50.0f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
-        push_box(tris, v3(-4.0f + sr, -22.0f, 34.0f + bob * 0.5f), v3(12.0f + sr, -15.5f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
-        push_box(tris, v3(-4.0f + sl,  15.5f, 34.0f + bob * 0.5f), v3(8.0f + sl,  22.0f, 41.0f + bob * 0.5f), SURF_METAL_TRIM, 1.5f);
-
-        g_zone = ZONE_HEAD;
-        push_box(tris, v3(-3.0f, -4.0f, 61.0f + bob * 0.5f), v3(4.0f, 4.0f, 63.5f + bob * 0.5f), SURF_UNDERSUIT, 1.0f);
-        push_plated_box(tris, v3(-6.5f, -6.5f, 63.0f + bob * 0.5f), v3(7.5f, 6.5f, 74.0f + bob * 0.5f), SURF_ARMOR, SURF_METAL_TRIM, 1.0f);
-        push_box(tris, v3(7.4f, -5.0f, 66.0f + bob * 0.5f), v3(8.8f, 5.0f, 69.5f + bob * 0.5f), SURF_EMISSIVE, 1.0f);
-
-        g_zone = ZONE_WEAPON;
-        push_box(tris, v3(11.0f + sr, -19.5f, 36.0f + bob * 0.5f), v3(36.0f + sr, -17.5f, 40.0f + bob * 0.5f), SURF_EMISSIVE, 1.0f);
-        push_quad(tris,
-                  v3(13.0f + sr, -18.5f, 31.0f + bob * 0.5f),
-                  v3(40.0f + sr, -18.5f, 31.0f + bob * 0.5f),
-                  v3(40.0f + sr, -18.5f, 46.0f + bob * 0.5f),
-                  v3(13.0f + sr, -18.5f, 46.0f + bob * 0.5f),
-                  SURF_ALPHA_CARD, true, 1.0f);
-    }
-
-    g_zone = ZONE_NONE;
-    /* Companion collision hull and walkable nav cells for the Collision and AI Nav passes */
-    push_box(tris, v3(-18.0f, -24.0f, 0.0f), v3(22.0f, 24.0f, 76.0f), SURF_COLLISION_SOLID, 1.0f);
-    push_quad(tris,
-              v3(28.0f, -28.0f, 0.0f), v3(28.0f, 28.0f, 0.0f),
-              v3(28.0f, 28.0f, 54.0f), v3(28.0f, -28.0f, 54.0f),
-              SURF_COLLISION_GRATE, false, 2.0f);
-
-    const float nav_z = 0.8f;
-    push_quad(tris, v3(-64.0f, -64.0f, nav_z), v3(0.0f, -64.0f, nav_z), v3(0.0f, 0.0f, nav_z), v3(-64.0f, 0.0f, nav_z), SURF_NAVMESH, false, 1.0f);
-    push_quad(tris, v3(0.0f, -64.0f, nav_z), v3(64.0f, -64.0f, nav_z), v3(64.0f, 0.0f, nav_z), v3(0.0f, 0.0f, nav_z), SURF_NAVMESH, false, 1.0f);
-    push_quad(tris, v3(-64.0f, 0.0f, nav_z), v3(0.0f, 0.0f, nav_z), v3(0.0f, 64.0f, nav_z), v3(-64.0f, 64.0f, nav_z), SURF_NAVMESH, false, 1.0f);
-    push_quad(tris, v3(0.0f, 0.0f, nav_z), v3(64.0f, 0.0f, nav_z), v3(64.0f, 64.0f, nav_z), v3(0.0f, 64.0f, nav_z), SURF_NAVMESH, false, 1.0f);
 }
 
 static void draw_wire_aabb(Target &t, const Mat4 &vp, Vec3 mn, Vec3 mx,
@@ -605,6 +522,7 @@ static void shade_lit(const Material &m, Vec3 n, Vec3 v, const LightRig &rig, fl
 struct StageParams {
     bool is_dark = true;
     bool world_mode = false;
+    bool has_subject = false;
     int shade = 0;
     unsigned overlays = DF_VP_OVERLAY_GRID;
     Vec3 eye{115.0f, -95.0f, 72.0f};
@@ -627,18 +545,21 @@ static void render_stage_background(Target &t, const Mat4 &vp, const StageParams
     float aspect = (float)t.w / (float)(t.h > 0 ? t.h : 1);
     float px_angle = 2.0f * tan_half / (float)(t.h > 0 ? t.h : 1);
 
-    /* Neutral dark-slate studio backdrop (lifted slightly in light theme for harmony) */
-    float top[3], bot[3];
+    /* Neutral dark-slate or light-slate studio backdrop harmonized with studio.css theme */
+    float top[3], bot[3], grid_col = 0.62f;
     if (sp.is_dark) {
         top[0] = 0.110f; top[1] = 0.122f; top[2] = 0.141f;   /* #1c1f24 */
         bot[0] = 0.078f; bot[1] = 0.086f; bot[2] = 0.102f;   /* #14161a */
+        grid_col = 0.62f;
     } else {
-        top[0] = 0.165f; top[1] = 0.180f; top[2] = 0.204f;
-        bot[0] = 0.110f; bot[1] = 0.122f; bot[2] = 0.141f;
+        top[0] = 0.855f; top[1] = 0.875f; top[2] = 0.902f;   /* #dae0e6 */
+        bot[0] = 0.765f; bot[1] = 0.792f; bot[2] = 0.831f;   /* #c3cad4 */
+        grid_col = 0.36f;
     }
     if (sp.shade == 2) { /* Emissive pass: near-black stage to judge glow */
         top[0] = 0.035f; top[1] = 0.038f; top[2] = 0.045f;
         bot[0] = 0.020f; bot[1] = 0.022f; bot[2] = 0.026f;
+        grid_col = 0.48f;
     }
 
     const bool grid_on = (sp.overlays & DF_VP_OVERLAY_GRID) != 0;
@@ -656,7 +577,7 @@ static void render_stage_background(Target &t, const Mat4 &vp, const StageParams
             float vx = ndc_x * 0.75f, vy = ndc_y + 0.15f;
             float vig = clampf(1.0f - (vx * vx + vy * vy) * 0.45f, 0.0f, 1.0f);
             float c[3];
-            for (int k = 0; k < 3; k++) c[k] = lerpf(top[k], bot[k], ty) + vig * 0.018f;
+            for (int k = 0; k < 3; k++) c[k] = lerpf(top[k], bot[k], ty) + vig * (sp.is_dark ? 0.018f : 0.022f);
 
             Vec3 dir = v3_norm(v3_add(f, v3_add(v3_mul(r, ndc_x * tan_half * aspect), v3_mul(u, ndc_y * tan_half))));
             if (std::fabs(dir.z) > 1e-5f && sp.eye.z * dir.z < 0.0f) {
@@ -670,17 +591,20 @@ static void render_stage_background(Target &t, const Mat4 &vp, const StageParams
 
                     /* Subtle floor disc */
                     if (lit_floor) {
-                        for (int k = 0; k < 3; k++) c[k] += 0.030f * fade;
+                        float lift = (sp.is_dark || sp.shade == 2) ? 0.030f : -0.022f;
+                        for (int k = 0; k < 3; k++) c[k] = clampf(c[k] + lift * fade, 0.0f, 1.0f);
                     }
 
-                    /* Soft contact shadow under the subject */
-                    float sx = (hit.x - sp.shadow_center.x) / sp.shadow_rx;
-                    float sy = (hit.y - sp.shadow_center.y) / sp.shadow_ry;
-                    float sd = sx * sx + sy * sy;
-                    if (!sp.world_mode && sd < 1.0f && sp.shade != 3 && sp.shade != 4) {
-                        float sh = (1.0f - sd);
-                        sh = sh * sh * 0.55f;
-                        for (int k = 0; k < 3; k++) c[k] *= (1.0f - sh);
+                    /* Soft contact shadow ONLY when real 3D geometry exists on stage */
+                    if (sp.has_subject && !sp.world_mode && sp.shade != 3 && sp.shade != 4) {
+                        float sx = (hit.x - sp.shadow_center.x) / sp.shadow_rx;
+                        float sy = (hit.y - sp.shadow_center.y) / sp.shadow_ry;
+                        float sd = sx * sx + sy * sy;
+                        if (sd < 1.0f) {
+                            float sh = (1.0f - sd);
+                            sh = sh * sh * (sp.is_dark ? 0.55f : 0.28f);
+                            for (int k = 0; k < 3; k++) c[k] *= (1.0f - sh);
+                        }
                     }
 
                     if (grid_on && w_fade > 0.002f) {
@@ -694,19 +618,20 @@ static void render_stage_background(Target &t, const Mat4 &vp, const StageParams
                         float minor = std::max(line_cov(hit.x, minor_sp, 1.0f * ss), line_cov(hit.y, minor_sp, 1.0f * ss));
                         float major = std::max(line_cov(hit.x, major_sp, 1.3f * ss), line_cov(hit.y, major_sp, 1.3f * ss));
                         float density = clampf((minor_sp / footprint - 5.0f * ss) / (6.0f * ss), 0.0f, 1.0f);
-                        float gl = std::max(minor * 0.10f * density, major * 0.22f) * w_fade;
+                        float gl = std::max(minor * (sp.is_dark ? 0.10f : 0.16f) * density,
+                                            major * (sp.is_dark ? 0.22f : 0.30f)) * w_fade;
                         if (sp.world_mode) {
                             float mod_grid = std::max(line_cov(hit.x, 1024.0f, 1.6f * ss), line_cov(hit.y, 1024.0f, 1.6f * ss));
                             gl = std::max(gl, mod_grid * 0.30f * w_fade);
                         }
-                        for (int k = 0; k < 3; k++) c[k] = lerpf(c[k], 0.62f, gl);
+                        for (int k = 0; k < 3; k++) c[k] = lerpf(c[k], grid_col, gl);
 
                         float ax = line_cov(hit.y, 1.0e6f, 1.6f * ss);
                         float ay = line_cov(hit.x, 1.0e6f, 1.6f * ss);
-                        float axf = ax * 0.75f * fade;
-                        float ayf = ay * 0.75f * fade;
-                        if (axf > 0.0f) { c[0] = lerpf(c[0], 0.78f, axf); c[1] = lerpf(c[1], 0.26f, axf); c[2] = lerpf(c[2], 0.24f, axf); }
-                        if (ayf > 0.0f) { c[0] = lerpf(c[0], 0.36f, ayf); c[1] = lerpf(c[1], 0.70f, ayf); c[2] = lerpf(c[2], 0.30f, ayf); }
+                        float axf = ax * 0.78f * fade;
+                        float ayf = ay * 0.78f * fade;
+                        if (axf > 0.0f) { c[0] = lerpf(c[0], 0.80f, axf); c[1] = lerpf(c[1], 0.25f, axf); c[2] = lerpf(c[2], 0.23f, axf); }
+                        if (ayf > 0.0f) { c[0] = lerpf(c[0], 0.28f, ayf); c[1] = lerpf(c[1], 0.66f, ayf); c[2] = lerpf(c[2], 0.28f, ayf); }
                     }
 
                     /* In world_mode, real CSG floor / sculpted canyon terrain can dip below Z=0,
@@ -1161,34 +1086,8 @@ static DfVpPose resolve_pose(const DfUiApp *app, float time_s, bool weapon)
     if (app && app->vp_total_frames > 0) {
         return df_ui_viewport_pose_at(df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames), weapon, true);
     }
-    float p = std::fmod(time_s * 2.2f / 6.2831853f, 1.0f);
-    if (p < 0.0f) p += 1.0f;
-    return df_ui_viewport_pose_at(p, weapon, false);
-}
-
-static int build_scene(DfUiApp *app, const std::string &target_asset, float time_s,
-                       std::vector<SceneTri> &tris, Vec3 &bounds_min, Vec3 &bounds_max,
-                       bool &weapon_hint, DfVpPose &out_pose)
-{
-    tris.clear();
-    tris.reserve(512);
-    bounds_min = {-23.0f, -23.0f, 0.0f};
-    bounds_max = {40.0f, 23.0f, 74.0f};
-    bool loaded_custom = false;
-    if (app && !app->active_mod_dir.empty() && target_asset.size() > 4 &&
-        _stricmp(target_asset.c_str() + target_asset.size() - 4, ".obj") == 0) {
-        loaded_custom = try_load_obj_tris(df_ui_join_path(app->active_mod_dir, target_asset), tris, bounds_min, bounds_max);
-    }
-    weapon_hint = (target_asset.find("weapon") != std::string::npos);
-    out_pose = resolve_pose(app, time_s, weapon_hint);
-    if (!loaded_custom) {
-        build_showcase_rig(tris, out_pose, weapon_hint);
-        if (weapon_hint) {
-            bounds_min = {-30.0f, -6.5f, 12.0f};
-            bounds_max = {44.0f, 6.5f, 47.0f};
-        }
-    }
-    return (int)tris.size();
+    (void)time_s;
+    return DfVpPose();
 }
 
 static void downsample_to_rgba(const Target &t, int ss, int w, int h, uint8_t *rgba)
@@ -1226,7 +1125,6 @@ static bool asset_is_world_doc(const std::string &asset)
     for (char &c : low) c = (char)std::tolower((unsigned char)c);
     if (low.find(".world.json") != std::string::npos) return true;
     if (low.size() > 4 && low.compare(low.size() - 4, 4, ".map") == 0) return true;
-    if (low.find("map-modules/") != std::string::npos) return true;
     return false;
 }
 
@@ -1500,9 +1398,6 @@ static void build_world_stage_scene(DfUiApp *app, std::vector<SceneTri> &tris,
     out_min = {-1024.0f, -1024.0f, 0.0f};
     out_max = {1024.0f, 1024.0f, 320.0f};
     if (!app) return;
-    if (app->vp_world.brushes.empty() && app->vp_world.terrains.empty() && app->vp_world.volumes.empty()) {
-        df_ui_viewport_build_fallback_world(app, app->vp_world.template_id);
-    }
 
     const DfVpWorldScene &ws = app->vp_world;
     tris.reserve(1024);
@@ -2258,149 +2153,2687 @@ static void render_composer_overlays(Target &t, const Mat4 &vp, const DfUiApp *a
     }
 }
 
-static void render_studio_stage(DfUiApp *app, const std::string &target_asset,
-                                const df_viewport_camera_t &cam, int shade, unsigned overlays,
-                                bool include_scene, int w, int h, uint8_t *rgba,
-                                DfViewportStats *out_stats)
+/* -------------------------------------------------------------------------
+ * Unified Zero-Robot Real-Asset Scene Loader & DFVS v1 WebGL2 Scene Exporter
+ * ------------------------------------------------------------------------- */
+
+enum VpSurfFlag : uint32_t {
+    VP_F_EMISSIVE        = 1u,
+    VP_F_STEEP           = 2u,
+    VP_F_WORLD_GRID      = 4u,
+    VP_F_COLLISION_SOLID = 8u,
+    VP_F_COLLISION_GRATE = 16u,
+    VP_F_NAVMESH         = 32u,
+    VP_F_ALPHA_CARD      = 64u
+};
+
+struct VpTex {
+    std::string key;
+    uint32_t w = 0;
+    uint32_t h = 0;
+    std::vector<uint8_t> rgba;
+};
+
+struct VpMat {
+    std::string name;
+    float albedo[3] = {0.42f, 0.45f, 0.50f}; /* linear RGB */
+    float rough = 0.46f;
+    float metal = 0.22f;
+    float emissive[3] = {0.0f, 0.0f, 0.0f}; /* linear HDR RGB */
+    int alpha_mode = 0; /* 0 = opaque, 1 = cutout, 2 = translucent */
+    float alpha_cutoff = 0.5f;
+    bool twosided = false;
+    bool is_emissive = false;
+    int albedo_tex = -1;
+    int emissive_tex = -1;
+};
+
+struct VpVert {
+    float px, py, pz, metal;
+    float nx, ny, nz, zone;
+    float u, v, bary0, bary1;
+    float ar, ag, ab, rough;
+    float er, eg, eb, flags;
+};
+static_assert(sizeof(VpVert) == 80, "VpVert must be 80 bytes (20 floats)");
+
+struct VpColVert {
+    float x, y, z;
+    float r, g, b, a;
+};
+static_assert(sizeof(VpColVert) == 28, "VpColVert must be 28 bytes (7 floats)");
+
+struct VpPointVert {
+    float x, y, z, size;
+    float r, g, b, a;
+};
+static_assert(sizeof(VpPointVert) == 32, "VpPointVert must be 32 bytes (8 floats)");
+
+struct VpBatch {
+    int pass_role = 0; /* 0 = visual, 3 = collision helper, 4 = navmesh helper */
+    int albedo_tex = -1;
+    int emissive_tex = -1;
+    int alpha_mode = 0;
+    float alpha_cutoff = 0.5f;
+    bool twosided = false;
+    std::vector<VpVert> verts;
+};
+
+struct RealStageScene {
+    std::string source_kind = "empty_stage";
+    std::string status_label = "Empty stage";
+    bool world_mode = false;
+    bool has_subject = false;
+    int visual_tris = 0;
+    int surface_count = 0;
+    Vec3 bounds_min{-24.0f, -24.0f, 0.0f};
+    Vec3 bounds_max{24.0f, 24.0f, 64.0f};
+    float shadow[4] = {0.0f, 0.0f, 22.0f, 22.0f};
+    float emissive_gain = 1.0f;
+    bool show_steep = true;
+
+    std::vector<VpTex> textures;
+    std::vector<VpBatch> batches;
+    std::vector<VpColVert> translucent_tris;
+    std::vector<VpColVert> depth_lines;
+    std::vector<VpColVert> xray_lines;
+    std::vector<VpColVert> wire_lines;
+    std::vector<VpPointVert> points;
+};
+
+static inline uint16_t vp_be16(const uint8_t *p)
 {
-    const bool world_mode = include_scene && is_world_stage_active(app, target_asset);
-    StageParams sp;
-    sp.is_dark = !(app && app->current_theme == "light");
-    sp.world_mode = world_mode;
-    sp.shade = shade;
-    sp.overlays = overlays;
-    const StageCam sc = resolve_stage_cam(cam);
-    sp.eye = sc.eye;
-    sp.tgt = sc.tgt;
-    sp.fov = sc.fov;
-    sp.time_s = cam.time_s;
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+static inline int16_t vp_bes16(const uint8_t *p) { return (int16_t)vp_be16(p); }
+static inline uint32_t vp_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+static inline int32_t vp_bes32(const uint8_t *p) { return (int32_t)vp_be32(p); }
+static inline uint32_t vp_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static inline float vp_bef32(const uint8_t *p)
+{
+    uint32_t u = vp_be32(p);
+    float f = 0.0f;
+    std::memcpy(&f, &u, 4u);
+    return std::isfinite(f) ? f : 0.0f;
+}
+static inline float vp_snorm8(uint8_t b) { return ((float)b / 127.5f) - 1.0f; }
 
-    std::vector<SceneTri> tris;
-    Vec3 bmin, bmax;
-    bool weapon_hint = false;
-    DfVpPose pose;
-    if (world_mode) {
-        build_world_stage_scene(app, tris, bmin, bmax);
-        sp.emissive_gain = 1.0f;
-    } else {
-        build_scene(app, target_asset, cam.time_s, tris, bmin, bmax, weapon_hint, pose);
-        sp.emissive_gain = pose.emissive_gain;
-        if (app) df_ui_viewport_ensure_gizmos(app, target_asset);
-        sp.shadow_center = {(bmin.x + bmax.x) * 0.5f + 2.0f, (bmin.y + bmax.y) * 0.5f - 1.5f, 0.0f};
-        sp.shadow_rx = std::max(8.0f, (bmax.x - bmin.x) * 0.55f);
-        sp.shadow_ry = std::max(8.0f, (bmax.y - bmin.y) * 0.60f);
-        if (weapon_hint) {
-            sp.shadow_rx *= 0.9f;
-            sp.shadow_ry = std::max(6.0f, sp.shadow_ry * 1.4f);
-        }
+static std::string vp_lower_slash(std::string s)
+{
+    for (char &c : s) {
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c == '\\') c = '/';
     }
-
-    const size_t px_total = (size_t)w * (size_t)h;
-    const int ss = world_mode ? (px_total <= 240000u ? 2 : 1)
-                              : (px_total <= 1100000u ? 2 : 1);
-    Target t;
-    t.init(w * ss, h * ss);
-
-    Mat4 vp = stage_view_proj(sc, w, h);
-
-    render_stage_background(t, vp, sp, (float)ss);
-
-    int terrain_tris = 0;
-    if (include_scene) {
-        if (world_mode) {
-            render_terrain_patches(t, vp, sp, app, terrain_tris);
-        }
-        render_scene_tris(t, vp, sp, tris);
-
-        if (overlays & DF_VP_OVERLAY_GRID) {
-            draw_line_3d(t, vp, v3(0.0f, 0.0f, 0.0f),
-                         v3(0.0f, 0.0f, world_mode ? 128.0f : std::max(24.0f, bmax.z * 0.35f)),
-                         0.36f, 0.58f, 0.98f, 0.85f, ss + 1, true);
-        }
-        if (overlays & DF_VP_OVERLAY_WIRE) {
-            render_wire_overlay(t, vp, tris, ss);
-        }
-        if (world_mode) {
-            if (overlays & DF_VP_OVERLAY_BOUNDS) {
-                draw_wire_aabb(t, vp, bmin, bmax, kBoundsCol[0], kBoundsCol[1], kBoundsCol[2], 0.80f, ss);
-            }
-            render_world_overlays(t, vp, cam, h, (float)ss, app, shade);
-        } else {
-            render_gizmo_layer(t, vp, sc, cam, h, (float)ss, app, overlays, shade, bmin, bmax);
-        }
-        render_composer_overlays(t, vp, app, (float)ss);
-    }
-
-    render_orientation_gizmo(t, sp, (float)ss);
-    downsample_to_rgba(t, ss, w, h, rgba);
-
-    if (out_stats) {
-        int mesh_tris = terrain_tris;
-        bool kinds[SURF_KIND_COUNT] = {};
-        for (const SceneTri &tri : tris) {
-            if (tri.kind == SURF_COLLISION_SOLID || tri.kind == SURF_COLLISION_GRATE || tri.kind == SURF_NAVMESH) continue;
-            mesh_tris++;
-            if ((int)tri.kind >= 0 && (int)tri.kind < SURF_KIND_COUNT) kinds[(int)tri.kind] = true;
-        }
-        int surfaces = (terrain_tris > 0) ? 1 : 0;
-        for (bool k : kinds) if (k) surfaces++;
-        out_stats->tris = include_scene ? mesh_tris : 0;
-        out_stats->surfaces = include_scene ? surfaces : 0;
-    }
+    return s;
 }
 
-/* Draws the gizmo and composer FX layers over an already composited RGBA8 frame (cooked D3D11 path). */
-static void composite_gizmos_over_rgba(DfUiApp *app, const std::string &target_asset,
-                                       const df_viewport_camera_t &cam, int shade, unsigned overlays,
-                                       int w, int h, std::vector<uint8_t> &rgba)
+static bool vp_ends_ci(const std::string &s, const char *suf)
 {
-    const size_t px_count = (size_t)w * (size_t)h;
-    if (rgba.size() < px_count * 4u) return;
-    Target t;
-    t.init(w, h);
-    const float inv = 1.0f / 255.0f;
-    for (size_t p = 0; p < px_count; p++) {
-        t.col[p * 3u + 0u] = (float)rgba[p * 4u + 0u] * inv;
-        t.col[p * 3u + 1u] = (float)rgba[p * 4u + 1u] * inv;
-        t.col[p * 3u + 2u] = (float)rgba[p * 4u + 2u] * inv;
-    }
-    const bool weapon = (target_asset.find("weapon") != std::string::npos);
-    Vec3 bmin = weapon ? v3(-30.0f, -6.5f, 12.0f) : v3(-23.0f, -23.0f, 0.0f);
-    Vec3 bmax = weapon ? v3(44.0f, 6.5f, 47.0f) : v3(40.0f, 23.0f, 74.0f);
-    const StageCam sc = resolve_stage_cam(cam);
-    const Mat4 vp = stage_view_proj(sc, w, h);
-    if ((overlays & (DF_VP_OVERLAY_BOUNDS | DF_VP_OVERLAY_SOCKETS)) != 0u || shade == 9) {
-        render_gizmo_layer(t, vp, sc, cam, h, 1.0f, app, overlays, shade, bmin, bmax);
-    }
-    render_composer_overlays(t, vp, app, 1.0f);
-    for (size_t p = 0; p < px_count; p++) {
-        for (int k = 0; k < 3; k++) {
-            rgba[p * 4u + (size_t)k] = (uint8_t)clampf(t.col[p * 3u + (size_t)k] * 255.0f + 0.5f, 0.0f, 255.0f);
-        }
-        rgba[p * 4u + 3u] = 255;
-    }
+    size_t n = s.size(), k = std::strlen(suf);
+    return n >= k && _stricmp(s.c_str() + (n - k), suf) == 0;
 }
 
-/* True when the GPU frame carries real shaded content rather than a flat unlit placeholder. */
-static bool gpu_frame_is_meaningful(const std::vector<uint8_t> &rgba, int w, int h)
+static bool vp_contains_ci(const std::string &hay, const char *needle)
 {
-    const size_t px_count = (size_t)w * (size_t)h;
-    if (px_count < 16u || rgba.size() < px_count * 4u) return false;
-    std::vector<unsigned char> seen(4096u, 0u);
-    int distinct = 0;
-    size_t step = std::max<size_t>(1u, px_count / 20000u);
-    for (size_t p = 0; p < px_count; p += step) {
-        const uint8_t *c = &rgba[p * 4u];
-        int key = ((c[0] >> 4) << 8) | ((c[1] >> 4) << 4) | (c[2] >> 4);
-        if (!seen[key]) {
-            seen[key] = true;
-            if (++distinct >= 40) return true;
-        }
+    if (!needle || !needle[0]) return false;
+    size_t nl = std::strlen(needle);
+    if (hay.size() < nl) return false;
+    for (size_t i = 0; i + nl <= hay.size(); i++) {
+        if (_strnicmp(hay.c_str() + i, needle, nl) == 0) return true;
     }
     return false;
 }
 
+static std::string vp_stem(const std::string &path)
+{
+    std::string p = vp_lower_slash(path);
+    size_t sl = p.find_last_of('/');
+    if (sl != std::string::npos) p = p.substr(sl + 1);
+    size_t dot = p.find('.');
+    if (dot != std::string::npos) p = p.substr(0, dot);
+    return p;
+}
+
+static std::string vp_norm_key(const std::string &raw)
+{
+    std::string s = vp_lower_slash(raw);
+    while (!s.empty() && (s.front() == '"' || s.front() == '\'' || s.front() == ' ' || s.front() == '\t' || s.front() == '/')) s.erase(s.begin());
+    while (!s.empty() && (s.back() == '"' || s.back() == '\'' || s.back() == ' ' || s.back() == '\t' || s.back() == ';')) s.pop_back();
+
+    static const char *const kPrefixes[] = {
+        "assets/generated/image/", "generated/image/",
+        "assets/generated/decls/material/", "generated/decls/material/", "decls/material/",
+        "assets/generated/decls/md6def/", "generated/decls/md6def/", "decls/md6def/",
+        "assets/generated/decls/entitydef/", "generated/decls/entitydef/", "decls/entitydef/",
+        "assets/generated/model/md6/", "native/generated/model/md6/", "generated/model/md6/",
+        "assets/generated/model/", "generated/model/",
+        "assets/generated/skeleton/md6/", "native/generated/skeleton/md6/", "generated/skeleton/md6/",
+        "assets/generated/anim/md6/", "native/cooked/anim/md6/", "generated/anim/md6/",
+        ".studio/sources/models/", "materials/", "images/", "meshes/", "models/", "animations/", "md6/"
+    };
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const char *pre : kPrefixes) {
+            size_t pl = std::strlen(pre);
+            if (s.compare(0, pl, pre) == 0) {
+                s.erase(0, pl);
+                changed = true;
+                break;
+            }
+        }
+        if (s.compare(0, 5, "mods/") == 0) {
+            size_t sl = s.find('/', 5);
+            if (sl != std::string::npos) {
+                s.erase(0, sl + 1);
+                changed = true;
+            }
+        }
+    }
+    size_t dot = s.find_last_of('.');
+    if (dot != std::string::npos) {
+        std::string ext = s.substr(dot);
+        if (ext == ".bimage" || ext == ".png" || ext == ".tga" || ext == ".jpg" || ext == ".bmp" ||
+            ext == ".decl" || ext == ".bmodel" || ext == ".bmd6model" || ext == ".bmd6skl" ||
+            ext == ".bmd6anim" || ext == ".md6mesh" || ext == ".md6skl" || ext == ".md6" ||
+            ext == ".dmodel" || ext == ".pmodel" || ext == ".obj" || ext == ".glb" ||
+            ext == ".gltf" || ext == ".fbx") {
+            s.erase(dot);
+        }
+    }
+    return s;
+}
+
+struct VpModFile {
+    std::string rel;
+    std::string low_rel;
+    std::string abs;
+};
+
+static void vp_scan_mod_dir(const std::string &root, const std::string &rel_dir, int depth, std::vector<VpModFile> &out)
+{
+    if (depth > 14 || out.size() > 4000) return;
+    std::string pat = rel_dir.empty() ? (root + "\\*") : (root + "\\" + rel_dir + "\\*");
+    for (char &c : pat) if (c == '/') c = '\\';
+    WIN32_FIND_DATAA fd{};
+    HANDLE h = FindFirstFileExA(pat.c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (std::strcmp(fd.cFileName, ".") == 0 || std::strcmp(fd.cFileName, "..") == 0) continue;
+        if (fd.cFileName[0] == '.' && (_stricmp(fd.cFileName, ".git") == 0 ||
+            _stricmp(fd.cFileName, ".build") == 0 || _stricmp(fd.cFileName, ".builds") == 0)) {
+            continue;
+        }
+        std::string child_rel = rel_dir.empty() ? std::string(fd.cFileName) : (rel_dir + "/" + fd.cFileName);
+        if (_stricmp(child_rel.c_str(), ".studio/local") == 0 || _stricmp(child_rel.c_str(), ".studio/ledger") == 0) {
+            continue;
+        }
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            vp_scan_mod_dir(root, child_rel, depth + 1, out);
+        } else {
+            std::string abs_p = root + "\\" + child_rel;
+            for (char &c : abs_p) if (c == '/') c = '\\';
+            out.push_back({child_rel, vp_lower_slash(child_rel), abs_p});
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+static void vp_downscale_max512(uint32_t &io_w, uint32_t &io_h, std::vector<uint8_t> &io_rgba)
+{
+    while ((io_w > 512u || io_h > 512u) && io_w >= 2u && io_h >= 2u) {
+        uint32_t nw = std::max(1u, io_w >> 1);
+        uint32_t nh = std::max(1u, io_h >> 1);
+        std::vector<uint8_t> dst((size_t)nw * (size_t)nh * 4u);
+        for (uint32_t y = 0; y < nh; y++) {
+            uint32_t y0 = std::min(io_h - 1u, y * 2u);
+            uint32_t y1 = std::min(io_h - 1u, y * 2u + 1u);
+            for (uint32_t x = 0; x < nw; x++) {
+                uint32_t x0 = std::min(io_w - 1u, x * 2u);
+                uint32_t x1 = std::min(io_w - 1u, x * 2u + 1u);
+                const uint8_t *p00 = &io_rgba[((size_t)y0 * io_w + x0) * 4u];
+                const uint8_t *p10 = &io_rgba[((size_t)y0 * io_w + x1) * 4u];
+                const uint8_t *p01 = &io_rgba[((size_t)y1 * io_w + x0) * 4u];
+                const uint8_t *p11 = &io_rgba[((size_t)y1 * io_w + x1) * 4u];
+                uint8_t *d = &dst[((size_t)y * nw + x) * 4u];
+                for (int c = 0; c < 4; c++) {
+                    d[c] = (uint8_t)(((unsigned)p00[c] + p10[c] + p01[c] + p11[c] + 2u) >> 2);
+                }
+            }
+        }
+        io_w = nw;
+        io_h = nh;
+        io_rgba.swap(dst);
+    }
+}
+
+static bool vp_decode_bimage_bytes(const uint8_t *data, size_t len, VpTex &out_tex)
+{
+    if (!data || len <= 32u) return false;
+    df_bimage_file_t bimg{};
+    df_diag_list_t ign{};
+    df_diag_list_init(&ign);
+    bool ok = false;
+    if (df_bimage_parse(data, len, &bimg, &ign) && bimg.mip_record_count > 0u) {
+        size_t pick_mip = 0u;
+        for (size_t mi = 0; mi < bimg.mip_record_count; mi++) {
+            if (bimg.mips[mi].dest_z == 0u && bimg.mips[mi].width <= 512u && bimg.mips[mi].height <= 512u &&
+                bimg.mips[mi].width >= 8u && bimg.mips[mi].height >= 8u) {
+                pick_mip = mi;
+                break;
+            }
+        }
+        uint8_t *rgba = nullptr;
+        uint32_t tw = 0, th = 0;
+        if (df_bimage_decode_mip_rgba8(&bimg, pick_mip, &rgba, &tw, &th, &ign) && rgba && tw > 0 && th > 0) {
+            out_tex.w = tw;
+            out_tex.h = th;
+            out_tex.rgba.assign(rgba, rgba + (size_t)tw * (size_t)th * 4u);
+            std::free(rgba);
+            vp_downscale_max512(out_tex.w, out_tex.h, out_tex.rgba);
+            ok = true;
+        }
+        df_bimage_free(&bimg);
+    }
+    df_diag_list_free(&ign);
+    return ok;
+}
+
+static int vp_parse_floats(const char *s, float *out, int max_n)
+{
+    if (!s) return 0;
+    const char *p = s;
+    while (*p && *p != '{' && *p != '(' && *p != '[' &&
+           !std::isdigit((unsigned char)*p) && *p != '-' && *p != '+') {
+        if (*p == '\n') break;
+        ++p;
+    }
+    if (*p == '{' || *p == '(' || *p == '[') ++p;
+    int cnt = 0;
+    while (*p && cnt < max_n) {
+        while (*p && (std::isspace((unsigned char)*p) || *p == ',' || *p == '=')) ++p;
+        if (*p == '}' || *p == ')' || *p == ']' || *p == ';' || *p == '\0') break;
+        if (std::isalpha((unsigned char)*p)) {
+            while (*p && (std::isalnum((unsigned char)*p) || *p == '_')) ++p;
+            while (*p && (std::isspace((unsigned char)*p) || *p == '=')) ++p;
+        }
+        char *endp = nullptr;
+        float v = std::strtof(p, &endp);
+        if (!endp || endp == p) break;
+        out[cnt++] = v;
+        p = endp;
+        while (*p == ';') ++p;
+    }
+    return cnt;
+}
+
+static bool vp_extract_quoted(const char *s, std::string &out)
+{
+    const char *q1 = std::strchr(s, '"');
+    if (!q1) return false;
+    const char *q2 = std::strchr(q1 + 1, '"');
+    if (!q2) return false;
+    out.assign(q1 + 1, (size_t)(q2 - (q1 + 1)));
+    return true;
+}
+
+static inline void vp_push_line(std::vector<VpColVert> &dst, Vec3 a, Vec3 b, float r, float g, float bl, float al)
+{
+    dst.push_back({a.x, a.y, a.z, r, g, bl, al});
+    dst.push_back({b.x, b.y, b.z, r, g, bl, al});
+}
+
+static void vp_push_wire_aabb(std::vector<VpColVert> &dst, Vec3 mn, Vec3 mx, float r, float g, float b, float a)
+{
+    Vec3 c[8] = {
+        {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+        {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z}
+    };
+    static const int edges[12][2] = {
+        {0,1},{1,2},{2,3},{3,0}, {4,5},{5,6},{6,7},{7,4}, {0,4},{1,5},{2,6},{3,7}
+    };
+    for (int i = 0; i < 12; i++) vp_push_line(dst, c[edges[i][0]], c[edges[i][1]], r, g, b, a);
+}
+
+static void vp_push_circle(std::vector<VpColVert> &dst, Vec3 c, Vec3 ax, Vec3 ay, float rad,
+                           float r, float g, float b, float a, int segs = 32)
+{
+    if (rad <= 0.25f) return;
+    Vec3 prev = v3_add(c, v3_mul(ax, rad));
+    for (int i = 1; i <= segs; i++) {
+        float ang = ((float)i / (float)segs) * 6.2831853f;
+        Vec3 cur = v3_add(c, v3_add(v3_mul(ax, std::cos(ang) * rad), v3_mul(ay, std::sin(ang) * rad)));
+        vp_push_line(dst, prev, cur, r, g, b, a);
+        prev = cur;
+    }
+}
+
+static void vp_push_arrow(std::vector<VpColVert> &dst, Vec3 a, Vec3 b, float head_len,
+                          float r, float g, float bl, float al)
+{
+    vp_push_line(dst, a, b, r, g, bl, al);
+    Vec3 ab = v3_sub(b, a);
+    float len = std::sqrt(v3_dot(ab, ab));
+    if (len < 1e-3f) return;
+    Vec3 dir = v3_mul(ab, 1.0f / len);
+    Vec3 up = (std::fabs(dir.z) < 0.92f) ? v3(0.0f, 0.0f, 1.0f) : v3(1.0f, 0.0f, 0.0f);
+    Vec3 s1 = v3_norm(v3_cross(dir, up));
+    Vec3 s2 = v3_cross(dir, s1);
+    float hl = std::min(head_len, len * 0.48f);
+    float hw = hl * 0.46f;
+    Vec3 base = v3_sub(b, v3_mul(dir, hl));
+    vp_push_line(dst, b, v3_add(base, v3_mul(s1, hw)), r, g, bl, al);
+    vp_push_line(dst, b, v3_sub(base, v3_mul(s1, hw)), r, g, bl, al);
+    vp_push_line(dst, b, v3_add(base, v3_mul(s2, hw)), r, g, bl, al);
+    vp_push_line(dst, b, v3_sub(base, v3_mul(s2, hw)), r, g, bl, al);
+}
+
+static void vp_push_trans_quad(std::vector<VpColVert> &dst, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
+                               float r, float g, float bl, float al)
+{
+    dst.push_back({a.x, a.y, a.z, r, g, bl, al});
+    dst.push_back({b.x, b.y, b.z, r, g, bl, al});
+    dst.push_back({c.x, c.y, c.z, r, g, bl, al});
+    dst.push_back({a.x, a.y, a.z, r, g, bl, al});
+    dst.push_back({c.x, c.y, c.z, r, g, bl, al});
+    dst.push_back({d.x, d.y, d.z, r, g, bl, al});
+}
+
+static void vp_push_trans_aabb(std::vector<VpColVert> &tris, std::vector<VpColVert> &lines,
+                               Vec3 mn, Vec3 mx, float r, float g, float b, float fill_a, float wire_a)
+{
+    Vec3 c000 = {mn.x, mn.y, mn.z}, c100 = {mx.x, mn.y, mn.z};
+    Vec3 c110 = {mx.x, mx.y, mn.z}, c010 = {mn.x, mx.y, mn.z};
+    Vec3 c001 = {mn.x, mn.y, mx.z}, c101 = {mx.x, mn.y, mx.z};
+    Vec3 c111 = {mx.x, mx.y, mx.z}, c011 = {mn.x, mx.y, mx.z};
+    if (fill_a > 0.005f) {
+        vp_push_trans_quad(tris, c100, c110, c111, c101, r, g, b, fill_a);
+        vp_push_trans_quad(tris, c010, c000, c001, c011, r, g, b, fill_a);
+        vp_push_trans_quad(tris, c110, c010, c011, c111, r, g, b, fill_a);
+        vp_push_trans_quad(tris, c000, c100, c101, c001, r, g, b, fill_a);
+        vp_push_trans_quad(tris, c001, c101, c111, c011, r, g, b, fill_a * 1.15f);
+        vp_push_trans_quad(tris, c010, c110, c100, c000, r, g, b, fill_a * 0.85f);
+    }
+    vp_push_wire_aabb(lines, mn, mx, r, g, b, wire_a);
+}
+
+static unsigned char vp_classify_joint_zone(const char *jname)
+{
+    if (!jname || !jname[0]) return ZONE_TORSO;
+    std::string n = vp_lower_slash(jname);
+    if (vp_contains_ci(n, "weapon") || vp_contains_ci(n, "gun") || vp_contains_ci(n, "muzzle") ||
+        vp_contains_ci(n, "barrel") || vp_contains_ci(n, "blade") || vp_contains_ci(n, "shield")) {
+        return ZONE_WEAPON;
+    }
+    if (vp_contains_ci(n, "head") || vp_contains_ci(n, "neck") || vp_contains_ci(n, "jaw") ||
+        vp_contains_ci(n, "eye") || vp_contains_ci(n, "skull") || vp_contains_ci(n, "horn")) {
+        return ZONE_HEAD;
+    }
+    if (vp_contains_ci(n, "arm") || vp_contains_ci(n, "hand") || vp_contains_ci(n, "wrist") ||
+        vp_contains_ci(n, "elbow") || vp_contains_ci(n, "clav") || vp_contains_ci(n, "shoulder") ||
+        vp_contains_ci(n, "finger") || vp_contains_ci(n, "thumb")) {
+        return ZONE_ARMS;
+    }
+    if (vp_contains_ci(n, "leg") || vp_contains_ci(n, "thigh") || vp_contains_ci(n, "knee") ||
+        vp_contains_ci(n, "calf") || vp_contains_ci(n, "shin") || vp_contains_ci(n, "ankle") ||
+        vp_contains_ci(n, "foot") || vp_contains_ci(n, "toe")) {
+        return ZONE_LEGS;
+    }
+    return ZONE_TORSO;
+}
+
+static void vp_mat4_from_trs(const float t[3], const float q[4], const float s[3], float out[16])
+{
+    float x = q[0], y = q[1], z = q[2], w = q[3];
+    float xx = x * x, yy = y * y, zz = z * z;
+    float xy = x * y, xz = x * z, yz = y * z;
+    float wx = w * x, wy = w * y, wz = w * z;
+    out[0] = (1.0f - 2.0f * (yy + zz)) * s[0];
+    out[1] = (2.0f * (xy - wz)) * s[1];
+    out[2] = (2.0f * (xz + wy)) * s[2];
+    out[3] = t[0];
+    out[4] = (2.0f * (xy + wz)) * s[0];
+    out[5] = (1.0f - 2.0f * (xx + zz)) * s[1];
+    out[6] = (2.0f * (yz - wx)) * s[2];
+    out[7] = t[1];
+    out[8] = (2.0f * (xz - wy)) * s[0];
+    out[9] = (2.0f * (yz + wx)) * s[1];
+    out[10] = (1.0f - 2.0f * (xx + yy)) * s[2];
+    out[11] = t[2];
+    out[12] = 0.0f; out[13] = 0.0f; out[14] = 0.0f; out[15] = 1.0f;
+}
+
+static void vp_mat4_mul16(const float a[16], const float b[16], float out[16])
+{
+    for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 4; c++) {
+            out[r * 4 + c] = a[r * 4 + 0] * b[0 * 4 + c] +
+                             a[r * 4 + 1] * b[1 * 4 + c] +
+                             a[r * 4 + 2] * b[2 * 4 + c] +
+                             a[r * 4 + 3] * b[3 * 4 + c];
+        }
+    }
+}
+
+struct VpSceneBuilder {
+    DfUiApp *app = nullptr;
+    RealStageScene &out;
+    std::vector<VpModFile> mod_files;
+    std::vector<VpMat> materials;
+    bool bounds_valid = false;
+
+    explicit VpSceneBuilder(DfUiApp *a, RealStageScene &s) : app(a), out(s) {
+        if (app && !app->active_mod_dir.empty() && df_ui_dir_exists(app->active_mod_dir)) {
+            vp_scan_mod_dir(app->active_mod_dir, "", 0, mod_files);
+            std::sort(mod_files.begin(), mod_files.end(), [](const VpModFile &x, const VpModFile &y) {
+                return x.low_rel < y.low_rel;
+            });
+        }
+    }
+
+    void expand_pt(Vec3 p) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return;
+        if (!bounds_valid) {
+            out.bounds_min = p;
+            out.bounds_max = p;
+            bounds_valid = true;
+            return;
+        }
+        out.bounds_min.x = std::min(out.bounds_min.x, p.x);
+        out.bounds_min.y = std::min(out.bounds_min.y, p.y);
+        out.bounds_min.z = std::min(out.bounds_min.z, p.z);
+        out.bounds_max.x = std::max(out.bounds_max.x, p.x);
+        out.bounds_max.y = std::max(out.bounds_max.y, p.y);
+        out.bounds_max.z = std::max(out.bounds_max.z, p.z);
+    }
+
+    bool find_mod_file(const std::string &ref, const char *const *exts, size_t ext_cnt, VpModFile &out_f) const {
+        if (ref.empty() || mod_files.empty()) return false;
+        std::string low = vp_lower_slash(ref);
+        while (!low.empty() && low.front() == '/') low.erase(low.begin());
+        for (const VpModFile &f : mod_files) {
+            if (f.low_rel == low) { out_f = f; return true; }
+        }
+        std::string key = vp_norm_key(ref);
+        std::string st = vp_stem(key);
+        for (const VpModFile &f : mod_files) {
+            bool ext_ok = (ext_cnt == 0);
+            for (size_t e = 0; e < ext_cnt; e++) {
+                if (vp_ends_ci(f.low_rel, exts[e])) { ext_ok = true; break; }
+            }
+            if (!ext_ok) continue;
+            if (vp_norm_key(f.low_rel) == key) { out_f = f; return true; }
+        }
+        for (const VpModFile &f : mod_files) {
+            bool ext_ok = (ext_cnt == 0);
+            for (size_t e = 0; e < ext_cnt; e++) {
+                if (vp_ends_ci(f.low_rel, exts[e])) { ext_ok = true; break; }
+            }
+            if (!ext_ok) continue;
+            if (!st.empty() && vp_stem(f.low_rel) == st) { out_f = f; return true; }
+        }
+        return false;
+    }
+
+    bool read_stock_bytes(const std::string &ref, const std::vector<std::string> &candidates,
+                          std::vector<uint8_t> &out_bytes) const {
+        out_bytes.clear();
+        if (!app || !app->core.has_doom_install) return false;
+        auto try_one = [&](const std::string &p) -> bool {
+            if (p.empty()) return false;
+            unsigned char *sb = nullptr;
+            size_t slen = 0;
+            if (df_core_stock_read(&app->core, p.c_str(), &sb, &slen) && sb && slen > 0) {
+                out_bytes.assign(sb, sb + slen);
+                std::free(sb);
+                return true;
+            }
+            if (sb) std::free(sb);
+            return false;
+        };
+        if (try_one(vp_lower_slash(ref))) return true;
+        for (const std::string &c : candidates) {
+            if (try_one(c)) return true;
+        }
+        return false;
+    }
+
+    int load_texture(const std::string &ref) {
+        if (ref.empty()) return -1;
+        std::string key = vp_norm_key(ref);
+        for (size_t i = 0; i < out.textures.size(); i++) {
+            if (out.textures[i].key == key) return (int)i;
+        }
+
+        static const char *const kImgExts[] = {".bimage", ".png", ".tga", ".jpg", ".bmp", ".mega2"};
+        VpModFile mf;
+        if (find_mod_file(ref, kImgExts, 6, mf)) {
+            if (vp_ends_ci(mf.low_rel, ".bimage")) {
+                std::vector<uint8_t> raw;
+                VpTex td;
+                td.key = key;
+                if (df_ui_read_file(mf.abs, raw) && vp_decode_bimage_bytes(raw.data(), raw.size(), td)) {
+                    out.textures.push_back(std::move(td));
+                    return (int)out.textures.size() - 1;
+                }
+            } else if (vp_ends_ci(mf.low_rel, ".mega2")) {
+                df_mega2_info_t minfo{};
+                df_diag_list_t ign{};
+                df_diag_list_init(&ign);
+                if (df_core_mega2_inspect(mf.abs.c_str(), &minfo, &ign) && minfo.num_levels > 0) {
+                    for (uint32_t lv = 0; lv < minfo.num_levels; lv++) {
+                        unsigned char *trgba = nullptr;
+                        int tw = 0, th = 0;
+                        if (df_core_mega2_decode_tile(mf.abs.c_str(), lv, 0, 0, DF_MEGA2_CH_ALBEDO, 1,
+                                                      &trgba, &tw, &th, &ign) && trgba && tw > 0 && th > 0) {
+                            VpTex td;
+                            td.key = key;
+                            td.w = (uint32_t)tw;
+                            td.h = (uint32_t)th;
+                            td.rgba.assign(trgba, trgba + (size_t)tw * (size_t)th * 4u);
+                            std::free(trgba);
+                            vp_downscale_max512(td.w, td.h, td.rgba);
+                            df_diag_list_free(&ign);
+                            out.textures.push_back(std::move(td));
+                            return (int)out.textures.size() - 1;
+                        }
+                    }
+                }
+                df_diag_list_free(&ign);
+            } else {
+                uint8_t *rgba = nullptr;
+                int tw = 0, th = 0;
+                df_diag_list_t ign{};
+                df_diag_list_init(&ign);
+                if (df_image_load_rgba8(mf.abs.c_str(), &rgba, &tw, &th, &ign) && rgba && tw > 0 && th > 0) {
+                    VpTex td;
+                    td.key = key;
+                    td.w = (uint32_t)tw;
+                    td.h = (uint32_t)th;
+                    td.rgba.assign(rgba, rgba + (size_t)tw * (size_t)th * 4u);
+                    std::free(rgba);
+                    vp_downscale_max512(td.w, td.h, td.rgba);
+                    df_diag_list_free(&ign);
+                    out.textures.push_back(std::move(td));
+                    return (int)out.textures.size() - 1;
+                }
+                if (rgba) std::free(rgba);
+                df_diag_list_free(&ign);
+            }
+        }
+
+        /* Stock .bimage fallback */
+        std::vector<uint8_t> sbytes;
+        std::vector<std::string> scands = {
+            "generated/image/" + key + ".bimage",
+            key + ".bimage"
+        };
+        if (read_stock_bytes(ref, scands, sbytes)) {
+            VpTex td;
+            td.key = key;
+            if (vp_decode_bimage_bytes(sbytes.data(), sbytes.size(), td)) {
+                out.textures.push_back(std::move(td));
+                return (int)out.textures.size() - 1;
+            }
+        }
+        return -1;
+    }
+
+    VpMat parse_material_decl_text(const std::string &name_key, const std::string &txt) {
+        VpMat m;
+        m.name = name_key;
+        if (vp_contains_ci(txt, "twosided") || vp_contains_ci(txt, "two_sided") || vp_contains_ci(txt, "nosided")) {
+            m.twosided = true;
+        }
+        if (vp_contains_ci(txt, "alphatest") || vp_contains_ci(txt, "alpha_test") ||
+            vp_contains_ci(txt, "outsidetrans") || vp_contains_ci(txt, "covermap")) {
+            m.alpha_mode = 1;
+        } else if (vp_contains_ci(txt, "translucent") || vp_contains_ci(txt, "basicblend")) {
+            m.alpha_mode = 2;
+        }
+        if (vp_contains_ci(txt, "basicemissive") || vp_contains_ci(txt, "rgb_emission")) {
+            m.is_emissive = true;
+        }
+
+        bool saw_color2 = false;
+        size_t pos = 0;
+        while (pos < txt.size()) {
+            size_t eol = txt.find('\n', pos);
+            std::string line = (eol == std::string::npos) ? txt.substr(pos) : txt.substr(pos, eol - pos);
+            pos = (eol == std::string::npos) ? txt.size() : (eol + 1);
+            size_t cmt = line.find("//");
+            if (cmt != std::string::npos) line.erase(cmt);
+
+            const char *s = line.c_str();
+            while (*s && std::isspace((unsigned char)*s)) ++s;
+            if (!*s) continue;
+            const char *ke = s;
+            while (*ke && (std::isalnum((unsigned char)*ke) || *ke == '_')) ++ke;
+            std::string key = vp_lower_slash(std::string(s, (size_t)(ke - s)));
+            const char *rest = ke;
+            while (*rest && (std::isspace((unsigned char)*rest) || *rest == '=')) ++rest;
+
+            std::string qval;
+            bool has_q = vp_extract_quoted(rest, qval);
+            if (!has_q && *rest && *rest != '{' && *rest != '}' &&
+                !std::isdigit((unsigned char)*rest) && *rest != '-' && *rest != '+') {
+                const char *ve = rest;
+                while (*ve && !std::isspace((unsigned char)*ve) && *ve != ';') ++ve;
+                std::string tok(rest, (size_t)(ve - rest));
+                if (tok.find('/') != std::string::npos) { qval = tok; has_q = true; }
+            }
+
+            if (key == "color" || key == "tint" || key == "albedotint" || key == "base_color") {
+                float v[4]{};
+                if (vp_parse_floats(rest, v, 4) >= 3) {
+                    m.albedo[0] = clampf(v[0], 0.0f, 1.0f);
+                    m.albedo[1] = clampf(v[1], 0.0f, 1.0f);
+                    m.albedo[2] = clampf(v[2], 0.0f, 1.0f);
+                }
+            } else if (key == "color2") {
+                float v[4]{};
+                int nf = vp_parse_floats(rest, v, 4);
+                if (nf >= 3) {
+                    saw_color2 = true;
+                    float gain = (nf >= 4 && v[3] > 0.0f) ? v[3] : 1.0f;
+                    m.emissive[0] = std::max(0.0f, v[0] * gain);
+                    m.emissive[1] = std::max(0.0f, v[1] * gain);
+                    m.emissive[2] = std::max(0.0f, v[2] * gain);
+                    if (m.emissive[0] + m.emissive[1] + m.emissive[2] > 0.01f) m.is_emissive = true;
+                }
+            } else if (key == "emissive_power" || key == "emissivescale" || key == "glow" || key == "baseglow") {
+                float v = 0.0f;
+                if (vp_parse_floats(rest, &v, 1) == 1 && v > 0.0f) {
+                    m.is_emissive = true;
+                    if (!saw_color2) {
+                        m.emissive[0] = m.emissive[1] = m.emissive[2] = v;
+                    }
+                }
+            } else if (key == "roughness") {
+                float v = 0.5f;
+                if (vp_parse_floats(rest, &v, 1) == 1) m.rough = clampf(v, 0.04f, 1.0f);
+            } else if (key == "smoothness") {
+                float v = 0.5f;
+                if (vp_parse_floats(rest, &v, 1) == 1) m.rough = clampf(1.0f - v, 0.04f, 1.0f);
+            } else if (key == "metallic" || key == "metalness") {
+                float v = 0.0f;
+                if (vp_parse_floats(rest, &v, 1) == 1) m.metal = clampf(v, 0.0f, 1.0f);
+            } else if (key == "alphatest" || key == "alpha_test") {
+                float v = 0.5f;
+                if (vp_parse_floats(rest, &v, 1) == 1 && v > 0.0f && v < 1.0f) m.alpha_cutoff = v;
+                m.alpha_mode = 1;
+            } else if (has_q) {
+                if (key == "albedo" || key == "diffusemap" || key == "colormap" || key == "basecolor" ||
+                    key == "map" || key == "image" || key == "texture" || key == "layer1" || key == "transmap") {
+                    int ti = load_texture(qval);
+                    if (ti >= 0) {
+                        m.albedo_tex = ti;
+                        m.albedo[0] = m.albedo[1] = m.albedo[2] = 1.0f;
+                    }
+                } else if (key == "emissive" || key == "emissivemap" || key == "glowmap") {
+                    int ti = load_texture(qval);
+                    if (ti >= 0) {
+                        m.emissive_tex = ti;
+                        m.is_emissive = true;
+                        if (!saw_color2) {
+                            m.emissive[0] = m.emissive[1] = m.emissive[2] = 1.4f;
+                        }
+                    }
+                }
+            }
+        }
+        if (m.is_emissive && !saw_color2 && m.emissive[0] <= 0.0f && m.emissive[1] <= 0.0f && m.emissive[2] <= 0.0f) {
+            m.emissive[0] = 1.2f; m.emissive[1] = 0.55f; m.emissive[2] = 0.16f;
+        }
+        return m;
+    }
+
+    int resolve_material(const char *mat_ref, int surf_idx = 0) {
+        std::string key = (mat_ref && mat_ref[0]) ? vp_norm_key(mat_ref) : ("__surf_" + std::to_string(surf_idx));
+        for (size_t i = 0; i < materials.size(); i++) {
+            if (materials[i].name == key) return (int)i;
+        }
+
+        /* Look for material .decl in mod or stock */
+        std::string decl_txt;
+        for (const VpModFile &f : mod_files) {
+            if (!vp_ends_ci(f.low_rel, ".decl")) continue;
+            if (f.low_rel.compare(0, 10, "materials/") != 0 && !vp_contains_ci(f.low_rel, "decls/material/")) continue;
+            if (vp_norm_key(f.low_rel) == key || vp_stem(f.low_rel) == vp_stem(key)) {
+                df_ui_read_text_file(f.abs, decl_txt);
+                break;
+            }
+        }
+        if (decl_txt.empty() && mat_ref && mat_ref[0]) {
+            std::vector<uint8_t> sb;
+            std::vector<std::string> cands = {
+                "generated/decls/material/" + key + ".decl",
+                "materials/" + key + ".decl"
+            };
+            if (read_stock_bytes(mat_ref, cands, sb)) {
+                decl_txt.assign(reinterpret_cast<const char *>(sb.data()), sb.size());
+            }
+        }
+
+        VpMat m;
+        if (!decl_txt.empty()) {
+            m = parse_material_decl_text(key, decl_txt);
+        } else {
+            m.name = key;
+            int tidx = (mat_ref && mat_ref[0]) ? load_texture(mat_ref) : -1;
+            if (tidx >= 0) {
+                m.albedo_tex = tidx;
+                m.albedo[0] = m.albedo[1] = m.albedo[2] = 1.0f;
+            } else {
+                static const float kPalette[4][3] = {
+                    {0.34f, 0.38f, 0.43f},
+                    {0.22f, 0.24f, 0.28f},
+                    {0.46f, 0.42f, 0.36f},
+                    {0.28f, 0.34f, 0.36f}
+                };
+                const float *pal = kPalette[(unsigned)surf_idx & 3u];
+                m.albedo[0] = pal[0]; m.albedo[1] = pal[1]; m.albedo[2] = pal[2];
+                m.rough = 0.44f;
+                m.metal = 0.25f;
+            }
+        }
+        materials.push_back(m);
+        return (int)materials.size() - 1;
+    }
+
+    VpBatch &acquire_batch(int pass_role, const VpMat &mat) {
+        for (VpBatch &b : out.batches) {
+            if (b.pass_role == pass_role &&
+                b.albedo_tex == mat.albedo_tex &&
+                b.emissive_tex == mat.emissive_tex &&
+                b.alpha_mode == mat.alpha_mode &&
+                b.twosided == mat.twosided) {
+                return b;
+            }
+        }
+        VpBatch nb;
+        nb.pass_role = pass_role;
+        nb.albedo_tex = mat.albedo_tex;
+        nb.emissive_tex = mat.emissive_tex;
+        nb.alpha_mode = mat.alpha_mode;
+        nb.alpha_cutoff = mat.alpha_cutoff;
+        nb.twosided = mat.twosided;
+        out.batches.push_back(std::move(nb));
+        return out.batches.back();
+    }
+
+    void push_tri(VpBatch &b,
+                  Vec3 p0, Vec3 p1, Vec3 p2,
+                  Vec3 n0, Vec3 n1, Vec3 n2,
+                  float u0, float v0, float u1, float v1, float u2, float v2,
+                  const float col0[3], const float col1[3], const float col2[3],
+                  const VpMat &mat, unsigned char zone, uint32_t extra_flags,
+                  unsigned char wire_mask = 0x7u)
+    {
+        uint32_t fl = extra_flags | (mat.is_emissive ? VP_F_EMISSIVE : 0u);
+        const Vec3 ps[3] = {p0, p1, p2};
+        const Vec3 ns[3] = {n0, n1, n2};
+        const float us[3] = {u0, u1, u2};
+        const float vs[3] = {v0, v1, v2};
+        const float *cs[3] = {col0, col1, col2};
+        const float bx[3] = {1.0f, 0.0f, 0.0f};
+        const float by[3] = {0.0f, 1.0f, 0.0f};
+
+        for (int k = 0; k < 3; k++) {
+            VpVert vv;
+            vv.px = ps[k].x; vv.py = ps[k].y; vv.pz = ps[k].z; vv.metal = mat.metal;
+            vv.nx = ns[k].x; vv.ny = ns[k].y; vv.nz = ns[k].z; vv.zone = (float)zone;
+            vv.u = us[k];    vv.v = vs[k];    vv.bary0 = bx[k]; vv.bary1 = by[k];
+            vv.ar = mat.albedo[0] * cs[k][0];
+            vv.ag = mat.albedo[1] * cs[k][1];
+            vv.ab = mat.albedo[2] * cs[k][2];
+            vv.rough = mat.rough;
+            vv.er = mat.emissive[0];
+            vv.eg = mat.emissive[1];
+            vv.eb = mat.emissive[2];
+            vv.flags = (float)fl;
+            b.verts.push_back(vv);
+            if (b.pass_role == 0) expand_pt(ps[k]);
+        }
+
+        if (b.pass_role == 0) {
+            out.visual_tris++;
+            if (wire_mask & 0x1u) vp_push_line(out.wire_lines, p0, p1, 0.52f, 0.76f, 1.0f, 0.68f);
+            if (wire_mask & 0x2u) vp_push_line(out.wire_lines, p1, p2, 0.52f, 0.76f, 1.0f, 0.68f);
+            if (wire_mask & 0x4u) vp_push_line(out.wire_lines, p2, p0, 0.52f, 0.76f, 1.0f, 0.68f);
+        }
+    }
+
+    bool load_bmodel_bytes(const uint8_t *data, size_t len) {
+        df_bmodel_parsed_t bm{};
+        df_diag_list_t ign{};
+        df_diag_list_init(&ign);
+        bool loaded = false;
+        if (df_bmodel_parse(data, len, &bm, &ign)) {
+            for (uint32_t s = 0; s < bm.surface_count; s++) {
+                const df_bmodel_surface_t &sf = bm.surfaces[s];
+                if (sf.vert_count == 0 || sf.index_count < 3u) continue;
+                int midx = resolve_material(sf.material, (int)s);
+                const VpMat mat = materials[(size_t)midx];
+                VpBatch &batch = acquire_batch(0, mat);
+
+                std::vector<Vec3> pos(sf.vert_count), nrm(sf.vert_count);
+                std::vector<float> uvs((size_t)sf.vert_count * 2u), cols((size_t)sf.vert_count * 3u, 1.0f);
+                for (uint32_t v = 0; v < sf.vert_count; v++) {
+                    const uint8_t *dv = sf.verts_raw + (size_t)v * 48u;
+                    pos[v] = {vp_bef32(dv + 0x00), vp_bef32(dv + 0x04), vp_bef32(dv + 0x08)};
+                    uvs[(size_t)v * 2u + 0u] = vp_bef32(dv + 0x0C);
+                    uvs[(size_t)v * 2u + 1u] = vp_bef32(dv + 0x10);
+                    nrm[v] = v3_norm({vp_snorm8(dv[0x14]), vp_snorm8(dv[0x15]), vp_snorm8(dv[0x16])});
+                    uint8_t c0 = dv[0x1C], c1 = dv[0x1D], c2 = dv[0x1E], c3 = dv[0x1F];
+                    if (c0 || c1 || c2 || c3) {
+                        cols[(size_t)v * 3u + 0u] = (float)c0 / 255.0f;
+                        cols[(size_t)v * 3u + 1u] = (float)c1 / 255.0f;
+                        cols[(size_t)v * 3u + 2u] = (float)c2 / 255.0f;
+                    }
+                }
+                for (uint32_t i = 0; i + 2 < sf.index_count; i += 3u) {
+                    /* DOOM 2016 .bmodel stores clockwise front faces; emit (i0, i2, i1) for GL_CCW */
+                    uint16_t i0 = sf.indices[i], i1 = sf.indices[i + 2], i2 = sf.indices[i + 1];
+                    if (i0 >= sf.vert_count || i1 >= sf.vert_count || i2 >= sf.vert_count) continue;
+                    push_tri(batch, pos[i0], pos[i1], pos[i2], nrm[i0], nrm[i1], nrm[i2],
+                             uvs[(size_t)i0 * 2u], uvs[(size_t)i0 * 2u + 1u],
+                             uvs[(size_t)i1 * 2u], uvs[(size_t)i1 * 2u + 1u],
+                             uvs[(size_t)i2 * 2u], uvs[(size_t)i2 * 2u + 1u],
+                             &cols[(size_t)i0 * 3u], &cols[(size_t)i1 * 3u], &cols[(size_t)i2 * 3u],
+                             mat, ZONE_NONE, 0u, 0x7u);
+                    loaded = true;
+                }
+            }
+            df_bmodel_free(&bm);
+        }
+        df_diag_list_free(&ign);
+        return loaded;
+    }
+
+    bool load_bmd6model_bytes(const uint8_t *data, size_t len, bool &out_used_skeletal_anim) {
+        out_used_skeletal_anim = false;
+        df_md6mesh_parsed_t mm{};
+        df_diag_list_t ign{};
+        df_diag_list_init(&ign);
+        if (!df_md6mesh_parse(data, len, &mm, &ign)) {
+            df_diag_list_free(&ign);
+            return false;
+        }
+
+        /* Locate matching .bmd6skl in mod or stock */
+        df_md6skl_parsed_t skl{};
+        bool has_skl = false;
+        static const char *const kSklExts[] = {".bmd6skl"};
+        VpModFile sklf;
+        std::vector<uint8_t> skl_raw;
+        if ((mm.skeleton_name[0] && find_mod_file(mm.skeleton_name, kSklExts, 1, sklf) && df_ui_read_file(sklf.abs, skl_raw)) ||
+            (!mod_files.empty() && find_mod_file(".bmd6skl", kSklExts, 1, sklf) && df_ui_read_file(sklf.abs, skl_raw))) {
+            has_skl = (df_md6skl_parse(skl_raw.data(), skl_raw.size(), &skl, &ign) != 0);
+        } else if (mm.skeleton_name[0]) {
+            std::string skey = vp_norm_key(mm.skeleton_name);
+            std::vector<std::string> scands = {
+                mm.skeleton_name,
+                "generated/skeleton/md6/" + skey + ".bmd6skl",
+                skey + ".bmd6skl"
+            };
+            if (read_stock_bytes(mm.skeleton_name, scands, skl_raw)) {
+                has_skl = (df_md6skl_parse(skl_raw.data(), skl_raw.size(), &skl, &ign) != 0);
+            }
+        }
+
+        float skin_mats[256][16];
+        unsigned char joint_zones[256];
+        for (int j = 0; j < 256; j++) {
+            std::memset(skin_mats[j], 0, sizeof(skin_mats[j]));
+            skin_mats[j][0] = skin_mats[j][5] = skin_mats[j][10] = skin_mats[j][15] = 1.0f;
+            joint_zones[j] = ZONE_TORSO;
+        }
+
+        if (has_skl && skl.num_joints > 0) {
+            uint32_t nj = std::min<uint32_t>(skl.num_joints, 256u);
+            float anim_q[256][4]{};
+            float anim_t[256][3]{};
+            uint8_t has_r[256]{};
+            uint8_t has_t[256]{};
+
+            if (app && app->vp_total_frames > 0) {
+                for (const VpModFile &af : mod_files) {
+                    if (!vp_ends_ci(af.low_rel, ".bmd6anim")) continue;
+                    std::vector<uint8_t> araw;
+                    df_md6anim_info_t ainfo{};
+                    if (df_ui_read_file(af.abs, araw) && df_md6anim_inspect(araw.data(), araw.size(), &ainfo, &ign) &&
+                        ainfo.num_frames > 0) {
+                        float ph = df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames);
+                        uint32_t f = std::min<uint32_t>((uint32_t)(ph * (float)ainfo.num_frames), ainfo.num_frames - 1u);
+                        if (df_md6anim_decode_frame(araw.data(), araw.size(), f, nj, anim_q, anim_t, has_r, has_t, &ign)) {
+                            out_used_skeletal_anim = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            std::vector<float> world_m((size_t)nj * 16u, 0.0f);
+            for (uint32_t j = 0; j < nj; j++) {
+                const df_md6skl_joint_t &sj = skl.joints[j];
+                joint_zones[j] = vp_classify_joint_zone(sj.name);
+                const float *q = has_r[j] ? anim_q[j] : sj.local_quat;
+                const float *t = has_t[j] ? anim_t[j] : sj.local_trans;
+                float s[3] = {sj.local_scale[0], sj.local_scale[1], sj.local_scale[2]};
+                if (std::fabs(s[0]) < 1e-5f && std::fabs(s[1]) < 1e-5f && std::fabs(s[2]) < 1e-5f) {
+                    s[0] = s[1] = s[2] = 1.0f;
+                }
+                float loc[16];
+                vp_mat4_from_trs(t, q, s, loc);
+                float *wj = &world_m[(size_t)j * 16u];
+                if (sj.parent >= 0 && (uint32_t)sj.parent < j) {
+                    vp_mat4_mul16(&world_m[(size_t)sj.parent * 16u], loc, wj);
+                } else {
+                    std::memcpy(wj, loc, sizeof(loc));
+                }
+                float inv_b[16];
+                std::memcpy(inv_b, sj.inv_bind, 12 * sizeof(float));
+                inv_b[12] = inv_b[13] = inv_b[14] = 0.0f; inv_b[15] = 1.0f;
+                vp_mat4_mul16(wj, inv_b, skin_mats[j]);
+            }
+        }
+
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        bool loaded = false;
+        for (uint32_t m = 0; m < mm.mesh_count; m++) {
+            const df_md6mesh_surface_t &sf = mm.meshes[m];
+            if (sf.num_verts == 0 || sf.num_tris == 0) continue;
+            int midx = resolve_material(sf.material, (int)m);
+            const VpMat mat = materials[(size_t)midx];
+            VpBatch &batch = acquire_batch(0, mat);
+
+            std::vector<Vec3> pos(sf.num_verts), nrm(sf.num_verts);
+            std::vector<float> uvs((size_t)sf.num_verts * 2u);
+            std::vector<unsigned char> zones(sf.num_verts, ZONE_TORSO);
+
+            for (uint32_t v = 0; v < sf.num_verts; v++) {
+                const uint8_t *dv = sf.verts_raw + (size_t)v * 48u;
+                Vec3 bp = {vp_bef32(dv + 0x00), vp_bef32(dv + 0x04), vp_bef32(dv + 0x08)};
+                uvs[(size_t)v * 2u + 0u] = vp_bef32(dv + 0x0C);
+                uvs[(size_t)v * 2u + 1u] = vp_bef32(dv + 0x10);
+                Vec3 bn = v3_norm({vp_snorm8(dv[0x14]), vp_snorm8(dv[0x15]), vp_snorm8(dv[0x16])});
+
+                float w1 = (float)(dv[0x1B] & 0x7Fu) / 254.0f;
+                float w2 = (float)((dv[0x17] >> 4) & 0x0Fu) / 45.0f;
+                float w3 = (float)(dv[0x17] & 0x0Fu) / 60.0f;
+                float w0 = std::max(0.0f, 1.0f - (w1 + w2 + w3));
+                float ws[4] = {w0, w1, w2, w3};
+                float wsum = w0 + w1 + w2 + w3;
+                if (wsum > 1e-6f) { for (int k = 0; k < 4; k++) ws[k] /= wsum; }
+                else { ws[0] = 1.0f; ws[1] = ws[2] = ws[3] = 0.0f; }
+
+                uint8_t js[4];
+                int dom_j = 0;
+                float best_w = -1.0f;
+                for (int k = 0; k < 4; k++) {
+                    uint32_t j = sf.joint_offset + (uint32_t)dv[0x1C + k];
+                    if (mm.joint_remap && j < mm.joint_remap_len) j = mm.joint_remap[j];
+                    js[k] = (uint8_t)(j <= 255u ? j : 0u);
+                    if (ws[k] > best_w) { best_w = ws[k]; dom_j = js[k]; }
+                }
+                zones[v] = has_skl ? joint_zones[dom_j] : ZONE_TORSO;
+
+                if (has_skl) {
+                    Vec3 sp = {0, 0, 0}, sn = {0, 0, 0};
+                    for (int k = 0; k < 4; k++) {
+                        if (ws[k] <= 1e-5f) continue;
+                        const float *sm = skin_mats[js[k]];
+                        sp.x += (sm[0] * bp.x + sm[1] * bp.y + sm[2] * bp.z + sm[3]) * ws[k];
+                        sp.y += (sm[4] * bp.x + sm[5] * bp.y + sm[6] * bp.z + sm[7]) * ws[k];
+                        sp.z += (sm[8] * bp.x + sm[9] * bp.y + sm[10] * bp.z + sm[11]) * ws[k];
+                        sn.x += (sm[0] * bn.x + sm[1] * bn.y + sm[2] * bn.z) * ws[k];
+                        sn.y += (sm[4] * bn.x + sm[5] * bn.y + sm[6] * bn.z) * ws[k];
+                        sn.z += (sm[8] * bn.x + sm[9] * bn.y + sm[10] * bn.z) * ws[k];
+                    }
+                    pos[v] = sp;
+                    nrm[v] = v3_norm(sn);
+                } else {
+                    pos[v] = bp;
+                    nrm[v] = bn;
+                }
+            }
+
+            for (uint32_t t = 0; t < sf.num_tris; t++) {
+                /* DOOM 2016 .bmd6model stores clockwise front faces; emit (i0, i2, i1) for GL_CCW */
+                uint16_t i0 = sf.indices[t * 3u], i1 = sf.indices[t * 3u + 2u], i2 = sf.indices[t * 3u + 1u];
+                if (i0 >= sf.num_verts || i1 >= sf.num_verts || i2 >= sf.num_verts) continue;
+                push_tri(batch, pos[i0], pos[i1], pos[i2], nrm[i0], nrm[i1], nrm[i2],
+                         uvs[(size_t)i0 * 2u], uvs[(size_t)i0 * 2u + 1u],
+                         uvs[(size_t)i1 * 2u], uvs[(size_t)i1 * 2u + 1u],
+                         uvs[(size_t)i2 * 2u], uvs[(size_t)i2 * 2u + 1u],
+                         white, white, white, mat, zones[i0], 0u, 0x7u);
+                loaded = true;
+            }
+        }
+
+        if (has_skl) df_md6skl_free(&skl);
+        df_md6mesh_free(&mm);
+        df_diag_list_free(&ign);
+        return loaded;
+    }
+
+    bool load_dmodel_or_pmodel_bytes(const uint8_t *data, size_t len, bool is_pmodel) {
+        df_diag_list_t ign{};
+        df_diag_list_init(&ign);
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        bool loaded = false;
+
+        if (is_pmodel) {
+            df_pmodel_info_t pinfo{};
+            if (df_pmodel_inspect(data, len, &pinfo, &ign) && pinfo.quad_count > 0 &&
+                12u + (size_t)pinfo.vert_count * 48u <= len) {
+                int midx = resolve_material("", 0);
+                const VpMat mat = materials[(size_t)midx];
+                VpBatch &batch = acquire_batch(0, mat);
+                std::vector<Vec3> pos(pinfo.vert_count), nrm(pinfo.vert_count);
+                std::vector<float> uvs((size_t)pinfo.vert_count * 2u);
+                for (uint32_t v = 0; v < pinfo.vert_count; v++) {
+                    const uint8_t *dv = data + 12u + (size_t)v * 48u;
+                    pos[v] = {vp_bef32(dv), vp_bef32(dv + 4), vp_bef32(dv + 8)};
+                    uvs[(size_t)v * 2u] = vp_bef32(dv + 12);
+                    uvs[(size_t)v * 2u + 1u] = vp_bef32(dv + 16);
+                    nrm[v] = v3_norm({vp_snorm8(dv[20]), vp_snorm8(dv[21]), vp_snorm8(dv[22])});
+                }
+                for (uint32_t q = 0; q < pinfo.quad_count; q++) {
+                    uint32_t b = q * 4u;
+                    if (b + 3u >= pinfo.vert_count) break;
+                    push_tri(batch, pos[b], pos[b + 1], pos[b + 3], nrm[b], nrm[b + 1], nrm[b + 3],
+                             uvs[b * 2u], uvs[b * 2u + 1u], uvs[(b + 1) * 2u], uvs[(b + 1) * 2u + 1u],
+                             uvs[(b + 3) * 2u], uvs[(b + 3) * 2u + 1u], white, white, white, mat, ZONE_NONE, 0u, 0x3u);
+                    push_tri(batch, pos[b], pos[b + 3], pos[b + 2], nrm[b], nrm[b + 3], nrm[b + 2],
+                             uvs[b * 2u], uvs[b * 2u + 1u], uvs[(b + 3) * 2u], uvs[(b + 3) * 2u + 1u],
+                             uvs[(b + 2) * 2u], uvs[(b + 2) * 2u + 1u], white, white, white, mat, ZONE_NONE, 0u, 0x6u);
+                    loaded = true;
+                }
+            }
+        } else {
+            df_dmodel_info_t dinfo{};
+            if (df_dmodel_inspect(data, len, &dinfo, &ign)) {
+                size_t o = 36u;
+                if (o + 4u <= len) {
+                    uint32_t nh = vp_be32(data + o);
+                    o += 4u + (size_t)nh * 0x600u;
+                }
+                if (o + 4u <= len) {
+                    uint32_t nm = vp_be32(data + o);
+                    o += 4u;
+                    for (uint32_t i = 0; i < nm && o + 4u <= len; i++) {
+                        uint32_t sl = vp_le32(data + o);
+                        o += 4u + sl;
+                    }
+                }
+                uint32_t nx = 0;
+                std::vector<Vec3> coms;
+                if (o + 4u <= len) {
+                    nx = vp_be32(data + o);
+                    o += 4u;
+                    coms.resize(nx);
+                    for (uint32_t i = 0; i < nx && o + 48u <= len; i++) {
+                        const uint8_t *xf = data + o;
+                        coms[i] = {vp_bef32(xf + 12u), vp_bef32(xf + 28u), vp_bef32(xf + 44u)};
+                        o += 48u;
+                    }
+                }
+                if (o + 4u <= len) {
+                    uint32_t ns = vp_be32(data + o);
+                    o += 4u;
+                    for (uint32_t s = 0; s < ns && o + 4u <= len; s++) {
+                        uint32_t sl = vp_le32(data + o);
+                        o += 4u;
+                        if (o + sl + 16u > len) break;
+                        std::string mstr(reinterpret_cast<const char *>(data + o), sl);
+                        o += sl;
+                        uint32_t nv = vp_be32(data + o + 8u);
+                        uint32_t ni = vp_be32(data + o + 12u);
+                        o += 16u;
+                        if (o + (size_t)nv * 48u + (size_t)ni * 2u > len) break;
+
+                        int midx = resolve_material(mstr.c_str(), (int)s);
+                        const VpMat mat = materials[(size_t)midx];
+                        VpBatch &batch = acquire_batch(0, mat);
+                        std::vector<Vec3> pos(nv), nrm(nv);
+                        std::vector<float> uvs((size_t)nv * 2u);
+                        for (uint32_t v = 0; v < nv; v++) {
+                            const uint8_t *dv = data + o + (size_t)v * 48u;
+                            Vec3 p = {vp_bef32(dv), vp_bef32(dv + 4), vp_bef32(dv + 8)};
+                            uint32_t pidx = dv[0x1C];
+                            if (pidx < nx) p = v3_add(p, coms[pidx]);
+                            pos[v] = p;
+                            uvs[(size_t)v * 2u] = vp_bef32(dv + 12);
+                            uvs[(size_t)v * 2u + 1u] = vp_bef32(dv + 16);
+                            nrm[v] = v3_norm({vp_snorm8(dv[20]), vp_snorm8(dv[21]), vp_snorm8(dv[22])});
+                        }
+                        const uint8_t *ib = data + o + (size_t)nv * 48u;
+                        for (uint32_t k = 0; k + 2 < ni; k += 3u) {
+                            uint16_t i0 = vp_be16(ib + k * 2u), i1 = vp_be16(ib + (k + 2) * 2u), i2 = vp_be16(ib + (k + 1) * 2u);
+                            if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
+                            push_tri(batch, pos[i0], pos[i1], pos[i2], nrm[i0], nrm[i1], nrm[i2],
+                                     uvs[i0 * 2u], uvs[i0 * 2u + 1u], uvs[i1 * 2u], uvs[i1 * 2u + 1u],
+                                     uvs[i2 * 2u], uvs[i2 * 2u + 1u], white, white, white, mat, ZONE_NONE, 0u, 0x7u);
+                            loaded = true;
+                        }
+                        o += (size_t)nv * 48u + (size_t)ni * 2u;
+                    }
+                }
+            }
+        }
+        df_diag_list_free(&ign);
+        return loaded;
+    }
+
+    bool load_dcc_mesh_file(const std::string &abs_path) {
+        df_scene_t dsc{};
+        df_scene_load_opts_t sopts{};
+        sopts.scale = 1.0f;
+        sopts.z_up = vp_ends_ci(abs_path, ".obj") ? 1 : 0;
+        df_diag_list_t ign{};
+        df_diag_list_init(&ign);
+        bool loaded = false;
+
+        if (df_scene_load(abs_path.c_str(), &sopts, &dsc, &ign)) {
+            for (uint32_t p = 0; p < dsc.prim_count; p++) {
+                const df_scene_prim_t &pr = dsc.prims[p];
+                if (pr.vert_count == 0 || pr.index_count < 3u) continue;
+                int midx = resolve_material(pr.material, (int)p);
+                const VpMat mat = materials[(size_t)midx];
+                VpBatch &batch = acquire_batch(0, mat);
+
+                for (uint32_t i = 0; i + 2 < pr.index_count; i += 3u) {
+                    /* df_scene_load outputs DOOM 2016 clockwise front faces; emit (i0, i2, i1) for GL_CCW */
+                    uint32_t i0 = pr.indices[i], i1 = pr.indices[i + 2], i2 = pr.indices[i + 1];
+                    if (i0 >= pr.vert_count || i1 >= pr.vert_count || i2 >= pr.vert_count) continue;
+                    const df_scene_vertex_t &v0 = pr.verts[i0];
+                    const df_scene_vertex_t &v1 = pr.verts[i1];
+                    const df_scene_vertex_t &v2 = pr.verts[i2];
+                    Vec3 p0 = v3_from(v0.pos), p1 = v3_from(v1.pos), p2 = v3_from(v2.pos);
+                    Vec3 fn = v3_norm(v3_cross(v3_sub(p1, p0), v3_sub(p2, p0)));
+                    auto pick_n = [&](const df_scene_vertex_t &sv) -> Vec3 {
+                        Vec3 n = v3_from(sv.norm);
+                        return (sv.has_norm && v3_dot(n, n) > 0.05f) ? v3_norm(n) : fn;
+                    };
+                    auto pick_c = [](const df_scene_vertex_t &sv, float c[3]) {
+                        if (sv.color[0] || sv.color[1] || sv.color[2] || sv.color[3]) {
+                            c[0] = (float)sv.color[0] / 255.0f;
+                            c[1] = (float)sv.color[1] / 255.0f;
+                            c[2] = (float)sv.color[2] / 255.0f;
+                        } else {
+                            c[0] = c[1] = c[2] = 1.0f;
+                        }
+                    };
+                    float c0[3], c1[3], c2[3];
+                    pick_c(v0, c0); pick_c(v1, c1); pick_c(v2, c2);
+                    push_tri(batch, p0, p1, p2, pick_n(v0), pick_n(v1), pick_n(v2),
+                             v0.uv0[0], v0.uv0[1], v1.uv0[0], v1.uv0[1], v2.uv0[0], v2.uv0[1],
+                             c0, c1, c2, mat, ZONE_NONE, 0u, 0x7u);
+                    loaded = true;
+                }
+            }
+            df_scene_free(&dsc);
+        }
+        df_diag_list_free(&ign);
+
+        if (!loaded && vp_ends_ci(abs_path, ".obj")) {
+            std::vector<SceneTri> raw_tris;
+            Vec3 omn, omx;
+            if (try_load_obj_tris(abs_path, raw_tris, omn, omx)) {
+                int midx = resolve_material("", 0);
+                const VpMat mat = materials[(size_t)midx];
+                VpBatch &batch = acquire_batch(0, mat);
+                const float white[3] = {1.0f, 1.0f, 1.0f};
+                for (const SceneTri &st : raw_tris) {
+                    Vec3 fn = v3_norm(v3_cross(v3_sub(st.p1, st.p0), v3_sub(st.p2, st.p0)));
+                    push_tri(batch, st.p0, st.p1, st.p2, fn, fn, fn,
+                             st.u0, st.v0, st.u1, st.v1, st.u2, st.v2,
+                             white, white, white, mat, ZONE_NONE, 0u, st.edge_mask);
+                }
+                loaded = !raw_tris.empty();
+            }
+        }
+        return loaded;
+    }
+
+    void load_companion_bcm_and_aas(const std::string &stem_hint, bool direct_bcm = false, bool direct_aas = false,
+                                    const std::string &direct_abs = std::string()) {
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        VpMat col_mat;
+        col_mat.name = "__collision";
+        col_mat.twosided = true;
+        col_mat.alpha_mode = 2;
+
+        auto parse_bcm_file = [&](const std::string &abs_p) {
+            std::vector<uint8_t> raw;
+            if (!df_ui_read_file(abs_p, raw)) return;
+            df_bcm_info_t binfo{};
+            df_diag_list_t ign{};
+            df_diag_list_init(&ign);
+            if (df_validate_bcm8_bytes(raw.data(), raw.size(), &binfo, &ign)) {
+                VpBatch &cb = acquire_batch(direct_bcm ? 0 : 3, col_mat);
+                size_t pos = 61u + (size_t)binfo.outer_node_count * 16u + 4u;
+                for (uint32_t a = 0; a < binfo.area_count && pos + 32u <= raw.size(); a++) {
+                    uint32_t body_sz = vp_be32(raw.data() + pos);
+                    if (pos + 32u + body_sz > raw.size() || body_sz < 108u) break;
+                    const uint8_t *body = raw.data() + pos + 32u;
+                    uint32_t cnt[9]{}, off[9]{};
+                    for (int t = 0; t < 9; t++) {
+                        cnt[t] = vp_be32(body + 36u + (size_t)t * 8u);
+                        off[t] = vp_be32(body + 40u + (size_t)t * 8u);
+                    }
+                    auto rd_v = [&](uint16_t vi) -> Vec3 {
+                        if (vi >= cnt[6] || off[6] + (size_t)(vi + 1u) * 16u > body_sz) return {0, 0, 0};
+                        const uint8_t *vp = body + off[6] + (size_t)vi * 16u;
+                        return {vp_bef32(vp), vp_bef32(vp + 4u), vp_bef32(vp + 8u)};
+                    };
+                    for (uint32_t p = 0; p < cnt[3]; p++) {
+                        if (off[3] + (size_t)(p + 1u) * 16u > body_sz) break;
+                        const uint8_t *pr = body + off[3] + (size_t)p * 16u;
+                        uint8_t midx = pr[12], ecnt = pr[13];
+                        uint16_t fdir = vp_be16(pr + 14u);
+                        if (midx >= cnt[2] || ecnt < 3u) continue;
+                        uint32_t mcontents = vp_be32(body + off[2] + (size_t)midx * 16u);
+                        bool grate = ((mcontents & DF_BCM_CONTENTS_ACTORCLIP) == DF_BCM_CONTENTS_ACTORCLIP &&
+                                      (mcontents & DF_BCM_CONTENTS_SOLID) == 0u);
+                        uint32_t fl = grate ? VP_F_COLLISION_GRATE : VP_F_COLLISION_SOLID;
+
+                        std::vector<Vec3> ring;
+                        ring.reserve(ecnt);
+                        for (uint8_t e = 0; e < ecnt; e++) {
+                            if (off[4] + (size_t)(fdir + e + 1u) * 2u > body_sz) break;
+                            uint16_t de = vp_be16(body + off[4] + (size_t)(fdir + e) * 2u);
+                            bool rev = (de & 0x8000u) != 0u;
+                            uint16_t ei = de & 0x7FFFu;
+                            if (ei >= cnt[5] || off[5] + (size_t)(ei + 1u) * 4u > body_sz) break;
+                            const uint8_t *ep = body + off[5] + (size_t)ei * 4u;
+                            ring.push_back(rd_v(rev ? vp_be16(ep + 2u) : vp_be16(ep)));
+                        }
+                        if (ring.size() < 3u) continue;
+                        Vec3 fn = v3_norm(v3_cross(v3_sub(ring[1], ring[0]), v3_sub(ring[2], ring[0])));
+                        for (size_t k = 1; k + 1 < ring.size(); k++) {
+                            push_tri(cb, ring[0], ring[k], ring[k + 1], fn, fn, fn,
+                                     0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, white, white, white, col_mat, ZONE_NONE, fl);
+                        }
+                    }
+                    pos += 32u + body_sz;
+                }
+            }
+            df_diag_list_free(&ign);
+        };
+
+        auto parse_aas_file = [&](const std::string &abs_p) {
+            std::vector<uint8_t> raw;
+            if (!df_ui_read_file(abs_p, raw)) return;
+            df_aas_info_t ainfo{};
+            df_diag_list_t ign{};
+            df_diag_list_init(&ign);
+            if (df_validate_aas2_bytes(raw.data(), raw.size(), &ainfo, &ign)) {
+                VpMat nav_mat;
+                nav_mat.name = "__navmesh";
+                nav_mat.twosided = true;
+                nav_mat.alpha_mode = 2;
+                VpBatch &nb = acquire_batch(direct_aas ? 0 : 4, nav_mat);
+                static const unsigned kLumpRec[22] = {
+                    16, 12, 12, 4, 40, 44, 16, 12, 4, 16, 1, 132, 128, 128, 128, 56, 4, 4, 60, 24, 24, 12
+                };
+                size_t off[22]{};
+                uint32_t cnt[22]{};
+                size_t pos = 394u;
+                for (int l = 0; l < 22 && pos + 4u <= raw.size(); l++) {
+                    cnt[l] = vp_be32(raw.data() + pos);
+                    pos += 4u;
+                    off[l] = pos;
+                    pos += (size_t)cnt[l] * kLumpRec[l];
+                }
+                auto rd_v = [&](uint32_t vi) -> Vec3 {
+                    if (vi >= cnt[1] || off[1] + (size_t)(vi + 1u) * 12u > raw.size()) return {0, 0, 0};
+                    const uint8_t *p = raw.data() + off[1] + (size_t)vi * 12u;
+                    return {vp_bef32(p), vp_bef32(p + 4u), vp_bef32(p + 8u) + 0.6f};
+                };
+                for (uint32_t ai = 1; ai < cnt[5]; ai++) {
+                    if (off[5] + (size_t)(ai + 1u) * 44u > raw.size()) break;
+                    const uint8_t *ap = raw.data() + off[5] + (size_t)ai * 44u;
+                    uint16_t num_edges = vp_be16(ap + 6u);
+                    uint32_t first_edge = vp_be32(ap + 8u);
+                    if (num_edges < 3u || first_edge + num_edges > cnt[3]) continue;
+                    std::vector<Vec3> poly;
+                    for (uint16_t e = 0; e < num_edges; e++) {
+                        int32_t se = vp_bes32(raw.data() + off[3] + (size_t)(first_edge + e) * 4u);
+                        uint32_t ei = (uint32_t)std::abs(se);
+                        if (ei == 0 || ei >= cnt[2]) continue;
+                        const uint8_t *ep = raw.data() + off[2] + (size_t)ei * 12u;
+                        poly.push_back(rd_v(se < 0 ? vp_be32(ep + 4u) : vp_be32(ep)));
+                    }
+                    if (poly.size() < 3u) continue;
+                    Vec3 up = {0.0f, 0.0f, 1.0f};
+                    for (size_t k = 1; k + 1 < poly.size(); k++) {
+                        push_tri(nb, poly[0], poly[k + 1], poly[k], up, up, up,
+                                 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, white, white, white, nav_mat, ZONE_NONE, VP_F_NAVMESH);
+                    }
+                }
+            }
+            df_diag_list_free(&ign);
+        };
+
+        if (direct_bcm && !direct_abs.empty()) { parse_bcm_file(direct_abs); return; }
+        if (direct_aas && !direct_abs.empty()) { parse_aas_file(direct_abs); return; }
+
+        for (const VpModFile &f : mod_files) {
+            if (vp_ends_ci(f.low_rel, ".bcm") && (stem_hint.empty() || vp_stem(f.low_rel) == stem_hint)) {
+                parse_bcm_file(f.abs);
+            } else if (f.low_rel.find(".baas_") != std::string::npos &&
+                       (stem_hint.empty() || vp_stem(f.low_rel) == stem_hint)) {
+                parse_aas_file(f.abs);
+                break;
+            }
+        }
+    }
+
+    bool load_any_model_ref(const std::string &model_ref, std::string &out_display_label, bool is_weapon_hint) {
+        if (model_ref.empty()) return false;
+        static const char *const kModelExts[] = {
+            ".bmodel", ".bmd6model", ".md6mesh", ".dmodel", ".pmodel", ".obj", ".glb", ".gltf", ".fbx"
+        };
+
+        bool used_skeletal_anim = false;
+        bool loaded = false;
+        std::string used_rel;
+
+        VpModFile mf;
+        if (find_mod_file(model_ref, kModelExts, 9, mf)) {
+            used_rel = mf.rel;
+            if (vp_ends_ci(mf.low_rel, ".bmodel")) {
+                std::vector<uint8_t> raw;
+                loaded = df_ui_read_file(mf.abs, raw) && load_bmodel_bytes(raw.data(), raw.size());
+                out.source_kind = "cooked_model";
+            } else if (vp_ends_ci(mf.low_rel, ".bmd6model") || vp_ends_ci(mf.low_rel, ".md6mesh")) {
+                std::vector<uint8_t> raw;
+                if (df_ui_read_file(mf.abs, raw)) {
+                    loaded = load_bmd6model_bytes(raw.data(), raw.size(), used_skeletal_anim);
+                }
+                out.source_kind = vp_ends_ci(mf.low_rel, ".bmd6model") ? "cooked_model" : "source_mesh";
+            } else if (vp_ends_ci(mf.low_rel, ".dmodel") || vp_ends_ci(mf.low_rel, ".pmodel")) {
+                std::vector<uint8_t> raw;
+                loaded = df_ui_read_file(mf.abs, raw) &&
+                         load_dmodel_or_pmodel_bytes(raw.data(), raw.size(), vp_ends_ci(mf.low_rel, ".pmodel"));
+                out.source_kind = "cooked_model";
+            } else {
+                loaded = load_dcc_mesh_file(mf.abs);
+                out.source_kind = "source_mesh";
+            }
+            if (loaded) load_companion_bcm_and_aas(vp_stem(mf.low_rel));
+        } else if (df_ui_file_exists(model_ref)) {
+            used_rel = model_ref;
+            if (vp_ends_ci(model_ref, ".bmodel")) {
+                std::vector<uint8_t> raw;
+                loaded = df_ui_read_file(model_ref, raw) && load_bmodel_bytes(raw.data(), raw.size());
+                out.source_kind = "cooked_model";
+            } else if (vp_ends_ci(model_ref, ".bmd6model") || vp_ends_ci(model_ref, ".md6mesh")) {
+                std::vector<uint8_t> raw;
+                loaded = df_ui_read_file(model_ref, raw) && load_bmd6model_bytes(raw.data(), raw.size(), used_skeletal_anim);
+                out.source_kind = "cooked_model";
+            } else {
+                loaded = load_dcc_mesh_file(model_ref);
+                out.source_kind = "source_mesh";
+            }
+        } else {
+            /* DOOM 2016 stock archive lookup */
+            std::string key = vp_norm_key(model_ref);
+            std::vector<uint8_t> sbytes;
+            std::vector<std::string> bmd6_cands = {
+                "generated/model/md6/" + key + ".bmd6model",
+                key + ".bmd6model"
+            };
+            std::vector<std::string> bm_cands = {
+                "generated/model/" + key + ".bmodel",
+                key + ".bmodel"
+            };
+            if (vp_ends_ci(model_ref, ".bmd6model") || read_stock_bytes(model_ref, bmd6_cands, sbytes)) {
+                if (sbytes.empty()) read_stock_bytes(model_ref, bmd6_cands, sbytes);
+                if (!sbytes.empty()) {
+                    loaded = load_bmd6model_bytes(sbytes.data(), sbytes.size(), used_skeletal_anim);
+                    used_rel = model_ref;
+                    out.source_kind = "cooked_model";
+                }
+            }
+            if (!loaded && read_stock_bytes(model_ref, bm_cands, sbytes)) {
+                loaded = load_bmodel_bytes(sbytes.data(), sbytes.size());
+                used_rel = model_ref;
+                out.source_kind = "cooked_model";
+            }
+        }
+
+        if (!loaded) return false;
+
+        /* Apply timeline preview articulation on static un-animated models when timeline scrub is active */
+        if (app && app->vp_total_frames > 0 && !used_skeletal_anim) {
+            DfVpPose pose = resolve_pose(app, 0.0f, is_weapon_hint);
+            out.emissive_gain = pose.emissive_gain;
+            float dx = is_weapon_hint ? (-pose.recoil) : (pose.arm_swing * 0.25f);
+            float dz = pose.bob;
+            if (std::fabs(dx) > 1e-4f || std::fabs(dz) > 1e-4f) {
+                bounds_valid = false;
+                for (VpBatch &b : out.batches) {
+                    if (b.pass_role != 0) continue;
+                    for (VpVert &v : b.verts) {
+                        v.px += dx;
+                        v.pz += dz;
+                        expand_pt({v.px, v.py, v.pz});
+                    }
+                }
+                for (VpColVert &wl : out.wire_lines) {
+                    wl.x += dx;
+                    wl.z += dz;
+                }
+            }
+        }
+
+        out_display_label = used_rel;
+        return true;
+    }
+
+    void build_material_sphere(const VpMat &mat, const std::string &label) {
+        VpBatch &batch = acquire_batch(0, mat);
+        const int seg_u = 36, seg_v = 24;
+        const float rad = 24.0f, cz = 26.0f;
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+
+        auto sph_pt = [&](int iu, int iv, Vec3 &p, Vec3 &n, float &u, float &v) {
+            u = (float)iu / (float)seg_u;
+            v = (float)iv / (float)seg_v;
+            float phi = u * 6.2831853f;
+            float theta = (1.0f - v) * 3.14159265f;
+            float st = std::sin(theta), ct = std::cos(theta);
+            n = {st * std::cos(phi), st * std::sin(phi), ct};
+            p = {n.x * rad, n.y * rad, cz + n.z * rad};
+        };
+
+        for (int iv = 0; iv < seg_v; iv++) {
+            for (int iu = 0; iu < seg_u; iu++) {
+                Vec3 p00, p10, p11, p01, n00, n10, n11, n01;
+                float u00, v00, u10, v10, u11, v11, u01, v01;
+                sph_pt(iu, iv, p00, n00, u00, v00);
+                sph_pt(iu + 1, iv, p10, n10, u10, v10);
+                sph_pt(iu + 1, iv + 1, p11, n11, u11, v11);
+                sph_pt(iu, iv + 1, p01, n01, u01, v01);
+                push_tri(batch, p00, p10, p11, n00, n10, n11, u00, v00, u10, v10, u11, v11,
+                         white, white, white, mat, ZONE_NONE, 0u, 0x3u);
+                push_tri(batch, p00, p11, p01, n00, n11, n01, u00, v00, u11, v11, u01, v01,
+                         white, white, white, mat, ZONE_NONE, 0u, 0x6u);
+            }
+        }
+        out.source_kind = "material_sphere";
+        out.status_label = label.empty() ? "Material shader sphere" : label;
+    }
+
+    void build_texture_swatch(int tex_idx, const std::string &label) {
+        VpMat mat;
+        mat.name = "__swatch";
+        mat.albedo_tex = tex_idx;
+        mat.albedo[0] = mat.albedo[1] = mat.albedo[2] = 1.0f;
+        mat.rough = 0.65f;
+        mat.metal = 0.0f;
+        mat.twosided = true;
+        const VpTex &tx = out.textures[(size_t)tex_idx];
+        float aspect = (tx.h > 0) ? ((float)tx.w / (float)tx.h) : 1.0f;
+        float h = 48.0f;
+        float hw = clampf(h * aspect, 16.0f, 96.0f) * 0.5f;
+        Vec3 p0 = {-hw, 0.0f, 6.0f}, p1 = {hw, 0.0f, 6.0f}, p2 = {hw, 0.0f, 6.0f + h}, p3 = {-hw, 0.0f, 6.0f + h};
+        Vec3 n = {0.0f, -1.0f, 0.0f};
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        VpBatch &batch = acquire_batch(0, mat);
+        push_tri(batch, p0, p1, p2, n, n, n, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f,
+                 white, white, white, mat, ZONE_NONE, 0u, 0x3u);
+        push_tri(batch, p0, p2, p3, n, n, n, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+                 white, white, white, mat, ZONE_NONE, 0u, 0x6u);
+        out.source_kind = "texture_swatch";
+        out.status_label = label.empty() ? "Texture swatch" : label;
+    }
+
+    bool read_decl_text(const std::string &decl_ref, std::string &out_txt, std::string &out_low_rel) const {
+        out_txt.clear();
+        static const char *const kDeclExts[] = {".decl"};
+        VpModFile mf;
+        if (find_mod_file(decl_ref, kDeclExts, 1, mf) && df_ui_read_text_file(mf.abs, out_txt)) {
+            out_low_rel = mf.low_rel;
+            return true;
+        }
+        if (df_ui_file_exists(decl_ref) && df_ui_read_text_file(decl_ref, out_txt)) {
+            out_low_rel = vp_lower_slash(decl_ref);
+            return true;
+        }
+        std::string key = vp_norm_key(decl_ref);
+        std::vector<uint8_t> sb;
+        std::vector<std::string> cands = {
+            "generated/decls/entitydef/" + key + ".decl",
+            "generated/decls/md6def/" + key + ".decl",
+            "generated/decls/material/" + key + ".decl",
+            key + ".decl"
+        };
+        if (read_stock_bytes(decl_ref, cands, sb)) {
+            out_txt.assign(reinterpret_cast<const char *>(sb.data()), sb.size());
+            out_low_rel = vp_lower_slash(decl_ref);
+            return true;
+        }
+        return false;
+    }
+
+    static void extract_decl_model_refs(const std::string &txt, std::vector<std::string> &out_models,
+                                        std::string &out_inherit) {
+        size_t pos = 0;
+        while (pos < txt.size()) {
+            size_t eol = txt.find('\n', pos);
+            std::string line = (eol == std::string::npos) ? txt.substr(pos) : txt.substr(pos, eol - pos);
+            pos = (eol == std::string::npos) ? txt.size() : (eol + 1);
+            size_t cmt = line.find("//");
+            if (cmt != std::string::npos) line.erase(cmt);
+
+            const char *s = line.c_str();
+            while (*s && std::isspace((unsigned char)*s)) ++s;
+            if (!*s) continue;
+            const char *ke = s;
+            while (*ke && (std::isalnum((unsigned char)*ke) || *ke == '_' || *ke == '.')) ++ke;
+            std::string key = vp_lower_slash(std::string(s, (size_t)(ke - s)));
+            const char *rest = ke;
+            while (*rest && (std::isspace((unsigned char)*rest) || *rest == '=')) ++rest;
+            if (*rest == '{') continue;
+
+            std::string val;
+            if (!vp_extract_quoted(rest, val)) {
+                const char *ve = rest;
+                while (*ve && !std::isspace((unsigned char)*ve) && *ve != ';' && *ve != '}') ++ve;
+                val.assign(rest, (size_t)(ve - rest));
+            }
+            if (val.empty() || val == "NULL" || val == "null" || val == "none") continue;
+
+            if (key == "inherit" && out_inherit.empty()) {
+                out_inherit = val;
+            } else if (key == "model" || key == "mesh" || key == "viewmodel" || key == "worldmodel" ||
+                       key == "rendermodel" || key == "fxmodel" ||
+                       vp_ends_ci(key, ".model") || vp_ends_ci(key, ".mesh")) {
+                out_models.push_back(val);
+            }
+        }
+    }
+
+    bool load_map_file_scene(const std::string &abs_map_path, const std::string &label) {
+        world_scene_t ws;
+        world_scene_init(&ws);
+        df_diag_list_t ign{};
+        df_diag_list_init(&ign);
+        bool ok = (world_parse_map_file(abs_map_path.c_str(), &ws, &ign) != 0 && ws.tri_count > 0);
+        df_diag_list_free(&ign);
+        if (!ok) {
+            world_scene_free(&ws);
+            return false;
+        }
+
+        out.world_mode = true;
+        out.source_kind = "world_stage";
+        out.status_label = label;
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+
+        VpMat col_mat;
+        col_mat.name = "__map_col";
+        col_mat.twosided = true;
+        col_mat.alpha_mode = 2;
+
+        for (size_t i = 0; i < ws.tri_count; i++) {
+            const world_tri_t &wt = ws.tris[i];
+            Vec3 p0 = v3_from(wt.v[0]), p1 = v3_from(wt.v[1]), p2 = v3_from(wt.v[2]);
+            Vec3 n0 = v3_norm(v3_from(wt.n[0])), n1 = v3_norm(v3_from(wt.n[1])), n2 = v3_norm(v3_from(wt.n[2]));
+            if (wt.emit_render) {
+                int midx = resolve_material(wt.material, 0);
+                VpMat mat = materials[(size_t)midx];
+                uint32_t fl = (mat.albedo_tex < 0) ? VP_F_WORLD_GRID : 0u;
+                VpBatch &vb = acquire_batch(0, mat);
+                push_tri(vb, p0, p1, p2, n0, n1, n2,
+                         wt.uv[0][0], wt.uv[0][1], wt.uv[1][0], wt.uv[1][1], wt.uv[2][0], wt.uv[2][1],
+                         white, white, white, mat, ZONE_NONE, fl, 0x7u);
+            }
+            if (wt.contents != 0u) {
+                bool grate = ((wt.contents & DF_BCM_CONTENTS_ACTORCLIP) == DF_BCM_CONTENTS_ACTORCLIP &&
+                              (wt.contents & DF_BCM_CONTENTS_SOLID) == 0u);
+                VpBatch &cb = acquire_batch(3, col_mat);
+                push_tri(cb, p0, p1, p2, n0, n1, n2,
+                         wt.uv[0][0], wt.uv[0][1], wt.uv[1][0], wt.uv[1][1], wt.uv[2][0], wt.uv[2][1],
+                         white, white, white, col_mat, ZONE_NONE,
+                         grate ? VP_F_COLLISION_GRATE : VP_F_COLLISION_SOLID);
+            }
+        }
+
+        for (size_t i = 0; i < ws.portal_count; i++) {
+            const float *b = ws.portals[i].bounds;
+            vp_push_trans_aabb(out.translucent_tris, out.depth_lines,
+                               {b[0], b[1], b[2]}, {b[3], b[4], b[5]}, 0.92f, 0.68f, 0.22f, 0.16f, 0.85f);
+        }
+        for (size_t i = 0; i < ws.flight_count; i++) {
+            const float *b = ws.flight_boxes[i].b;
+            vp_push_wire_aabb(out.depth_lines, {b[0], b[1], b[2]}, {b[3], b[4], b[5]}, 0.38f, 0.76f, 1.0f, 0.90f);
+        }
+        for (size_t i = 0; i < ws.light_count; i++) {
+            const df_world_light_t &l = ws.lights[i];
+            if (l.kind != 0) continue;
+            out.points.push_back({l.pos_or_dir[0], l.pos_or_dir[1], l.pos_or_dir[2], 14.0f,
+                                  clampf(l.color_rgb[0], 0.2f, 1.0f), clampf(l.color_rgb[1], 0.2f, 1.0f), clampf(l.color_rgb[2], 0.2f, 1.0f), 0.95f});
+        }
+        world_scene_free(&ws);
+        return out.visual_tris > 0;
+    }
+
+    void build_active_world_scene() {
+        out.world_mode = true;
+        out.source_kind = "world_stage";
+        out.status_label = "3D World Stage";
+        if (!app) return;
+        out.show_steep = app->vp_world.scale_flags.steep_slopes;
+
+        std::vector<SceneTri> wtris;
+        Vec3 wmin, wmax;
+        build_world_stage_scene(app, wtris, wmin, wmax);
+
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        for (const SceneTri &st : wtris) {
+            Material sm = material_for(st.kind);
+            VpMat vm;
+            vm.name = "__world_surf_" + std::to_string((int)st.kind);
+            std::memcpy(vm.albedo, sm.albedo, sizeof(vm.albedo));
+            vm.rough = sm.rough;
+            vm.metal = sm.metal;
+            std::memcpy(vm.emissive, sm.emissive, sizeof(vm.emissive));
+            vm.is_emissive = (sm.emissive[0] + sm.emissive[1] + sm.emissive[2] > 0.01f);
+            vm.twosided = !st.single_sided;
+
+            bool is_arch = (st.kind == SURF_WORLD_FLOOR || st.kind == SURF_WORLD_WALL || st.kind == SURF_WORLD_STAIR);
+            uint32_t fl = is_arch ? VP_F_WORLD_GRID : 0u;
+            VpBatch &vb = acquire_batch(0, vm);
+            Vec3 fn = v3_norm(v3_cross(v3_sub(st.p1, st.p0), v3_sub(st.p2, st.p0)));
+            push_tri(vb, st.p0, st.p1, st.p2, fn, fn, fn,
+                     st.u0, st.v0, st.u1, st.v1, st.u2, st.v2,
+                     white, white, white, vm, st.zone, fl, st.edge_mask);
+        }
+
+        /* 4-layer splat terrain heightfield patches */
+        VpMat tmat;
+        tmat.name = "__terrain_splat";
+        tmat.albedo[0] = tmat.albedo[1] = tmat.albedo[2] = 1.0f;
+        tmat.twosided = false;
+        for (const DfVpTerrainPatch &tp : app->vp_world.terrains) {
+            if (tp.cells_x < 1 || tp.cells_y < 1) continue;
+            const int vx = tp.cells_x + 1, vy = tp.cells_y + 1;
+            if (tp.heights.size() < (size_t)(vx * vy)) continue;
+            VpBatch &tb = acquire_batch(0, tmat);
+
+            const float dx = tp.size[0] / (float)tp.cells_x;
+            const float dy = tp.size[1] / (float)tp.cells_y;
+            const bool has_splats = (tp.splats.size() >= (size_t)(vx * vy * 4));
+            const bool has_steep = (tp.steep_cells.size() >= (size_t)(tp.cells_x * tp.cells_y));
+
+            std::vector<TerrainVert> grid((size_t)(vx * vy));
+            for (int iy = 0; iy < vy; iy++) {
+                for (int ix = 0; ix < vx; ix++) {
+                    size_t idx = (size_t)(iy * vx + ix);
+                    TerrainVert &gv = grid[idx];
+                    float h = tp.heights[idx];
+                    gv.p = {tp.origin[0] + (float)ix * dx, tp.origin[1] + (float)iy * dy, tp.origin[2] + h};
+                    float hl = tp.heights[(size_t)(iy * vx + std::max(0, ix - 1))];
+                    float hr = tp.heights[(size_t)(iy * vx + std::min(vx - 1, ix + 1))];
+                    float hd = tp.heights[(size_t)(std::max(0, iy - 1) * vx + ix)];
+                    float hu = tp.heights[(size_t)(std::min(vy - 1, iy + 1) * vx + ix)];
+                    float sx = (ix > 0 && ix < vx - 1) ? (2.0f * dx) : dx;
+                    float sy = (iy > 0 && iy < vy - 1) ? (2.0f * dy) : dy;
+                    gv.n = v3_norm({-(hr - hl) / std::max(1.0f, sx), -(hu - hd) / std::max(1.0f, sy), 1.0f});
+                    gv.u = (float)ix * 0.25f;
+                    gv.v = (float)iy * 0.25f;
+                    if (has_splats) {
+                        for (int k = 0; k < 4; k++) gv.splat[k] = tp.splats[idx * 4u + (size_t)k];
+                    } else {
+                        float lava = clampf((-24.0f - h) / 36.0f, 0.0f, 1.0f);
+                        float rock = clampf((1.0f - gv.n.z) * 3.2f, 0.0f, 1.0f) * (1.0f - lava);
+                        float ash = std::max(0.0f, 1.0f - lava - rock);
+                        gv.splat[0] = rock; gv.splat[1] = ash; gv.splat[2] = 0.0f; gv.splat[3] = lava;
+                    }
+                }
+            }
+
+            auto push_tvert = [&](const TerrainVert &tv, float bx, float by, bool steep) {
+                Material bm = blend_terrain_splat(tv.splat, 1.0f);
+                uint32_t fl = (steep ? VP_F_STEEP : 0u) |
+                              ((bm.emissive[0] + bm.emissive[1] + bm.emissive[2] > 0.02f) ? VP_F_EMISSIVE : 0u);
+                VpVert vv;
+                vv.px = tv.p.x; vv.py = tv.p.y; vv.pz = tv.p.z; vv.metal = bm.metal;
+                vv.nx = tv.n.x; vv.ny = tv.n.y; vv.nz = tv.n.z; vv.zone = (float)ZONE_NONE;
+                vv.u = tv.u;    vv.v = tv.v;    vv.bary0 = bx;  vv.bary1 = by;
+                vv.ar = bm.albedo[0]; vv.ag = bm.albedo[1]; vv.ab = bm.albedo[2]; vv.rough = bm.rough;
+                vv.er = bm.emissive[0]; vv.eg = bm.emissive[1]; vv.eb = bm.emissive[2]; vv.flags = (float)fl;
+                tb.verts.push_back(vv);
+                expand_pt(tv.p);
+            };
+
+            for (int cy = 0; cy < tp.cells_y; cy++) {
+                for (int cx = 0; cx < tp.cells_x; cx++) {
+                    const TerrainVert &v00 = grid[(size_t)(cy * vx + cx)];
+                    const TerrainVert &v10 = grid[(size_t)(cy * vx + cx + 1)];
+                    const TerrainVert &v11 = grid[(size_t)((cy + 1) * vx + cx + 1)];
+                    const TerrainVert &v01 = grid[(size_t)((cy + 1) * vx + cx)];
+                    bool steep = has_steep && (tp.steep_cells[(size_t)(cy * tp.cells_x + cx)] != 0);
+                    push_tvert(v00, 1.0f, 0.0f, steep);
+                    push_tvert(v10, 0.0f, 1.0f, steep);
+                    push_tvert(v11, 0.0f, 0.0f, steep);
+                    push_tvert(v00, 1.0f, 0.0f, steep);
+                    push_tvert(v11, 0.0f, 1.0f, steep);
+                    push_tvert(v01, 0.0f, 0.0f, steep);
+                    out.visual_tris += 2;
+                    vp_push_line(out.wire_lines, v00.p, v10.p, 0.48f, 0.72f, 0.96f, 0.45f);
+                    vp_push_line(out.wire_lines, v00.p, v01.p, 0.48f, 0.72f, 0.96f, 0.45f);
+                }
+            }
+        }
+
+        /* Navmesh, functional volumes, traversal arcs, scale guides, and sculpt falloff ring */
+        const DfVpWorldScene &ws = app->vp_world;
+        VpMat nav_helper;
+        nav_helper.name = "__world_nav";
+        nav_helper.twosided = true;
+        nav_helper.alpha_mode = 2;
+        if (!ws.nav_polys.empty()) {
+            VpBatch &nb = acquire_batch(4, nav_helper);
+            Vec3 up = {0.0f, 0.0f, 1.0f};
+            for (const DfVpNavPoly &np : ws.nav_polys) {
+                size_t nv = np.xyz.size() / 3u;
+                if (nv < 3u) continue;
+                Vec3 p0 = {np.xyz[0], np.xyz[1], np.xyz[2] + 1.5f};
+                for (size_t k = 1; k + 1 < nv; k++) {
+                    Vec3 p1 = {np.xyz[k * 3u], np.xyz[k * 3u + 1u], np.xyz[k * 3u + 2u] + 1.5f};
+                    Vec3 p2 = {np.xyz[(k + 1u) * 3u], np.xyz[(k + 1u) * 3u + 1u], np.xyz[(k + 1u) * 3u + 2u] + 1.5f};
+                    push_tri(nb, p0, p1, p2, up, up, up, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f,
+                             white, white, white, nav_helper, ZONE_NONE, VP_F_NAVMESH);
+                    if (ws.scale_flags.navmesh) {
+                        out.translucent_tris.push_back({p0.x, p0.y, p0.z, 0.12f, 0.78f, 0.64f, 0.34f});
+                        out.translucent_tris.push_back({p1.x, p1.y, p1.z, 0.12f, 0.78f, 0.64f, 0.34f});
+                        out.translucent_tris.push_back({p2.x, p2.y, p2.z, 0.12f, 0.78f, 0.64f, 0.34f});
+                    }
+                }
+                if (ws.scale_flags.navmesh) {
+                    for (size_t k = 0; k < nv; k++) {
+                        size_t nk = (k + 1u) % nv;
+                        Vec3 a = {np.xyz[k * 3u], np.xyz[k * 3u + 1u], np.xyz[k * 3u + 2u] + 1.8f};
+                        Vec3 b = {np.xyz[nk * 3u], np.xyz[nk * 3u + 1u], np.xyz[nk * 3u + 2u] + 1.8f};
+                        vp_push_line(out.depth_lines, a, b, 0.30f, 0.96f, 0.80f, 0.85f);
+                    }
+                }
+            }
+        }
+
+        for (const DfVpVolume &vol : ws.volumes) {
+            if (vol.hidden) continue;
+            Vec3 mn = v3_from(vol.mins), mx = v3_from(vol.maxs);
+            if (vol.kind == "collision_shoot_through" || vol.mask == "0x18") {
+                vp_push_trans_aabb(out.translucent_tris, out.depth_lines, mn, mx, 0.14f, 0.84f, 0.96f, 0.28f, 0.90f);
+                for (int b = 1; b < 5; b++) {
+                    float k = (float)b / 5.0f;
+                    if ((mx.x - mn.x) >= (mx.y - mn.y)) {
+                        float bx = lerpf(mn.x, mx.x, k), by = (mn.y + mx.y) * 0.5f;
+                        vp_push_line(out.depth_lines, {bx, by, mn.z}, {bx, by, mx.z}, 0.22f, 0.92f, 1.0f, 0.72f);
+                    } else {
+                        float bx = (mn.x + mx.x) * 0.5f, by = lerpf(mn.y, mx.y, k);
+                        vp_push_line(out.depth_lines, {bx, by, mn.z}, {bx, by, mx.z}, 0.22f, 0.92f, 1.0f, 0.72f);
+                    }
+                }
+            } else if (vol.kind == "collision_player_clip") {
+                vp_push_trans_aabb(out.translucent_tris, out.depth_lines, mn, mx, 0.95f, 0.68f, 0.18f, 0.24f, 0.88f);
+            } else if (vol.kind == "collision_solid" || vol.mask == "0x19") {
+                vp_push_trans_aabb(out.translucent_tris, out.depth_lines, mn, mx, 0.90f, 0.28f, 0.25f, 0.22f, 0.85f);
+            } else if (vol.kind == "collision_bullet_only" || vol.mask == "0x01") {
+                vp_push_trans_aabb(out.translucent_tris, out.depth_lines, mn, mx, 0.74f, 0.42f, 0.96f, 0.22f, 0.85f);
+            } else if (vol.kind == "traversal_flight") {
+                vp_push_wire_aabb(out.depth_lines, mn, mx, 0.38f, 0.76f, 1.00f, 0.92f);
+                Vec3 mid = {(mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f, (mn.z + mx.z) * 0.5f};
+                vp_push_circle(out.depth_lines, mid, axis_unit(0), axis_unit(1),
+                               std::min(mx.x - mn.x, mx.y - mn.y) * 0.28f, 0.45f, 0.82f, 1.0f, 0.70f, 24);
+            } else if (vol.kind == "nav_exclude") {
+                vp_push_trans_aabb(out.translucent_tris, out.depth_lines, mn, mx, 0.92f, 0.22f, 0.22f, 0.18f, 0.90f);
+                vp_push_line(out.depth_lines, {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}, 0.95f, 0.25f, 0.25f, 0.80f);
+                vp_push_line(out.depth_lines, {mx.x, mn.y, mn.z}, {mn.x, mx.y, mx.z}, 0.95f, 0.25f, 0.25f, 0.80f);
+            } else if (vol.kind == "light_point" || vol.kind == "light_spot") {
+                Vec3 lc = {(mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f, (mn.z + mx.z) * 0.5f};
+                float lr = vol.radius > 8.0f ? std::min(vol.radius * 0.15f, 96.0f) : 32.0f;
+                vp_push_circle(out.depth_lines, lc, axis_unit(0), axis_unit(1), lr, 1.0f, 0.86f, 0.38f, 0.75f, 24);
+                out.points.push_back({lc.x, lc.y, lc.z, 10.0f, kGold[0], kGold[1], kGold[2], 1.0f});
+            } else if (vol.kind == "fog_bounds" || vol.kind == "acoustic_zone") {
+                vp_push_wire_aabb(out.depth_lines, mn, mx, 0.56f, 0.64f, 0.78f, 0.45f);
+            }
+        }
+
+        for (const DfVpTraversalArc &arc : ws.traversal_arcs) {
+            std::vector<Vec3> pts;
+            if (arc.points_xyz.size() >= 6u) {
+                for (size_t i = 0; i + 2 < arc.points_xyz.size(); i += 3u) {
+                    pts.push_back({arc.points_xyz[i], arc.points_xyz[i + 1u], arc.points_xyz[i + 2u]});
+                }
+            } else {
+                Vec3 s = v3_from(arc.start), e = v3_from(arc.end);
+                float top_z = std::max(s.z, e.z);
+                float apex = (arc.apex_z > top_z + 8.0f) ? arc.apex_z : (top_z + 68.0f);
+                for (int i = 0; i <= 20; i++) {
+                    float u = (float)i / 20.0f;
+                    float lift = std::max(24.0f, apex - (s.z + e.z) * 0.5f) * 4.0f * u * (1.0f - u);
+                    pts.push_back({lerpf(s.x, e.x, u), lerpf(s.y, e.y, u), lerpf(s.z, e.z, u) + lift * 0.65f});
+                }
+            }
+            if (pts.size() < 2u) continue;
+            vp_push_circle(out.depth_lines, pts.front(), axis_unit(0), axis_unit(1), 20.0f, 0.24f, 0.96f, 0.52f, 0.85f, 20);
+            vp_push_circle(out.depth_lines, pts.back(), axis_unit(0), axis_unit(1), 20.0f, 0.24f, 0.96f, 0.52f, 0.85f, 20);
+            for (size_t i = 0; i + 1 < pts.size(); i++) {
+                if (i + 2 == pts.size()) {
+                    vp_push_arrow(out.depth_lines, pts[i], pts[i + 1], 26.0f, 0.24f, 0.96f, 0.52f, 0.96f);
+                } else if (i == 0 && arc.bidirectional) {
+                    vp_push_arrow(out.depth_lines, pts[1], pts[0], 26.0f, 0.24f, 0.96f, 0.52f, 0.96f);
+                } else {
+                    vp_push_line(out.depth_lines, pts[i], pts[i + 1], 0.24f, 0.96f, 0.52f, 0.94f);
+                }
+            }
+        }
+
+        auto add_slayer_guides = [&](Vec3 p, float yaw_deg) {
+            Vec3 mn = {p.x - DF_DOOM_PLAYER_WIDTH * 0.5f, p.y - DF_DOOM_PLAYER_WIDTH * 0.5f, p.z};
+            Vec3 mx = {p.x + DF_DOOM_PLAYER_WIDTH * 0.5f, p.y + DF_DOOM_PLAYER_WIDTH * 0.5f, p.z + DF_DOOM_PLAYER_HEIGHT};
+            vp_push_wire_aabb(out.depth_lines, mn, mx, 0.32f, 0.88f, 0.50f, 0.65f);
+            Vec3 eye_c = {p.x, p.y, p.z + DF_DOOM_PLAYER_EYE_HEIGHT};
+            vp_push_circle(out.depth_lines, eye_c, axis_unit(0), axis_unit(1), 32.0f, 0.25f, 1.0f, 0.72f, 0.95f, 28);
+            float r = yaw_deg * (3.1415926535f / 180.0f);
+            vp_push_arrow(out.depth_lines, eye_c, {eye_c.x + std::cos(r) * 68.0f, eye_c.y + std::sin(r) * 68.0f, eye_c.z},
+                          16.0f, 0.25f, 1.0f, 0.72f, 0.98f);
+            if (ws.scale_flags.jump_rings) {
+                vp_push_circle(out.depth_lines, {p.x, p.y, p.z + DF_DOOM_PLAYER_JUMP_Z},
+                               axis_unit(0), axis_unit(1), 40.0f, 0.26f, 0.84f, 0.98f, 0.78f, 32);
+                vp_push_circle(out.depth_lines, {p.x, p.y, p.z + DF_DOOM_PLAYER_DBL_JUMP_Z},
+                               axis_unit(0), axis_unit(1), 48.0f, 0.96f, 0.78f, 0.28f, 0.78f, 32);
+            }
+        };
+        auto add_hull_rings = [&](Vec3 p, float rad, float h, float cr, float cg, float cb) {
+            vp_push_circle(out.depth_lines, p, axis_unit(0), axis_unit(1), rad, cr, cg, cb, 0.88f, 28);
+            vp_push_circle(out.depth_lines, {p.x, p.y, p.z + h}, axis_unit(0), axis_unit(1), rad, cr, cg, cb, 0.88f, 28);
+            for (int k = 0; k < 4; k++) {
+                float a = (float)k * 1.5707963f;
+                Vec3 b0 = {p.x + std::cos(a) * rad, p.y + std::sin(a) * rad, p.z};
+                vp_push_line(out.depth_lines, b0, {b0.x, b0.y, p.z + h}, cr, cg, cb, 0.65f);
+            }
+        };
+
+        bool g_slayer = false, g_48 = false, g_96 = false, g_128 = false;
+        for (const DfVpScaleRef &sr : ws.scale_refs) {
+            Vec3 p = v3_from(sr.pos);
+            if (sr.kind.find("slayer") != std::string::npos || sr.kind.find("player") != std::string::npos) {
+                if (ws.scale_flags.slayer) { add_slayer_guides(p, sr.yaw_deg); g_slayer = true; }
+            } else if (sr.kind == "monster48" && ws.scale_flags.monster48) {
+                add_hull_rings(p, 24.0f, 80.0f, 0.94f, 0.45f, 0.24f); g_48 = true;
+            } else if (sr.kind == "monster96" && ws.scale_flags.monster96) {
+                add_hull_rings(p, 48.0f, 112.0f, 0.95f, 0.75f, 0.24f); g_96 = true;
+            } else if (sr.kind == "monster128" && ws.scale_flags.monster128) {
+                add_hull_rings(p, 64.0f, 144.0f, 0.92f, 0.30f, 0.58f); g_128 = true;
+            }
+        }
+        if (ws.scale_flags.slayer && !g_slayer) {
+            add_slayer_guides({-96.0f, -64.0f, df_ui_viewport_floor_height_at(app, -96.0f, -64.0f)}, 25.0f);
+        }
+        if (ws.scale_flags.monster48 && !g_48) {
+            add_hull_rings({-16.0f, -64.0f, df_ui_viewport_floor_height_at(app, -16.0f, -64.0f)}, 24.0f, 80.0f, 0.94f, 0.45f, 0.24f);
+        }
+        if (ws.scale_flags.monster96 && !g_96) {
+            add_hull_rings({84.0f, -64.0f, df_ui_viewport_floor_height_at(app, 84.0f, -64.0f)}, 48.0f, 112.0f, 0.95f, 0.75f, 0.24f);
+        }
+        if (ws.scale_flags.monster128 && !g_128) {
+            add_hull_rings({212.0f, -64.0f, df_ui_viewport_floor_height_at(app, 212.0f, -64.0f)}, 64.0f, 144.0f, 0.92f, 0.30f, 0.58f);
+        }
+
+        if (ws.tool_mode == "terrainSculpt" && ws.sculpt_cursor.valid && !ws.terrains.empty()) {
+            const DfVpTerrainPatch &tp = ws.terrains[0];
+            Vec3 cp = v3_from(ws.sculpt_cursor.pos);
+            float rad = std::max(16.0f, ws.sculpt_cursor.radius);
+            float rc[3] = {0.96f, 0.78f, 0.30f};
+            if (ws.sculpt_cursor.op == "paint_layer") { rc[0] = 0.98f; rc[1] = 0.42f; rc[2] = 0.20f; }
+            else if (ws.sculpt_cursor.op == "smooth" || ws.sculpt_cursor.op == "flatten") { rc[0] = 0.28f; rc[1] = 0.86f; rc[2] = 0.98f; }
+            else if (ws.sculpt_cursor.op == "ramp_grade") { rc[0] = 0.26f; rc[1] = 0.95f; rc[2] = 0.54f; }
+            auto drape = [&](float rr, float al, int segs) {
+                Vec3 prev = {cp.x + rr, cp.y, df_ui_viewport_terrain_height_at(tp, cp.x + rr, cp.y) + 2.5f};
+                for (int i = 1; i <= segs; i++) {
+                    float ang = ((float)i / (float)segs) * 6.2831853f;
+                    float wx = cp.x + std::cos(ang) * rr, wy = cp.y + std::sin(ang) * rr;
+                    Vec3 cur = {wx, wy, df_ui_viewport_terrain_height_at(tp, wx, wy) + 2.5f};
+                    vp_push_line(out.xray_lines, prev, cur, rc[0], rc[1], rc[2], al);
+                    prev = cur;
+                }
+            };
+            drape(rad, 0.95f, 48);
+            drape(rad * 0.5f, 0.55f, 32);
+            Vec3 ntip = v3_add(cp, v3_mul(v3_from(ws.sculpt_cursor.normal), std::min(64.0f, rad * 0.35f)));
+            vp_push_arrow(out.xray_lines, cp, ntip, 14.0f, rc[0], rc[1], rc[2], 0.95f);
+            if (ws.sculpt_cursor.op == "ramp_grade" && ws.sculpt_cursor.has_start) {
+                float sx = ws.sculpt_cursor.start_xy[0], sy = ws.sculpt_cursor.start_xy[1];
+                Vec3 sp0 = {sx, sy, df_ui_viewport_terrain_height_at(tp, sx, sy) + 3.0f};
+                vp_push_arrow(out.xray_lines, sp0, {cp.x, cp.y, cp.z + 3.0f}, 24.0f, 0.26f, 0.96f, 0.54f, 0.95f);
+            }
+        }
+    }
+
+    void append_composer_overlays() {
+        if (!app || app->vp_composer.domain.empty() || out.world_mode) return;
+        const DfVpComposerOverlay &co = app->vp_composer;
+
+        for (const DfVpTrajectoryArc &tr : co.trajectories) {
+            size_t npts = tr.points_xyz.size() / 3u;
+            for (size_t i = 0; i + 1 < npts; i++) {
+                Vec3 a = {tr.points_xyz[i * 3u], tr.points_xyz[i * 3u + 1u], tr.points_xyz[i * 3u + 2u]};
+                Vec3 b = {tr.points_xyz[(i + 1u) * 3u], tr.points_xyz[(i + 1u) * 3u + 1u], tr.points_xyz[(i + 1u) * 3u + 2u]};
+                float cr = clampf(tr.color[0] * 1.15f, 0.0f, 1.0f);
+                float cg = clampf(tr.color[1] * 1.15f, 0.0f, 1.0f);
+                float cb = clampf(tr.color[2] * 1.15f, 0.0f, 1.0f);
+                if (i + 2 == npts || (npts > 8 && i == npts / 2)) {
+                    vp_push_arrow(out.depth_lines, a, b, 8.0f, cr, cg, cb, 0.96f);
+                } else {
+                    vp_push_line(out.depth_lines, a, b, cr, cg, cb, 0.96f);
+                }
+            }
+            if (tr.splash_radius > 0.5f && (tr.has_impact || npts >= 1u)) {
+                Vec3 imp = tr.has_impact
+                    ? v3_from(tr.impact_pos)
+                    : v3(tr.points_xyz[(npts - 1u) * 3u], tr.points_xyz[(npts - 1u) * 3u + 1u], tr.points_xyz[(npts - 1u) * 3u + 2u]);
+                vp_push_circle(out.depth_lines, imp, axis_unit(0), axis_unit(1), tr.splash_radius, tr.color[0], tr.color[1], tr.color[2], 0.78f, 36);
+                vp_push_circle(out.depth_lines, imp, axis_unit(0), axis_unit(2), tr.splash_radius, tr.color[0], tr.color[1], tr.color[2], 0.65f, 36);
+                vp_push_circle(out.depth_lines, imp, axis_unit(1), axis_unit(2), tr.splash_radius, tr.color[0], tr.color[1], tr.color[2], 0.65f, 36);
+                out.points.push_back({imp.x, imp.y, imp.z, 5.5f, tr.color[0], tr.color[1], tr.color[2], 0.95f});
+            }
+        }
+        for (const DfVpRibbonTrail &rb : co.ribbons) {
+            size_t npts = rb.points_xyz.size() / 3u;
+            for (size_t i = 0; i + 1 < npts; i++) {
+                Vec3 a = {rb.points_xyz[i * 3u], rb.points_xyz[i * 3u + 1u], rb.points_xyz[i * 3u + 2u]};
+                Vec3 b = {rb.points_xyz[(i + 1u) * 3u], rb.points_xyz[(i + 1u) * 3u + 1u], rb.points_xyz[(i + 1u) * 3u + 2u]};
+                float fade = (float)(i + 1) / (float)npts;
+                vp_push_line(out.depth_lines, a, b,
+                             lerpf(rb.color[0], 1.0f, 0.3f),
+                             lerpf(rb.color[1], 1.0f, 0.3f),
+                             lerpf(rb.color[2], 1.0f, 0.3f), 0.88f * fade);
+            }
+        }
+        for (const DfVpVectorArrow &va : co.vectors) {
+            Vec3 p = v3_from(va.pos), v = v3_from(va.vel);
+            float mag = std::sqrt(v3_dot(v, v));
+            if (mag < 1e-4f) continue;
+            Vec3 dir = v3_mul(v, 1.0f / mag);
+            float vis_len = std::clamp(mag * 0.14f, 7.5f, 26.0f);
+            float heat = clampf(mag / 180.0f, 0.0f, 1.0f);
+            vp_push_arrow(out.depth_lines, p, v3_add(p, v3_mul(dir, vis_len)), vis_len * 0.34f,
+                          lerpf(0.24f, 1.0f, heat), lerpf(0.86f, 0.56f, heat * 0.8f), lerpf(0.98f, 0.16f, heat), 0.88f);
+        }
+        for (const DfVpParticleSample &pt : co.particles) {
+            out.points.push_back({pt.pos[0], pt.pos[1], pt.pos[2], pt.size, pt.color[0], pt.color[1], pt.color[2], pt.alpha});
+        }
+    }
+};
+
+static void load_real_stage_scene(DfUiApp *app, const std::string &target_asset, RealStageScene &out)
+{
+    out = RealStageScene();
+    VpSceneBuilder bld(app, out);
+
+    std::string raw_target = target_asset;
+    while (!raw_target.empty() && (raw_target.front() == ' ' || raw_target.front() == '\t')) raw_target.erase(raw_target.begin());
+    while (!raw_target.empty() && (raw_target.back() == ' ' || raw_target.back() == '\t')) raw_target.pop_back();
+    std::string low = vp_lower_slash(raw_target);
+
+    /* 1. Active Worlds Workbench or .world.json / .map world documents */
+    if (raw_target == "__world__" || (app && app->vp_world.active && (raw_target.empty() || vp_ends_ci(low, ".world.json")))) {
+        bld.build_active_world_scene();
+    } else if (vp_ends_ci(low, ".map")) {
+        static const char *const kMapExts[] = {".map"};
+        VpModFile mf;
+        std::string map_abs;
+        if (bld.find_mod_file(raw_target, kMapExts, 1, mf)) map_abs = mf.abs;
+        else if (df_ui_file_exists(raw_target)) map_abs = raw_target;
+        if (!map_abs.empty() && bld.load_map_file_scene(map_abs, raw_target)) {
+            /* loaded real .map CSG geometry */
+        } else {
+            out.source_kind = "empty_stage";
+            out.status_label = "Empty stage";
+        }
+    } else if (vp_ends_ci(low, ".world.json")) {
+        static const char *const kWorldExts[] = {".json"};
+        VpModFile mf;
+        std::string wtxt;
+        if ((bld.find_mod_file(raw_target, kWorldExts, 1, mf) && df_ui_read_text_file(mf.abs, wtxt)) ||
+            (df_ui_file_exists(raw_target) && df_ui_read_text_file(raw_target, wtxt))) {
+            if (app) {
+                bool saved_active = app->vp_world.active;
+                df_ui_viewport_sync_world_scene(app, vp_stem(raw_target), wtxt, "");
+                bld.build_active_world_scene();
+                app->vp_world.active = saved_active;
+                out.status_label = raw_target;
+            }
+        }
+    } else if (raw_target.empty() || low == "mod.json" || low == ".gitignore" ||
+               vp_ends_ci(low, ".lua") || vp_ends_ci(low, ".txt") || vp_ends_ci(low, ".md") ||
+               vp_ends_ci(low, ".cfg") || vp_ends_ci(low, ".fgd") || vp_ends_ci(low, ".fga") ||
+               vp_ends_ci(low, ".bnk") || vp_ends_ci(low, ".wem") || vp_ends_ci(low, ".wav") ||
+               vp_ends_ci(low, ".bswf") || vp_ends_ci(low, ".json")) {
+        /* Cold launch or non-3D text/script/audio/UI document -> clean empty 3D stage (0 tris) */
+        out.source_kind = "empty_stage";
+        out.status_label = "Empty stage";
+    } else if (vp_ends_ci(low, ".bmodel") || vp_ends_ci(low, ".bmd6model") || vp_ends_ci(low, ".md6mesh") ||
+               vp_ends_ci(low, ".dmodel") || vp_ends_ci(low, ".pmodel") || vp_ends_ci(low, ".obj") ||
+               vp_ends_ci(low, ".glb") || vp_ends_ci(low, ".gltf") || vp_ends_ci(low, ".fbx")) {
+        std::string lbl;
+        bool is_weap = vp_contains_ci(low, "weapon");
+        if (bld.load_any_model_ref(raw_target, lbl, is_weap)) {
+            out.status_label = lbl.empty() ? raw_target : lbl;
+        } else {
+            out.source_kind = "empty_stage";
+            out.status_label = "Empty stage";
+        }
+    } else if (vp_ends_ci(low, ".bcm") || low.find(".baas_") != std::string::npos) {
+        bool is_bcm = vp_ends_ci(low, ".bcm");
+        VpModFile mf;
+        std::string abs_p;
+        if (bld.find_mod_file(raw_target, nullptr, 0, mf)) abs_p = mf.abs;
+        else if (df_ui_file_exists(raw_target)) abs_p = raw_target;
+        if (!abs_p.empty()) {
+            bld.load_companion_bcm_and_aas("", is_bcm, !is_bcm, abs_p);
+            if (out.visual_tris > 0) {
+                out.source_kind = "cooked_model";
+                out.status_label = raw_target;
+            }
+        }
+    } else if (vp_ends_ci(low, ".bimage") || vp_ends_ci(low, ".png") || vp_ends_ci(low, ".tga") ||
+               vp_ends_ci(low, ".jpg") || vp_ends_ci(low, ".bmp") || vp_ends_ci(low, ".mega2")) {
+        int tidx = bld.load_texture(raw_target);
+        if (tidx >= 0) {
+            bld.build_texture_swatch(tidx, raw_target);
+        } else {
+            out.source_kind = "empty_stage";
+            out.status_label = "Empty stage";
+        }
+    } else if (vp_ends_ci(low, ".decl")) {
+        std::string dtxt, resolved_low;
+        if (!bld.read_decl_text(raw_target, dtxt, resolved_low)) {
+            bool is_ent = (low.compare(0, 9, "entities/") == 0 || low.compare(0, 8, "weapons/") == 0 ||
+                           low.compare(0, 12, "map-modules/") == 0 || vp_contains_ci(low, "entitydef") ||
+                           vp_contains_ci(low, "md6"));
+            out.source_kind = is_ent ? "no_model" : "empty_stage";
+            out.status_label = is_ent ? "No model assigned" : "Empty stage";
+        } else {
+            bool is_mat_decl = (resolved_low.compare(0, 10, "materials/") == 0 ||
+                                vp_contains_ci(resolved_low, "decls/material/") ||
+                                ((vp_contains_ci(dtxt, "stageprogram") || vp_contains_ci(dtxt, "type layered") ||
+                                  vp_contains_ci(dtxt, "virtualtexture")) &&
+                                 !vp_contains_ci(dtxt, "type enemy") && !vp_contains_ci(dtxt, "type weapon") &&
+                                 !vp_contains_ci(dtxt, "type prop")));
+            if (is_mat_decl) {
+                VpMat m = bld.parse_material_decl_text(vp_norm_key(raw_target), dtxt);
+                bld.materials.push_back(m);
+                bld.build_material_sphere(m, "Material shader sphere");
+            } else {
+                bool is_weap = (resolved_low.compare(0, 8, "weapons/") == 0 || vp_contains_ci(resolved_low, "weapon") ||
+                                vp_contains_ci(dtxt, "type weapon"));
+                bool loaded_decl_model = false;
+                std::string cur_txt = dtxt;
+                for (int hop = 0; hop < 3 && !loaded_decl_model; hop++) {
+                    std::vector<std::string> mrefs;
+                    std::string inh;
+                    VpSceneBuilder::extract_decl_model_refs(cur_txt, mrefs, inh);
+                    for (const std::string &mr : mrefs) {
+                        std::string lbl;
+                        if (bld.load_any_model_ref(mr, lbl, is_weap)) {
+                            out.status_label = lbl.empty() ? mr : lbl;
+                            loaded_decl_model = true;
+                            break;
+                        }
+                        /* Follow .md6 / md6Def declaration -> mesh reference */
+                        std::string md6_txt, md6_low;
+                        if (bld.read_decl_text(mr, md6_txt, md6_low)) {
+                            std::vector<std::string> sub_refs;
+                            std::string sub_inh;
+                            VpSceneBuilder::extract_decl_model_refs(md6_txt, sub_refs, sub_inh);
+                            for (const std::string &smr : sub_refs) {
+                                if (bld.load_any_model_ref(smr, lbl, is_weap)) {
+                                    out.status_label = lbl.empty() ? smr : lbl;
+                                    loaded_decl_model = true;
+                                    break;
+                                }
+                            }
+                            if (loaded_decl_model) break;
+                        }
+                    }
+                    if (!loaded_decl_model && !inh.empty()) {
+                        std::string next_low;
+                        if (!bld.read_decl_text(inh, cur_txt, next_low)) break;
+                    } else {
+                        break;
+                    }
+                }
+
+                /* For map-modules/*.decl, also check matching stem .bmodel / .map / .world.json in the mod */
+                if (!loaded_decl_model && (resolved_low.compare(0, 12, "map-modules/") == 0 ||
+                                           vp_contains_ci(resolved_low, "snapmodule"))) {
+                    std::string st = vp_stem(resolved_low);
+                    std::string lbl;
+                    if (!st.empty() && bld.load_any_model_ref(st + ".bmodel", lbl, false)) {
+                        out.status_label = lbl;
+                        loaded_decl_model = true;
+                    } else if (!st.empty()) {
+                        static const char *const kMapExts[] = {".map"};
+                        VpModFile mapf;
+                        if (bld.find_mod_file(st + ".map", kMapExts, 1, mapf) &&
+                            bld.load_map_file_scene(mapf.abs, mapf.rel)) {
+                            loaded_decl_model = true;
+                        }
+                    }
+                }
+
+                if (!loaded_decl_model) {
+                    out.source_kind = "no_model";
+                    out.status_label = "No model assigned";
+                }
+            }
+        }
+    }
+
+    bld.append_composer_overlays();
+
+    int prim_batches = 0;
+    for (const VpBatch &b : out.batches) {
+        if (b.pass_role == 0 && !b.verts.empty()) prim_batches++;
+    }
+    out.surface_count = prim_batches;
+    out.has_subject = (out.visual_tris > 0);
+    if (out.has_subject && !out.world_mode) {
+        out.shadow[0] = (out.bounds_min.x + out.bounds_max.x) * 0.5f + 2.0f;
+        out.shadow[1] = (out.bounds_min.y + out.bounds_max.y) * 0.5f - 1.5f;
+        out.shadow[2] = std::max(8.0f, (out.bounds_max.x - out.bounds_min.x) * 0.55f);
+        out.shadow[3] = std::max(8.0f, (out.bounds_max.y - out.bounds_min.y) * 0.60f);
+    }
+    if (app && !out.world_mode) {
+        df_ui_viewport_ensure_gizmos(app, target_asset);
+    }
+}
+
+static void sample_vp_tex_srgb_to_lin(const VpTex &tx, float u, float v, float out_lin[3], float &out_a)
+{
+    if (tx.w == 0 || tx.h == 0 || tx.rgba.size() < (size_t)tx.w * (size_t)tx.h * 4u) {
+        out_lin[0] = out_lin[1] = out_lin[2] = 1.0f; out_a = 1.0f;
+        return;
+    }
+    float fu = u - std::floor(u);
+    float fv = v - std::floor(v);
+    uint32_t ix = std::min(tx.w - 1u, (uint32_t)(fu * (float)tx.w));
+    uint32_t iy = std::min(tx.h - 1u, (uint32_t)(fv * (float)tx.h));
+    const uint8_t *p = &tx.rgba[((size_t)iy * tx.w + ix) * 4u];
+    for (int c = 0; c < 3; c++) {
+        float s = (float)p[c] * (1.0f / 255.0f);
+        out_lin[c] = s * s;
+    }
+    out_a = (float)p[3] * (1.0f / 255.0f);
+}
+
+struct ClippedVpVert {
+    VpVert v;
+};
+
+static int clip_vp_tri_near(const Mat4 &vp, const VpVert in_v[3], ClippedVpVert out_poly[4])
+{
+    const float near_w = 0.25f;
+    float cw[3] = {
+        clip_w_at(vp, {in_v[0].px, in_v[0].py, in_v[0].pz}),
+        clip_w_at(vp, {in_v[1].px, in_v[1].py, in_v[1].pz}),
+        clip_w_at(vp, {in_v[2].px, in_v[2].py, in_v[2].pz})
+    };
+    if (cw[0] >= near_w && cw[1] >= near_w && cw[2] >= near_w) {
+        out_poly[0].v = in_v[0]; out_poly[1].v = in_v[1]; out_poly[2].v = in_v[2];
+        return 3;
+    }
+    if (cw[0] < near_w && cw[1] < near_w && cw[2] < near_w) return 0;
+
+    int cnt = 0;
+    for (int i = 0; i < 3; i++) {
+        int j = (i + 1) % 3;
+        bool in_i = (cw[i] >= near_w), in_j = (cw[j] >= near_w);
+        if (in_i && cnt < 4) out_poly[cnt++].v = in_v[i];
+        if (in_i != in_j && cnt < 4) {
+            float t = (near_w - cw[i]) / (cw[j] - cw[i]);
+            const float *fa = reinterpret_cast<const float *>(&in_v[i]);
+            const float *fb = reinterpret_cast<const float *>(&in_v[j]);
+            VpVert mv{};
+            float *fm = reinterpret_cast<float *>(&mv);
+            for (int k = 0; k < 20; k++) fm[k] = lerpf(fa[k], fb[k], t);
+            mv.zone = in_v[i].zone;
+            mv.flags = in_v[i].flags;
+            out_poly[cnt++].v = mv;
+        }
+    }
+    return cnt >= 3 ? cnt : 0;
+}
+
+static void render_real_scene_cpu(Target &t, const Mat4 &vp, const StageParams &sp,
+                                  const RealStageScene &scene)
+{
+    const LightRig rig = studio_light_rig();
+    const int mode = sp.shade;
+
+    for (const VpBatch &batch : scene.batches) {
+        if (batch.pass_role == 3 && mode != 3) continue;
+        if (batch.pass_role == 4 && mode != 4) continue;
+        const bool is_helper = (batch.pass_role == 3 || batch.pass_role == 4);
+        const VpTex *alb_tx = (batch.albedo_tex >= 0 && (size_t)batch.albedo_tex < scene.textures.size())
+                            ? &scene.textures[(size_t)batch.albedo_tex] : nullptr;
+        const VpTex *emi_tx = (batch.emissive_tex >= 0 && (size_t)batch.emissive_tex < scene.textures.size())
+                            ? &scene.textures[(size_t)batch.emissive_tex] : nullptr;
+
+        for (size_t ti = 0; ti + 2 < batch.verts.size(); ti += 3u) {
+            const VpVert tri_in[3] = {batch.verts[ti], batch.verts[ti + 1], batch.verts[ti + 2]};
+            uint32_t fl = (uint32_t)(tri_in[0].flags + 0.5f);
+            unsigned char zone = (unsigned char)(tri_in[0].zone + 0.5f);
+
+            ClippedVpVert poly[4];
+            int pcnt = clip_vp_tri_near(vp, tri_in, poly);
+            if (pcnt < 3) continue;
+
+            for (int sub = 0; sub < pcnt - 2; sub++) {
+                const VpVert &v0 = poly[0].v;
+                const VpVert &v1 = poly[sub + 1].v;
+                const VpVert &v2 = poly[sub + 2].v;
+                ClipVert c0 = project_point(vp, {v0.px, v0.py, v0.pz}, t.w, t.h);
+                ClipVert c1 = project_point(vp, {v1.px, v1.py, v1.pz}, t.w, t.h);
+                ClipVert c2 = project_point(vp, {v2.px, v2.py, v2.pz}, t.w, t.h);
+                if (!c0.valid || !c1.valid || !c2.valid) continue;
+
+                float area = (c1.sx - c0.sx) * (c2.sy - c0.sy) - (c1.sy - c0.sy) * (c2.sx - c0.sx);
+                if (std::fabs(area) < 0.25f) continue;
+                bool is_backface = (area > 0.0f);
+                if (is_backface && !batch.twosided && !is_helper && mode != 1 && mode != 5) continue;
+
+                int min_x = std::max(0, (int)std::floor(std::min({c0.sx, c1.sx, c2.sx})));
+                int max_x = std::min(t.w - 1, (int)std::ceil(std::max({c0.sx, c1.sx, c2.sx})));
+                int min_y = std::max(0, (int)std::floor(std::min({c0.sy, c1.sy, c2.sy})));
+                int max_y = std::min(t.h - 1, (int)std::ceil(std::max({c0.sy, c1.sy, c2.sy})));
+                float inv_area = 1.0f / area;
+
+                for (int py = min_y; py <= max_y; py++) {
+                    float fy = (float)py + 0.5f;
+                    for (int px = min_x; px <= max_x; px++) {
+                        float fx = (float)px + 0.5f;
+                        float w0 = ((c1.sx - fx) * (c2.sy - fy) - (c1.sy - fy) * (c2.sx - fx)) * inv_area;
+                        float w1 = ((c2.sx - fx) * (c0.sy - fy) - (c2.sy - fy) * (c0.sx - fx)) * inv_area;
+                        float w2 = 1.0f - w0 - w1;
+                        if (w0 < -0.0001f || w1 < -0.0001f || w2 < -0.0001f) continue;
+
+                        float z = c0.ndc_z * w0 + c1.ndc_z * w1 + c2.ndc_z * w2;
+                        size_t pidx = (size_t)py * (size_t)t.w + (size_t)px;
+                        if (z > t.zbuf[pidx]) continue;
+
+                        float iw = c0.inv_w * w0 + c1.inv_w * w1 + c2.inv_w * w2;
+                        float pw0 = w0, pw1 = w1, pw2 = w2;
+                        if (iw > 1e-8f) {
+                            pw0 = c0.inv_w * w0 / iw;
+                            pw1 = c1.inv_w * w1 / iw;
+                            pw2 = c2.inv_w * w2 / iw;
+                        }
+
+                        float u = v0.u * pw0 + v1.u * pw1 + v2.u * pw2;
+                        float v = v0.v * pw0 + v1.v * pw1 + v2.v * pw2;
+                        Vec3 wn = v3_norm({
+                            v0.nx * pw0 + v1.nx * pw1 + v2.nx * pw2,
+                            v0.ny * pw0 + v1.ny * pw1 + v2.ny * pw2,
+                            v0.nz * pw0 + v1.nz * pw1 + v2.nz * pw2
+                        });
+                        if (is_backface) wn = v3_mul(wn, -1.0f);
+
+                        Material mat{};
+                        mat.albedo[0] = v0.ar * pw0 + v1.ar * pw1 + v2.ar * pw2;
+                        mat.albedo[1] = v0.ag * pw0 + v1.ag * pw1 + v2.ag * pw2;
+                        mat.albedo[2] = v0.ab * pw0 + v1.ab * pw1 + v2.ab * pw2;
+                        mat.rough = v0.rough * pw0 + v1.rough * pw1 + v2.rough * pw2;
+                        mat.metal = v0.metal * pw0 + v1.metal * pw1 + v2.metal * pw2;
+                        mat.emissive[0] = (v0.er * pw0 + v1.er * pw1 + v2.er * pw2) * sp.emissive_gain;
+                        mat.emissive[1] = (v0.eg * pw0 + v1.eg * pw1 + v2.eg * pw2) * sp.emissive_gain;
+                        mat.emissive[2] = (v0.eb * pw0 + v1.eb * pw1 + v2.eb * pw2) * sp.emissive_gain;
+
+                        float tex_a = 1.0f;
+                        if (alb_tx) {
+                            float tl[3];
+                            sample_vp_tex_srgb_to_lin(*alb_tx, u, v, tl, tex_a);
+                            for (int k = 0; k < 3; k++) mat.albedo[k] *= tl[k];
+                        }
+                        if (emi_tx) {
+                            float el[3], ea = 1.0f;
+                            sample_vp_tex_srgb_to_lin(*emi_tx, u, v, el, ea);
+                            for (int k = 0; k < 3; k++) mat.emissive[k] *= el[k];
+                        }
+
+                        bool alpha_cut = (batch.alpha_mode == 1 && tex_a < batch.alpha_cutoff);
+                        float ndotl_key = std::max(0.0f, v3_dot(wn, rig.key_dir));
+                        float out_c[3] = {0.5f, 0.5f, 0.5f};
+                        float alpha = (batch.alpha_mode == 2) ? clampf(tex_a, 0.15f, 1.0f) : 1.0f;
+
+                        Vec3 wp = {
+                            v0.px * pw0 + v1.px * pw1 + v2.px * pw2,
+                            v0.py * pw0 + v1.py * pw1 + v2.py * pw2,
+                            v0.pz * pw0 + v1.pz * pw1 + v2.pz * pw2
+                        };
+
+                        if (mode == 0) {
+                            if (alpha_cut) continue;
+                            Vec3 to_eye = v3_sub(sp.eye, wp);
+                            float dist = std::sqrt(std::max(1e-6f, v3_dot(to_eye, to_eye)));
+                            if (fl & VP_F_WORLD_GRID) {
+                                float gf = world_brush_grid_factor(wp, wn, dist);
+                                for (int k = 0; k < 3; k++) mat.albedo[k] *= gf;
+                            }
+                            shade_lit(mat, wn, v3_mul(to_eye, 1.0f / dist), rig, out_c);
+                        } else if (mode == 6) {
+                            if (alpha_cut) continue;
+                            float gf = (fl & VP_F_WORLD_GRID)
+                                ? world_brush_grid_factor(wp, wn, std::sqrt(std::max(1e-6f, v3_dot(v3_sub(sp.eye, wp), v3_sub(sp.eye, wp)))))
+                                : 1.0f;
+                            for (int k = 0; k < 3; k++) out_c[k] = to_srgb(mat.albedo[k] * gf);
+                        } else if (mode == 7) {
+                            if (alpha_cut) continue;
+                            out_c[0] = wn.x * 0.5f + 0.5f; out_c[1] = wn.y * 0.5f + 0.5f; out_c[2] = wn.z * 0.5f + 0.5f;
+                        } else if (mode == 8) {
+                            if (alpha_cut) continue;
+                            out_c[0] = out_c[1] = out_c[2] = mat.rough * (0.85f + 0.15f * ndotl_key);
+                        } else if (mode == 9) {
+                            if (alpha_cut) continue;
+                            float zc[3];
+                            zone_color(zone, zc);
+                            float sh = 0.55f + 0.45f * ndotl_key;
+                            for (int k = 0; k < 3; k++) out_c[k] = zc[k] * sh;
+                        } else if (mode == 1) {
+                            if (alpha_cut) {
+                                out_c[0] = 1.0f; out_c[1] = 0.16f; out_c[2] = 0.62f; alpha = 1.0f;
+                            } else if (is_backface && !batch.twosided) {
+                                int chk = (((px >> 2) ^ (py >> 2)) & 1);
+                                out_c[0] = chk ? 0.13f : 0.07f;
+                                out_c[1] = chk ? 0.84f : 0.47f;
+                                out_c[2] = chk ? 1.00f : 0.61f;
+                            } else {
+                                out_c[0] = out_c[1] = out_c[2] = 0.33f + ndotl_key * 0.30f;
+                            }
+                        } else if (mode == 2) {
+                            if (alpha_cut) continue;
+                            if (fl & VP_F_EMISSIVE) {
+                                for (int k = 0; k < 3; k++) out_c[k] = to_srgb(aces_tonemap(mat.emissive[k] * 1.6f));
+                            } else {
+                                out_c[0] = 0.05f; out_c[1] = 0.055f; out_c[2] = 0.07f;
+                            }
+                        } else if (mode == 3) {
+                            if (fl & VP_F_COLLISION_SOLID) {
+                                out_c[0] = 0.88f; out_c[1] = 0.27f; out_c[2] = 0.24f; alpha = 0.42f;
+                            } else if (fl & VP_F_COLLISION_GRATE) {
+                                int stripe = ((px + py) >> 2) & 1;
+                                out_c[0] = 0.18f; out_c[1] = stripe ? 0.85f : 0.59f; out_c[2] = 0.94f; alpha = 0.54f;
+                            } else {
+                                if (alpha_cut) continue;
+                                out_c[0] = out_c[1] = out_c[2] = 0.26f + ndotl_key * 0.22f;
+                            }
+                        } else if (mode == 4) {
+                            if (fl & VP_F_NAVMESH) {
+                                float b0 = v0.bary0 * pw0 + v1.bary0 * pw1 + v2.bary0 * pw2;
+                                float b1 = v0.bary1 * pw0 + v1.bary1 * pw1 + v2.bary1 * pw2;
+                                float edge = std::min({b0, b1, 1.0f - b0 - b1});
+                                if (edge < 0.035f) { out_c[0] = 0.45f; out_c[1] = 0.97f; out_c[2] = 0.66f; alpha = 0.92f; }
+                                else { out_c[0] = 0.19f; out_c[1] = 0.74f; out_c[2] = 0.42f; alpha = 0.50f; }
+                            } else if (fl & VP_F_STEEP) {
+                                out_c[0] = 0.85f; out_c[1] = 0.20f; out_c[2] = 0.18f;
+                            } else {
+                                if (alpha_cut) continue;
+                                float lit = 0.30f + ndotl_key * 0.32f;
+                                out_c[0] = 0.86f * lit; out_c[1] = 0.94f * lit; out_c[2] = 1.08f * lit;
+                            }
+                        } else { /* 5: UV Checker */
+                            int cu = ((int)std::floor(u * 6.0f)) & 1;
+                            int cv = ((int)std::floor(v * 6.0f)) & 1;
+                            float sh = ((cu ^ cv) ? 0.62f : 0.36f) * (0.6f + 0.4f * ndotl_key);
+                            out_c[0] = sh * (0.78f + 0.22f * std::fmod(std::fabs(u), 1.0f));
+                            out_c[1] = sh;
+                            out_c[2] = sh * (0.78f + 0.22f * std::fmod(std::fabs(v), 1.0f));
+                        }
+
+                        if ((fl & VP_F_STEEP) && scene.show_steep && mode != 7 && mode != 2) {
+                            int stripe = ((px + py) >> 2) & 1;
+                            float ba = stripe ? 0.54f : 0.32f;
+                            out_c[0] = lerpf(out_c[0], 0.94f, ba);
+                            out_c[1] = lerpf(out_c[1], 0.16f, ba);
+                            out_c[2] = lerpf(out_c[2], 0.14f, ba);
+                        }
+
+                        if (!is_helper && alpha >= 0.99f) t.zbuf[pidx] = z;
+                        t.blend(px, py, out_c[0], out_c[1], out_c[2], alpha);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void append_aligned4(std::vector<uint8_t> &bin, const void *src, size_t nbytes, size_t &out_off, size_t &out_len)
+{
+    while ((bin.size() & 3u) != 0u) bin.push_back(0u);
+    out_off = bin.size();
+    out_len = nbytes;
+    if (nbytes > 0 && src) {
+        const uint8_t *p = static_cast<const uint8_t *>(src);
+        bin.insert(bin.end(), p, p + nbytes);
+    }
+    while ((bin.size() & 3u) != 0u) bin.push_back(0u);
+}
+
 } /* namespace */
+
+bool df_ui_export_viewport_scene(DfUiApp *app,
+                                 const std::string &target_asset,
+                                 std::vector<uint8_t> &out_packet,
+                                 std::string &out_source,
+                                 DfViewportStats *out_stats)
+{
+    RealStageScene scene;
+    load_real_stage_scene(app, target_asset, scene);
+    out_source = scene.source_kind;
+    if (out_stats) {
+        out_stats->tris = scene.visual_tris;
+        out_stats->surfaces = scene.surface_count;
+    }
+
+    std::vector<uint8_t> bin;
+    bin.reserve(65536);
+
+    struct SliceRef { size_t off = 0, len = 0, count = 0; };
+    std::vector<SliceRef> tex_refs(scene.textures.size());
+    for (size_t i = 0; i < scene.textures.size(); i++) {
+        const VpTex &tx = scene.textures[i];
+        append_aligned4(bin, tx.rgba.data(), tx.rgba.size(), tex_refs[i].off, tex_refs[i].len);
+    }
+
+    std::vector<SliceRef> batch_refs(scene.batches.size());
+    for (size_t i = 0; i < scene.batches.size(); i++) {
+        const VpBatch &b = scene.batches[i];
+        batch_refs[i].count = b.verts.size();
+        append_aligned4(bin, b.verts.data(), b.verts.size() * sizeof(VpVert), batch_refs[i].off, batch_refs[i].len);
+    }
+
+    SliceRef trans_ref, dline_ref, xline_ref, wire_ref, pt_ref;
+    trans_ref.count = scene.translucent_tris.size();
+    append_aligned4(bin, scene.translucent_tris.data(), scene.translucent_tris.size() * sizeof(VpColVert), trans_ref.off, trans_ref.len);
+    dline_ref.count = scene.depth_lines.size();
+    append_aligned4(bin, scene.depth_lines.data(), scene.depth_lines.size() * sizeof(VpColVert), dline_ref.off, dline_ref.len);
+    xline_ref.count = scene.xray_lines.size();
+    append_aligned4(bin, scene.xray_lines.data(), scene.xray_lines.size() * sizeof(VpColVert), xline_ref.off, xline_ref.len);
+    wire_ref.count = scene.wire_lines.size();
+    append_aligned4(bin, scene.wire_lines.data(), scene.wire_lines.size() * sizeof(VpColVert), wire_ref.off, wire_ref.len);
+    pt_ref.count = scene.points.size();
+    append_aligned4(bin, scene.points.data(), scene.points.size() * sizeof(VpPointVert), pt_ref.off, pt_ref.len);
+
+    auto write_slice = [](DfJWriter &jw, const char *key, const SliceRef &r) {
+        jw.key(key);
+        jw.raw("{\"vertCount\":"); jw.u64((unsigned long long)r.count);
+        jw.raw(",\"byteOffset\":"); jw.u64((unsigned long long)r.off);
+        jw.raw(",\"byteLength\":"); jw.u64((unsigned long long)r.len);
+        jw.ch('}');
+    };
+
+    DfJWriter jw;
+    jw.ch('{');
+    jw.key("source"); jw.str(scene.source_kind); jw.ch(',');
+    jw.key("statusLabel"); jw.str(scene.status_label); jw.ch(',');
+    jw.key("worldMode"); jw.boolean(scene.world_mode); jw.ch(',');
+    jw.key("hasSubject"); jw.boolean(scene.has_subject); jw.ch(',');
+    jw.key("tris"); jw.i64(scene.visual_tris); jw.ch(',');
+    jw.key("surfaces"); jw.i64(scene.surface_count); jw.ch(',');
+    jw.key("emissiveGain"); jw.f64(scene.emissive_gain); jw.ch(',');
+    jw.key("showSteep"); jw.boolean(scene.show_steep); jw.ch(',');
+    jw.key("boundsMin"); jw.ch('[');
+    jw.f64(scene.bounds_min.x); jw.ch(','); jw.f64(scene.bounds_min.y); jw.ch(','); jw.f64(scene.bounds_min.z);
+    jw.raw("],");
+    jw.key("boundsMax"); jw.ch('[');
+    jw.f64(scene.bounds_max.x); jw.ch(','); jw.f64(scene.bounds_max.y); jw.ch(','); jw.f64(scene.bounds_max.z);
+    jw.raw("],");
+    jw.key("shadow"); jw.ch('[');
+    jw.f64(scene.shadow[0]); jw.ch(','); jw.f64(scene.shadow[1]); jw.ch(',');
+    jw.f64(scene.shadow[2]); jw.ch(','); jw.f64(scene.shadow[3]);
+    jw.raw("],");
+
+    jw.key("textures"); jw.ch('[');
+    for (size_t i = 0; i < scene.textures.size(); i++) {
+        if (i > 0) jw.ch(',');
+        const VpTex &tx = scene.textures[i];
+        jw.ch('{');
+        jw.key("w"); jw.u64(tx.w); jw.ch(',');
+        jw.key("h"); jw.u64(tx.h); jw.ch(',');
+        jw.key("byteOffset"); jw.u64((unsigned long long)tex_refs[i].off); jw.ch(',');
+        jw.key("byteLength"); jw.u64((unsigned long long)tex_refs[i].len);
+        jw.ch('}');
+    }
+    jw.raw("],");
+
+    jw.key("batches"); jw.ch('[');
+    for (size_t i = 0; i < scene.batches.size(); i++) {
+        if (i > 0) jw.ch(',');
+        const VpBatch &b = scene.batches[i];
+        jw.ch('{');
+        jw.key("passRole"); jw.i64(b.pass_role); jw.ch(',');
+        jw.key("albedoTex"); jw.i64(b.albedo_tex); jw.ch(',');
+        jw.key("emissiveTex"); jw.i64(b.emissive_tex); jw.ch(',');
+        jw.key("alphaMode"); jw.i64(b.alpha_mode); jw.ch(',');
+        jw.key("alphaCutoff"); jw.f64(b.alpha_cutoff); jw.ch(',');
+        jw.key("twosided"); jw.boolean(b.twosided); jw.ch(',');
+        jw.key("vertCount"); jw.u64((unsigned long long)batch_refs[i].count); jw.ch(',');
+        jw.key("byteOffset"); jw.u64((unsigned long long)batch_refs[i].off); jw.ch(',');
+        jw.key("byteLength"); jw.u64((unsigned long long)batch_refs[i].len);
+        jw.ch('}');
+    }
+    jw.raw("],");
+
+    write_slice(jw, "translucentTris", trans_ref); jw.ch(',');
+    write_slice(jw, "depthLines", dline_ref); jw.ch(',');
+    write_slice(jw, "xrayLines", xline_ref); jw.ch(',');
+    write_slice(jw, "wireLines", wire_ref); jw.ch(',');
+    write_slice(jw, "points", pt_ref); jw.ch(',');
+
+    /* Spatial gizmos & selected world brush 6-face extrusion metadata for GPU overlay */
+    jw.key("gizmos"); jw.ch('[');
+    if (app && !scene.world_mode) {
+        for (size_t i = 0; i < app->vp_gizmos.size(); i++) {
+            if (i > 0) jw.ch(',');
+            const DfVpGizmo &g = app->vp_gizmos[i];
+            jw.ch('{');
+            jw.key("kind"); jw.str(g.kind); jw.ch(',');
+            jw.key("id"); jw.str(g.item_id); jw.ch(',');
+            jw.key("pos"); jw.ch('[');
+            jw.f64(g.pos[0]); jw.ch(','); jw.f64(g.pos[1]); jw.ch(','); jw.f64(g.pos[2]);
+            jw.raw("],");
+            jw.key("ext"); jw.ch('[');
+            jw.f64(g.ext[0]); jw.ch(','); jw.f64(g.ext[1]); jw.ch(','); jw.f64(g.ext[2]);
+            jw.raw("],");
+            jw.key("radius"); jw.f64(g.radius);
+            jw.ch('}');
+        }
+    }
+    jw.raw("],");
+    jw.key("selectedGizmo"); jw.i64(app ? app->vp_selected : -1); jw.ch(',');
+    jw.key("worldExtrude");
+    bool wrote_extrude = false;
+    if (app && scene.world_mode && app->vp_world.tool_mode != "terrainSculpt" && app->vp_world.tool_mode != "walk") {
+        const DfVpWorldScene &ws = app->vp_world;
+        int sel_idx = -1;
+        bool sel_vol = false;
+        if (!ws.selected_id.empty()) {
+            for (size_t i = 0; i < ws.brushes.size(); i++) {
+                if (ws.brushes[i].id == ws.selected_id && !ws.brushes[i].hidden) { sel_idx = (int)i; break; }
+            }
+            if (sel_idx < 0) {
+                for (size_t i = 0; i < ws.volumes.size(); i++) {
+                    if (ws.volumes[i].id == ws.selected_id && !ws.volumes[i].hidden) { sel_idx = (int)i; sel_vol = true; break; }
+                }
+            }
+        }
+        if (sel_idx < 0 && !ws.brushes.empty()) {
+            for (size_t i = 0; i < ws.brushes.size(); i++) {
+                if (!ws.brushes[i].hidden && ws.brushes[i].shape != "hollow_room" && ws.brushes[i].shape != "subtract") {
+                    sel_idx = (int)i; break;
+                }
+            }
+            if (sel_idx < 0) sel_idx = 0;
+        }
+        if (sel_idx >= 0) {
+            const float *bmn = sel_vol ? ws.volumes[(size_t)sel_idx].mins : ws.brushes[(size_t)sel_idx].mins;
+            const float *bmx = sel_vol ? ws.volumes[(size_t)sel_idx].maxs : ws.brushes[(size_t)sel_idx].maxs;
+            int active_face = DF_VP_FACE_NONE;
+            if (ws.brush_drag.active && ws.brush_drag.index == sel_idx && ws.brush_drag.is_volume == sel_vol) {
+                active_face = ws.brush_drag.face;
+            } else if (ws.hover_index == sel_idx && ws.hover_is_volume == sel_vol) {
+                active_face = ws.hover_face;
+            }
+            jw.ch('{');
+            jw.key("mins"); jw.ch('['); jw.f64(bmn[0]); jw.ch(','); jw.f64(bmn[1]); jw.ch(','); jw.f64(bmn[2]); jw.raw("],");
+            jw.key("maxs"); jw.ch('['); jw.f64(bmx[0]); jw.ch(','); jw.f64(bmx[1]); jw.ch(','); jw.f64(bmx[2]); jw.raw("],");
+            jw.key("activeFace"); jw.i64(active_face);
+            jw.ch('}');
+            wrote_extrude = true;
+        }
+    }
+    if (!wrote_extrude) jw.raw("null");
+    jw.ch('}');
+
+    const uint32_t json_len = (uint32_t)jw.buf.size();
+    const uint32_t padded_json = (json_len + 3u) & ~3u;
+    const uint32_t bin_offset = 16u + padded_json;
+
+    out_packet.resize((size_t)bin_offset + bin.size(), 0u);
+    const uint32_t magic_le = 0x53564644u; /* "DFVS" */
+    const uint32_t ver_le = 1u;
+    std::memcpy(out_packet.data() + 0u, &magic_le, 4u);
+    std::memcpy(out_packet.data() + 4u, &ver_le, 4u);
+    std::memcpy(out_packet.data() + 8u, &json_len, 4u);
+    std::memcpy(out_packet.data() + 12u, &bin_offset, 4u);
+    if (json_len > 0) {
+        std::memcpy(out_packet.data() + 16u, jw.buf.data(), json_len);
+    }
+    for (uint32_t p = json_len; p < padded_json; p++) {
+        out_packet[16u + p] = (uint8_t)' ';
+    }
+    if (!bin.empty()) {
+        std::memcpy(out_packet.data() + bin_offset, bin.data(), bin.size());
+    }
+    return true;
+}
 
 bool df_ui_render_viewport_frame(DfUiApp *app,
                                  const std::string &target_asset,
@@ -2417,57 +4850,96 @@ bool df_ui_render_viewport_frame(DfUiApp *app,
     if (height < 64) height = 64;
     if (height > 1200) height = 1200;
     if (shade_mode < 0 || shade_mode > 9) shade_mode = 0;
-    if (out_stats) { out_stats->tris = 0; out_stats->surfaces = 0; }
 
-    const size_t byte_len = (size_t)width * (size_t)height * 4u;
-    out_rgba.assign(byte_len, 0u);
-
-    const bool world_active = is_world_stage_active(app, target_asset);
-
-    /* Interactive 3D World & Terrain stage renders directly via the studio world engine. */
-    if (!world_active && shade_mode <= 5) {
-        df_diag_list_t vdiags;
-        df_diag_list_init(&vdiags);
-        const char *mod_dir = (app && !app->active_mod_dir.empty()) ? app->active_mod_dir.c_str() : "";
-        const char *asset_c = target_asset.empty() ? nullptr : target_asset.c_str();
-        df_viewport_camera_t gcam = cam;
-        gcam.debug_mode = (df_view_debug_mode_t)shade_mode;
-
-        int ok = df_render_viewport_rgba(app ? &app->render_ctx : nullptr,
-                                         app ? &app->core : nullptr,
-                                         mod_dir, asset_c, &gcam,
-                                         width, height, out_rgba.data(), &vdiags);
-        df_diag_list_free(&vdiags);
-
-        if (ok != 0 && gpu_frame_is_meaningful(out_rgba, width, height)) {
-            /* Composite the studio stage behind the GPU subject wherever the GPU cleared. */
-            std::vector<uint8_t> stage(byte_len, 0u);
-            render_studio_stage(app, target_asset, cam, shade_mode, overlay_flags, false,
-                                width, height, stage.data(), nullptr);
-            const uint8_t *clear = out_rgba.data();
-            uint8_t cr = clear[0], cg = clear[1], cb = clear[2];
-            for (size_t p = 0; p < (size_t)width * (size_t)height; p++) {
-                uint8_t *d = &out_rgba[p * 4u];
-                if (std::abs((int)d[0] - (int)cr) <= 2 && std::abs((int)d[1] - (int)cg) <= 2 &&
-                    std::abs((int)d[2] - (int)cb) <= 2) {
-                    std::memcpy(d, &stage[p * 4u], 4u);
-                }
-                d[3] = 255;
-            }
-            /* Spatial gizmos & composer FX overlays stay interactive over cooked GPU frames too. */
-            if (app && ((overlay_flags & (DF_VP_OVERLAY_BOUNDS | DF_VP_OVERLAY_SOCKETS)) != 0u ||
-                        !app->vp_composer.domain.empty())) {
-                df_ui_viewport_ensure_gizmos(app, target_asset);
-                composite_gizmos_over_rgba(app, target_asset, cam, shade_mode, overlay_flags, width, height, out_rgba);
-            }
-            out_source = "d3d11";
-            return true;
-        }
+    RealStageScene scene;
+    load_real_stage_scene(app, target_asset, scene);
+    out_source = scene.source_kind;
+    if (out_stats) {
+        out_stats->tris = scene.visual_tris;
+        out_stats->surfaces = scene.surface_count;
     }
 
-    render_studio_stage(app, target_asset, cam, shade_mode, overlay_flags, true,
-                        width, height, out_rgba.data(), out_stats);
-    out_source = world_active ? "world_stage" : "studio_preview";
+    const StageCam sc = resolve_stage_cam(cam);
+    StageParams sp;
+    sp.is_dark = !(app && app->current_theme == "light");
+    sp.world_mode = scene.world_mode;
+    sp.has_subject = scene.has_subject;
+    sp.shade = shade_mode;
+    sp.overlays = overlay_flags;
+    sp.eye = sc.eye;
+    sp.tgt = sc.tgt;
+    sp.fov = sc.fov;
+    sp.time_s = cam.time_s;
+    sp.emissive_gain = scene.emissive_gain;
+    sp.shadow_center = {scene.shadow[0], scene.shadow[1], 0.0f};
+    sp.shadow_rx = scene.shadow[2];
+    sp.shadow_ry = scene.shadow[3];
+
+    const size_t px_total = (size_t)width * (size_t)height;
+    const int ss = (px_total <= 240000u) ? 2 : 1;
+    Target t;
+    t.init(width * ss, height * ss);
+    Mat4 vp = stage_view_proj(sc, width, height);
+
+    render_stage_background(t, vp, sp, (float)ss);
+    render_real_scene_cpu(t, vp, sp, scene);
+
+    for (size_t i = 0; i + 2 < scene.translucent_tris.size(); i += 3u) {
+        const VpColVert &a = scene.translucent_tris[i];
+        const VpColVert &b = scene.translucent_tris[i + 1];
+        const VpColVert &c = scene.translucent_tris[i + 2];
+        render_translucent_tri(t, vp, {a.x, a.y, a.z}, {b.x, b.y, b.z}, {c.x, c.y, c.z}, a.r, a.g, a.b, a.a);
+    }
+
+    if (overlay_flags & DF_VP_OVERLAY_GRID) {
+        float z_top = scene.world_mode ? 128.0f : std::max(28.0f, scene.bounds_max.z * 0.4f);
+        draw_line_3d(t, vp, v3(0.0f, 0.0f, 0.0f), v3(0.0f, 0.0f, z_top), 0.36f, 0.58f, 0.98f, 0.85f, ss + 1, true);
+    }
+    if (overlay_flags & DF_VP_OVERLAY_WIRE) {
+        for (size_t i = 0; i + 1 < scene.wire_lines.size(); i += 2u) {
+            const VpColVert &a = scene.wire_lines[i], &b = scene.wire_lines[i + 1];
+            draw_line_3d(t, vp, {a.x, a.y, a.z}, {b.x, b.y, b.z}, a.r, a.g, a.b, a.a, ss, true);
+        }
+    }
+    for (size_t i = 0; i + 1 < scene.depth_lines.size(); i += 2u) {
+        const VpColVert &a = scene.depth_lines[i], &b = scene.depth_lines[i + 1];
+        draw_line_3d(t, vp, {a.x, a.y, a.z}, {b.x, b.y, b.z}, a.r, a.g, a.b, a.a, ss, true);
+    }
+    for (size_t i = 0; i + 1 < scene.xray_lines.size(); i += 2u) {
+        const VpColVert &a = scene.xray_lines[i], &b = scene.xray_lines[i + 1];
+        draw_line_3d(t, vp, {a.x, a.y, a.z}, {b.x, b.y, b.z}, a.r, a.g, a.b, a.a, ss + 1, false);
+    }
+
+    if (scene.world_mode) {
+        if (overlay_flags & DF_VP_OVERLAY_BOUNDS) {
+            draw_wire_aabb(t, vp, scene.bounds_min, scene.bounds_max, kBoundsCol[0], kBoundsCol[1], kBoundsCol[2], 0.80f, ss);
+        }
+        if (app && app->vp_world.active && app->vp_world.tool_mode != "terrainSculpt" && app->vp_world.tool_mode != "walk") {
+            const DfVpWorldScene &ws = app->vp_world;
+            int sel_idx = -1;
+            bool sel_vol = false;
+            for (size_t i = 0; i < ws.brushes.size(); i++) {
+                if (!ws.brushes[i].hidden && ws.brushes[i].id == ws.selected_id) { sel_idx = (int)i; break; }
+            }
+            if (sel_idx < 0) {
+                for (size_t i = 0; i < ws.volumes.size(); i++) {
+                    if (!ws.volumes[i].hidden && ws.volumes[i].id == ws.selected_id) { sel_idx = (int)i; sel_vol = true; break; }
+                }
+            }
+            if (sel_idx >= 0) {
+                const float *bmn = sel_vol ? ws.volumes[(size_t)sel_idx].mins : ws.brushes[(size_t)sel_idx].mins;
+                const float *bmx = sel_vol ? ws.volumes[(size_t)sel_idx].maxs : ws.brushes[(size_t)sel_idx].maxs;
+                render_6face_extrusion_handles(t, vp, cam, height, (float)ss, app, bmn, bmx, sel_idx, sel_vol);
+            }
+        }
+    } else {
+        render_gizmo_layer(t, vp, sc, cam, height, (float)ss, app, overlay_flags, shade_mode, scene.bounds_min, scene.bounds_max);
+        render_composer_overlays(t, vp, app, (float)ss);
+    }
+
+    render_orientation_gizmo(t, sp, (float)ss);
+    out_rgba.assign(px_total * 4u, 0u);
+    downsample_to_rgba(t, ss, width, height, out_rgba.data());
     return true;
 }
 
@@ -2612,6 +5084,14 @@ float df_ui_viewport_handle_len(const df_viewport_camera_t &cam, int height, con
 void df_ui_viewport_default_gizmos(const std::string &target_asset, std::vector<DfVpGizmo> &out)
 {
     out.clear();
+    if (target_asset.empty()) return;
+    std::string low = target_asset;
+    for (char &c : low) c = (char)std::tolower((unsigned char)c);
+    if (low == "mod.json" || low == ".gitignore" ||
+        (low.size() > 4 && low.compare(low.size() - 4, 4, ".lua") == 0) ||
+        (low.size() > 5 && low.compare(low.size() - 5, 5, ".json") == 0)) {
+        return;
+    }
     if (target_asset.find("weapon") != std::string::npos) {
         push_gizmo(out, "socket", "muzzle", 44.0f, 0.0f, 30.5f);
         push_gizmo(out, "socket", "fx_hand_r", -11.0f, 0.0f, 16.0f);
@@ -4068,7 +6548,15 @@ void df_ui_viewport_sync_world_scene(DfUiApp *app,
         if (arcs.empty()) parse_world_nav_and_arcs(doc_root, nav_polys, arcs);
     }
 
-    bool explicit_empty = has_doc && (doc_root.str("template", "") == "empty_grid" || doc_root.boolean("explicit_empty", false));
+    bool explicit_empty = (has_doc && (doc_root.str("template", "") == "empty_grid" ||
+                                       doc_root.boolean("explicit_empty", false) ||
+                                       doc_root.get("brushes") != nullptr ||
+                                       doc_root.get("terrains") != nullptr ||
+                                       doc_root.get("volumes") != nullptr)) ||
+                          (has_prev && (prev_root.get("brushes") != nullptr ||
+                                        prev_root.get("terrains") != nullptr ||
+                                        prev_root.get("terrain_patches") != nullptr ||
+                                        prev_root.get("volumes") != nullptr));
     if (brushes.empty() && terrains.empty() && volumes.empty() && !explicit_empty) {
         df_ui_viewport_build_fallback_world(app, ws.template_id.empty() ? ws.room_name : ws.template_id);
         return;
@@ -4289,19 +6777,18 @@ void df_ui_viewport_sync_composer_overlay(DfUiApp *app,
         }
     }
 
-    /* Procedural fallback overlays when bootstrap returns empty arrays */
-    if ((dom == "enemy" || dom == "weapon") && co.trajectories.empty()) {
+    /* Procedural preview overlays ONLY when an authored composer document is actually loaded */
+    const bool has_authored_doc = (has_doc && !doc.obj.empty());
+    if (has_authored_doc && (dom == "enemy" || dom == "weapon") && co.trajectories.empty()) {
         float speed = 900.0f, grav = 220.0f, splash = (dom == "enemy") ? 22.0f : 12.0f;
         int burst_fan = (dom == "enemy") ? 3 : 5;
         float fan_deg = (dom == "enemy") ? 24.0f : 10.0f;
-        if (has_doc) {
-            const DfJVal *pj = doc.get("projectile") ? doc.get("projectile") : &doc;
-            speed = (float)pj->number("speed", speed);
-            grav = (float)pj->number("gravity", grav);
-            splash = (float)pj->number("splash_radius", pj->number("splashRadius", splash));
-            burst_fan = std::clamp(pj->integer("burst_count", pj->integer("fanCount", burst_fan)), 1, 9);
-            fan_deg = (float)pj->number("fan_angle", pj->number("spreadDeg", fan_deg));
-        }
+        const DfJVal *pj = doc.get("projectile") ? doc.get("projectile") : &doc;
+        speed = (float)pj->number("speed", speed);
+        grav = (float)pj->number("gravity", grav);
+        splash = (float)pj->number("splash_radius", pj->number("splashRadius", splash));
+        burst_fan = std::clamp(pj->integer("burst_count", pj->integer("fanCount", burst_fan)), 1, 9);
+        fan_deg = (float)pj->number("fan_angle", pj->number("spreadDeg", fan_deg));
         Vec3 muz = (dom == "weapon") ? v3(44.0f, 0.0f, 30.5f) : v3(36.0f, -18.5f, 38.0f);
         for (int b = 0; b < burst_fan; b++) {
             float frac = (burst_fan > 1) ? ((float)b / (float)(burst_fan - 1) - 0.5f) : 0.0f;
@@ -4329,8 +6816,8 @@ void df_ui_viewport_sync_composer_overlay(DfUiApp *app,
         }
     }
 
-    if (dom == "fx" && co.particles.empty() && co.vectors.empty()) {
-        std::string preset = has_doc ? doc.str("field_preset", doc.str("template", "vortex").c_str()) : "vortex";
+    if (has_authored_doc && dom == "fx" && co.particles.empty() && co.vectors.empty()) {
+        std::string preset = doc.str("field_preset", doc.str("template", "vortex").c_str());
         /* 4x4x3 .fga 3D velocity vector-field grid around studio stage */
         for (int iz = 0; iz < 3; iz++) {
             float pz = 14.0f + (float)iz * 24.0f;

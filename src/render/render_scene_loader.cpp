@@ -394,42 +394,6 @@ bool ray_hits_triangle(Vec3 orig, Vec3 dir, const float v[3][3], float t_max, fl
     return false;
 }
 
-/* Build a procedural box mesh (used for fallback bare-init starter templates or HUD quads) */
-void append_box_mesh(DrawMesh &dm, Vec3 lo, Vec3 hi, const uint8_t rgba[4]) {
-    const float p[8][3] = {
-        {lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z},
-        {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}
-    };
-    static const int kFaces[6][4] = {
-        {0,3,2,1}, {4,5,6,7}, {0,1,5,4}, {2,3,7,6}, {0,4,7,3}, {1,2,6,5}
-    };
-    static const float kNorms[6][3] = {
-        {0,0,-1}, {0,0,1}, {0,-1,0}, {0,1,0}, {-1,0,0}, {1,0,0}
-    };
-    static const float kTans[6][3] = {
-        {1,0,0}, {1,0,0}, {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}
-    };
-    static const float kUvs[4][2] = { {0,1}, {1,1}, {1,0}, {0,0} };
-
-    for (int f = 0; f < 6; ++f) {
-        uint32_t base = static_cast<uint32_t>(dm.verts.size());
-        for (int k = 0; k < 4; ++k) {
-            df_render_vertex_t v{};
-            int ci = kFaces[f][k];
-            v.pos[0] = p[ci][0]; v.pos[1] = p[ci][1]; v.pos[2] = p[ci][2];
-            v.normal[0] = kNorms[f][0]; v.normal[1] = kNorms[f][1]; v.normal[2] = kNorms[f][2];
-            v.tangent[0] = kTans[f][0]; v.tangent[1] = kTans[f][1]; v.tangent[2] = kTans[f][2]; v.tangent[3] = 1.0f;
-            v.uv0[0] = kUvs[k][0]; v.uv0[1] = kUvs[k][1];
-            std::memcpy(v.color, rgba, 4);
-            v.weights[0] = 255u;
-            dm.verts.push_back(v);
-            dm.local_bounds.expand_pt(v.pos[0], v.pos[1], v.pos[2]);
-        }
-        dm.indices.push_back(base + 0); dm.indices.push_back(base + 1); dm.indices.push_back(base + 2);
-        dm.indices.push_back(base + 0); dm.indices.push_back(base + 2); dm.indices.push_back(base + 3);
-    }
-}
-
 /* Minimal bit reader for SWF PlaceObject2/3 matrix decoding */
 struct SwfBitReader {
     const uint8_t *d = nullptr;
@@ -2271,55 +2235,18 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
         scene.detected_preset = DF_SHEET_PROP;
     }
 
-    /* Synthesize clean domain proxy geometry ONLY if mod is a bare decl-only project with 0 meshes */
-    if (scene.world_meshes.empty() && scene.hud_meshes.empty() && scene.bcm_meshes.empty()) {
-        int mat_i = (scene.materials.size() > 2u) ? 2 : 0;
-        const uint8_t white[4] = { 230, 234, 240, 255 };
-        if (scene.detected_preset == DF_SHEET_HUD) {
-            DrawMesh bar;
-            bar.name = "hud_visor_proxy";
-            bar.is_hud_2d = true;
-            bar.material_idx = kHudWhiteMatIdx;
-            mat4_identity(bar.model_mat);
-            const uint8_t cyan[4] = { 64, 210, 255, 220 };
-            append_box_mesh(bar, Vec3{96.0f, 580.0f, -1.0f}, Vec3{420.0f, 628.0f, 1.0f}, cyan);
-            append_box_mesh(bar, Vec3{860.0f, 580.0f, -1.0f}, Vec3{1184.0f, 628.0f, 1.0f}, cyan);
-            append_box_mesh(bar, Vec3{624.0f, 356.0f, -1.0f}, Vec3{656.0f, 364.0f, 1.0f}, white);
-            scene.hud_meshes.push_back(std::move(bar));
-        } else {
-            DrawMesh proxy;
-            proxy.name = "starter_proxy";
-            proxy.material_idx = mat_i;
-            mat4_identity(proxy.model_mat);
-            if (scene.detected_preset == DF_SHEET_ENEMY) {
-                append_box_mesh(proxy, Vec3{-14.0f, -16.0f,  0.0f}, Vec3{14.0f, 16.0f, 76.0f}, white);
-                append_box_mesh(proxy, Vec3{ -9.0f,  -9.0f, 76.0f}, Vec3{ 9.0f,  9.0f, 96.0f}, white);
-            } else if (scene.detected_preset == DF_SHEET_WEAPON) {
-                append_box_mesh(proxy, Vec3{-12.0f, -3.0f, -4.0f}, Vec3{28.0f, 3.0f, 5.0f}, white);
-                append_box_mesh(proxy, Vec3{ -6.0f, -2.5f,-14.0f}, Vec3{ 2.0f, 2.5f,-4.0f}, white);
-            } else if (scene.detected_preset == DF_SHEET_MODULE) {
-                append_box_mesh(proxy, Vec3{-256.0f, -256.0f, -8.0f}, Vec3{256.0f, 256.0f, 0.0f}, white);
-            } else {
-                append_box_mesh(proxy, Vec3{-20.0f, -20.0f, 0.0f}, Vec3{20.0f, 20.0f, 40.0f}, white);
-            }
-            scene.visual_bounds.expand_aabb(proxy.local_bounds);
-            scene.world_meshes.push_back(std::move(proxy));
-        }
+    /* Fail cleanly if the mod or target contains zero real 3D, collision, navmesh, or HUD geometry.
+     * Never synthesize fake starter_proxy / hud_visor_proxy boxes or un-authored wound spheres. */
+    if (scene.world_meshes.empty() && scene.hud_meshes.empty() &&
+        scene.bcm_meshes.empty() && scene.aas_meshes.empty()) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_RENDER_NO_GEOMETRY",
+                    (target_name && target_name[0]) ? target_name : (mod_dir ? mod_dir : ""), 0,
+                    "No renderable 3D, collision, navmesh, or HUD geometry found for target.");
+        return false;
     }
 
     if (!scene.has_explicit_editor_aabb && scene.visual_bounds.valid()) {
         scene.editor_aabb = scene.visual_bounds;
-    }
-
-    /* Default preview wound sphere on enemy rigs when none were explicitly authored, for Wound Gizmo tile */
-    if (scene.active_wound_count == 0 && scene.detected_preset == DF_SHEET_ENEMY && scene.visual_bounds.valid()) {
-        Vec3 c = scene.visual_bounds.center();
-        float r = std::max(4.0f, scene.visual_bounds.size().x * 0.22f);
-        scene.wound_spheres[0][0] = c.x + r * 0.6f;
-        scene.wound_spheres[0][1] = c.y + r * 0.3f;
-        scene.wound_spheres[0][2] = c.z + scene.visual_bounds.size().z * 0.12f;
-        scene.wound_spheres[0][3] = r;
-        scene.active_wound_count = 1;
     }
 
     /* 11. Evaluate Bone Sockets, FX-Origin-At-Feet Fault, and Weapon Equip->Ready->First-Fire Muzzle Pitch! */
