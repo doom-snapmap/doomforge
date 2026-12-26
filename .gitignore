@@ -1,0 +1,21 @@
+# Build outputs and temporary test scratch
+build/
+dist/
+tests/obj/
+.worktrees/
+.local/
+
+# Editor, OS, and compiled artifacts
+*.exe
+*.dll
+*.obj
+*.lib
+*.exp
+*.pdb
+*.map
+*.ilk
+*.key
+*.zip
+Thumbs.db
+desktop.ini
+.DS_Store

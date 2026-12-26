@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  windows-build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository and snapmap-plus submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Enforce pure 7-bit ASCII and zero committed binaries
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binExts = @(".exe", ".dll", ".lib", ".obj", ".pdb", ".zip", ".bimage", ".mega2", ".bmodel", ".bmd6model", ".wem", ".bnk", ".bswf")
+          $tracked = @(git ls-files)
+          $badBin = @()
+          $badAscii = @()
+          foreach ($rel in $tracked) {
+              if ($rel -like "third_party/*") { continue }
+              $ext = [IO.Path]::GetExtension($rel).ToLowerInvariant()
+              if ($binExts -contains $ext) { $badBin += $rel; continue }
+              if ($ext -in @(".c", ".h", ".cpp", ".hpp", ".js", ".css", ".html", ".ps1", ".md", ".yml", ".json")) {
+                  $bytes = [IO.File]::ReadAllBytes((Join-Path $PWD.Path $rel))
+                  foreach ($b in $bytes) {
+                      if ($b -gt 127) { $badAscii += $rel; break }
+                  }
+              }
+          }
+          if ($badBin.Count -gt 0) { throw ("Committed binary artifacts are forbidden: " + ($badBin -join ", ")) }
+          if ($badAscii.Count -gt 0) { throw ("Non-ASCII bytes found in first-party source files: " + ($badAscii -join ", ")) }
+          Write-Host "[ci] ASCII and binary hygiene checks passed ($($tracked.Count) tracked files)"
+
+      - name: Build doomforge.exe and run offline test suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & .\tests\run-tests.ps1
+          & .\build\doomforge.exe --version

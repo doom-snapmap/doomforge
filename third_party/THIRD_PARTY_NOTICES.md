@@ -1,0 +1,27 @@
+# Third-Party Notices
+
+- cgltf/cgltf.h (197985 bytes, SHA-256 19db3bdf85f6aa991a3b9d056641bcb39a2ef11cd5211e7a9f6b6c307d9ebc64) from https://raw.githubusercontent.com/jkuhlmann/cgltf/v1.14/cgltf.h
+- cgltf/LICENSE (1066 bytes, SHA-256 f619925f80ef862497aaf8e8155ef218fa6a2190055129523ca3df9119a9ba95) from https://raw.githubusercontent.com/jkuhlmann/cgltf/v1.14/LICENSE
+- ufbx/ufbx.h (218320 bytes, SHA-256 a8f1be40a76b3340a9ba3af4d9a8f28526cc48f7f7d93138cc3422499f8c2f04) from https://raw.githubusercontent.com/ufbx/ufbx/v0.16.0/ufbx.h
+- ufbx/ufbx.c (1145073 bytes, SHA-256 27e1d257c801ec420732f575c86b276f41bef2530adf233d0148af4509731114) from https://raw.githubusercontent.com/ufbx/ufbx/v0.16.0/ufbx.c
+- ufbx/LICENSE (2631 bytes, SHA-256 0dd48ebadf52273c736256325c8f078c03c8bb4facee22a4122de0ad3f615391) from https://raw.githubusercontent.com/ufbx/ufbx/v0.16.0/LICENSE
+- stb/stb_image.h (278442 bytes, SHA-256 dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h
+- stb/stb_image_write.h (80947 bytes, SHA-256 5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image_write.h
+- stb/stb_dxt.h (28421 bytes, SHA-256 8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_dxt.h
+- stb/stb_vorbis.c (199371 bytes, SHA-256 97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_vorbis.c
+- stb/LICENSE (2588 bytes, SHA-256 eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7) from https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/LICENSE
+- dr_libs/dr_wav.h (347697 bytes, SHA-256 b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969) from https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_wav.h
+- dr_libs/dr_flac.h (549743 bytes, SHA-256 bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546) from https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h
+- dr_libs/LICENSE (2598 bytes, SHA-256 dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15) from https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/LICENSE
+- bc7enc_rdo/bc7enc.h (4499 bytes, SHA-256 f40f4a956ed6a8845b7909e83831de09512424408b32ca29551bf49aee2fecf6) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/bc7enc.h
+- bc7enc_rdo/bc7enc.cpp (94654 bytes, SHA-256 b90444a091530a13c61fa6375583fcc9bc9ca47e474fd71f818876de68c1b581) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/bc7enc.cpp
+- bc7enc_rdo/rgbcx.h (24121 bytes, SHA-256 111bd4c0211eca172bec9d757e2e597a47c4e4731bb122c9e8761dca85711bba) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/rgbcx.h
+- bc7enc_rdo/rgbcx.cpp (124104 bytes, SHA-256 059243ce8e8e3ec634bc1e3da3996115aaf36196a8d75a24d3dbb3c8bfe0ca98) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/rgbcx.cpp
+- bc7enc_rdo/rgbcx_table4.h (450869 bytes, SHA-256 5051cf4ce17cb1f9d011ef788b7c8d174f2270532da0514c9f394830bab72f36) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/rgbcx_table4.h
+- bc7enc_rdo/rgbcx_table4_small.h (110330 bytes, SHA-256 d484802656fb7f2249674263bbb14399ab9ccb2a997ac0030e51b17a4bf8595f) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/rgbcx_table4_small.h
+- bc7enc_rdo/LICENSE (3710 bytes, SHA-256 b3e843763e8d3bdeb0f469ecd4107fc32b5fa27ebee1af10d2066bc339292800) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/LICENSE
+- tinyexr/tinyexr.h (296220 bytes, SHA-256 24590c2e0e7e7210e7bda2e2c9d60f2fac72952f62b06c43fe1f8d4de4fdc29e) from https://raw.githubusercontent.com/syoyo/tinyexr/v1.0.9/tinyexr.h
+- tinyexr/miniz.h (122910 bytes, SHA-256 137415e1699a242cb8ea4a677a86099fc7815045233d9cbb47e908db16932e95) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/miniz.h
+- tinyexr/LICENSE (1552 bytes, SHA-256 de05ca4e0ae280559f372298eb2c0c2c0e0a8ec64e64e590859cd1b5b613d893) from https://raw.githubusercontent.com/syoyo/tinyexr/973cb2caf1a19353790a744abbe1e87377d7cca4/LICENSE
+- idjxr/ (BSD-2-Clause JPEG XR library adapted for DOOM 2016 HDP virtual textures; see idjxr/idjxr/LICENSE)
+- snapmap-plus/ (MIT License, pinned Git submodule)

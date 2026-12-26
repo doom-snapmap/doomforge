@@ -1,0 +1,3 @@
+[submodule "third_party/snapmap-plus"]
+	path = third_party/snapmap-plus
+	url = https://github.com/doom-snapmap/snapmap-plus.git
