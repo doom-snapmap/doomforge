@@ -1,0 +1,811 @@
+/* mcp_server.c -- Resident Doomforge Model Context Protocol (MCP) JSON-RPC 2.0
+ * server over binary stdio. Supports both `Content-Length: <N>\r\n\r\n` framing
+ * and newline-delimited JSON-RPC 2.0 (matching response framing per request) and
+ * keeps a single df_core_ctx_t warm for the lifetime of the server process.
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cli_internal.h"
+
+#define MCP_FRAME_NDJSON         1
+#define MCP_FRAME_CONTENT_LENGTH 2
+
+typedef struct mcp_rx_s {
+    char *buf;
+    size_t len;
+    size_t cap;
+    size_t off;
+    int eof;
+} mcp_rx_t;
+
+static void mcp_rx_init(mcp_rx_t *rx)
+{
+    memset(rx, 0, sizeof(*rx));
+}
+
+static void mcp_rx_free(mcp_rx_t *rx)
+{
+    free(rx->buf);
+    memset(rx, 0, sizeof(*rx));
+}
+
+static void mcp_rx_compact(mcp_rx_t *rx)
+{
+    if (rx->off == 0) return;
+    if (rx->off >= rx->len) {
+        rx->off = 0;
+        rx->len = 0;
+        return;
+    }
+    memmove(rx->buf, rx->buf + rx->off, rx->len - rx->off);
+    rx->len -= rx->off;
+    rx->off = 0;
+}
+
+static int mcp_rx_append(mcp_rx_t *rx, const char *data, size_t n)
+{
+    if (rx->off > 4096) mcp_rx_compact(rx);
+    if (rx->len + n + 1 > rx->cap) {
+        size_t nc = rx->cap ? rx->cap * 2 : 8192;
+        char *grown;
+        while (nc < rx->len + n + 1) nc *= 2;
+        grown = (char *)realloc(rx->buf, nc);
+        if (!grown) return 0;
+        rx->buf = grown;
+        rx->cap = nc;
+    }
+    memcpy(rx->buf + rx->len, data, n);
+    rx->len += n;
+    rx->buf[rx->len] = '\0';
+    return 1;
+}
+
+static int parse_content_length_header(const char *hdr, size_t hdr_len, size_t *out_len)
+{
+    size_t i = 0;
+    const char *needle = "content-length:";
+    size_t nlen = 15;
+    *out_len = 0;
+    while (i + nlen <= hdr_len) {
+        if (_strnicmp(hdr + i, needle, nlen) == 0 &&
+            (i == 0 || hdr[i - 1] == '\n' || hdr[i - 1] == '\r')) {
+            size_t p = i + nlen;
+            unsigned long long val = 0;
+            int digits = 0;
+            while (p < hdr_len && (hdr[p] == ' ' || hdr[p] == '\t')) p++;
+            while (p < hdr_len && isdigit((unsigned char)hdr[p])) {
+                val = val * 10ULL + (unsigned long long)(hdr[p] - '0');
+                p++;
+                digits++;
+            }
+            if (digits > 0 && val <= (128ULL << 20)) {
+                *out_len = (size_t)val;
+                return 1;
+            }
+            return 0;
+        }
+        i++;
+    }
+    return 0;
+}
+
+/* Reads one complete JSON-RPC message, auto-detecting Content-Length vs NDJSON.
+ * Returns 1 on message extracted, 0 on clean EOF, -1 on unrecoverable framing error. */
+static int mcp_read_message(int fd_in, mcp_rx_t *rx,
+                            char **out_json, size_t *out_len, int *out_framing)
+{
+    *out_json = NULL;
+    *out_len = 0;
+    *out_framing = MCP_FRAME_NDJSON;
+
+    for (;;) {
+        /* Skip leading whitespace / blank lines between frames */
+        while (rx->off < rx->len) {
+            char c = rx->buf[rx->off];
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') rx->off++;
+            else break;
+        }
+
+        if (rx->off < rx->len) {
+            const char *cur = rx->buf + rx->off;
+            size_t avail = rx->len - rx->off;
+
+            if (cur[0] == '{' || cur[0] == '[') {
+                /* Newline-delimited JSON-RPC 2.0 */
+                const char *nl = (const char *)memchr(cur, '\n', avail);
+                if (nl) {
+                    size_t mlen = (size_t)(nl - cur);
+                    size_t trim = mlen;
+                    while (trim > 0 && (cur[trim - 1] == '\r' || cur[trim - 1] == ' ' || cur[trim - 1] == '\t')) {
+                        trim--;
+                    }
+                    *out_json = df_cli_strndup(cur, trim);
+                    *out_len = trim;
+                    *out_framing = MCP_FRAME_NDJSON;
+                    rx->off += mlen + 1;
+                    return *out_json != NULL ? 1 : -1;
+                }
+                if (rx->eof) {
+                    size_t trim = avail;
+                    while (trim > 0 && isspace((unsigned char)cur[trim - 1])) trim--;
+                    *out_json = df_cli_strndup(cur, trim);
+                    *out_len = trim;
+                    *out_framing = MCP_FRAME_NDJSON;
+                    rx->off = rx->len;
+                    return *out_json != NULL ? 1 : -1;
+                }
+            } else {
+                /* LSP / MCP Content-Length header framing */
+                size_t h_idx = 0;
+                size_t term_len = 0;
+                int found_term = 0;
+                for (h_idx = 0; h_idx + 1 < avail; h_idx++) {
+                    if (h_idx + 3 < avail &&
+                        cur[h_idx] == '\r' && cur[h_idx + 1] == '\n' &&
+                        cur[h_idx + 2] == '\r' && cur[h_idx + 3] == '\n') {
+                        term_len = 4;
+                        found_term = 1;
+                        break;
+                    }
+                    if (cur[h_idx] == '\n' && cur[h_idx + 1] == '\n') {
+                        term_len = 2;
+                        found_term = 1;
+                        break;
+                    }
+                }
+                if (found_term) {
+                    size_t body_len = 0;
+                    size_t body_off = h_idx + term_len;
+                    if (!parse_content_length_header(cur, h_idx, &body_len)) {
+                        rx->off += body_off;
+                        *out_json = df_cli_strdup("INVALID_HEADER");
+                        *out_len = strlen(*out_json);
+                        *out_framing = MCP_FRAME_CONTENT_LENGTH;
+                        return 1;
+                    }
+                    if (avail - body_off >= body_len) {
+                        *out_json = df_cli_strndup(cur + body_off, body_len);
+                        *out_len = body_len;
+                        *out_framing = MCP_FRAME_CONTENT_LENGTH;
+                        rx->off += body_off + body_len;
+                        return *out_json != NULL ? 1 : -1;
+                    }
+                    if (rx->eof) {
+                        return 0;
+                    }
+                } else if (rx->eof) {
+                    return 0;
+                }
+            }
+        } else if (rx->eof) {
+            return 0;
+        }
+
+        {
+            char chunk[4096];
+            int n = _read(fd_in, chunk, (unsigned int)sizeof(chunk));
+            if (n <= 0) {
+                rx->eof = 1;
+            } else if (!mcp_rx_append(rx, chunk, (size_t)n)) {
+                return -1;
+            }
+        }
+    }
+}
+
+static int write_all_fd(int fd_out, const char *data, size_t len)
+{
+    size_t sent = 0;
+    while (sent < len) {
+        unsigned int chunk = (len - sent) > 65536u ? 65536u : (unsigned int)(len - sent);
+        int w = _write(fd_out, data + sent, chunk);
+        if (w <= 0) return 0;
+        sent += (size_t)w;
+    }
+    return 1;
+}
+
+static int mcp_write_response(int fd_out, int framing, const char *json, size_t json_len)
+{
+    if (framing == MCP_FRAME_CONTENT_LENGTH) {
+        char hdr[64];
+        int hlen = snprintf(hdr, sizeof(hdr), "Content-Length: %zu\r\n\r\n", json_len);
+        if (hlen <= 0) return 0;
+        if (!write_all_fd(fd_out, hdr, (size_t)hlen)) return 0;
+        return write_all_fd(fd_out, json, json_len);
+    } else {
+        if (!write_all_fd(fd_out, json, json_len)) return 0;
+        return write_all_fd(fd_out, "\n", 1);
+    }
+}
+
+/* ---------------- JSON-RPC 2.0 envelope helpers ---------------- */
+
+static void append_rpc_id(df_jbuf_t *out, const df_jval_t *id_val)
+{
+    if (!id_val) {
+        df_jbuf_raw(out, "null");
+    } else {
+        df_json_serialize(id_val, out, 0, 0);
+    }
+}
+
+static void build_rpc_error(df_jbuf_t *out, const df_jval_t *id_val, int code, const char *msg)
+{
+    df_jbuf_raw(out, "{\"jsonrpc\":\"2.0\",\"id\":");
+    append_rpc_id(out, id_val);
+    df_jbuf_printf(out, ",\"error\":{\"code\":%d,\"message\":", code);
+    df_jbuf_str(out, msg ? msg : "Error");
+    df_jbuf_raw(out, "}}");
+}
+
+static void wrap_mcp_tool_result(df_jbuf_t *rpc_out, const df_jval_t *id_val,
+                                 const char *payload_json, int is_error)
+{
+    const char *safe_json = (payload_json && payload_json[0]) ? payload_json : "{}";
+    df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+    append_rpc_id(rpc_out, id_val);
+    df_jbuf_raw(rpc_out, ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":");
+    df_jbuf_str(rpc_out, safe_json);
+    df_jbuf_raw(rpc_out, "}],\"structuredContent\":");
+    df_jbuf_raw(rpc_out, safe_json);
+    df_jbuf_raw(rpc_out, ",\"isError\":");
+    df_jbuf_bool(rpc_out, is_error);
+    df_jbuf_raw(rpc_out, "}}");
+}
+
+/* ---------------- All 10 MCP Tool Schemas (`tools/list`) ---------------- */
+
+static const char k_mcp_tools_list_json[] =
+    "["
+    "{"
+      "\"name\":\"project_init\","
+      "\"description\":\"Initialize a Doomforge .studio/ mod workspace and scaffold Rule-46 starter folders and declarations.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"},"
+          "\"id\":{\"type\":\"string\",\"description\":\"Optional 8-character lowercase alphanumeric Snapmap+ salt.\"},"
+          "\"name\":{\"type\":\"string\",\"description\":\"Human-readable mod title.\"},"
+          "\"author\":{\"type\":\"string\",\"description\":\"Mod author name.\"},"
+          "\"template\":{\"type\":\"string\",\"enum\":[\"empty\",\"enemy\",\"weapon\",\"module\",\"hud\",\"skin\",\"prop\"],\"description\":\"Starter template kind.\"}"
+        "},"
+        "\"required\":[\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"project_inspect\","
+      "\"description\":\"Inspect a Doomforge mod directory (mod.json, .studio/ state, file inventory), DOOM 2016 binary asset magic header, .decl/.lua file, or stock archive resource.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"path\":{\"type\":\"string\",\"description\":\"Filesystem path or stock DOOM 2016 resource path to inspect.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Alias for path when inspecting a mod directory.\"},"
+          "\"target\":{\"type\":\"string\",\"description\":\"Alias for path or relative asset path under mod_dir.\"},"
+          "\"rel_path\":{\"type\":\"string\",\"description\":\"Optional relative file path inside mod_dir.\"}"
+        "}"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"project_patch\","
+      "\"description\":\"Apply a transactional key-value or text patch to a file inside a mod workspace, recorded in the undo journal.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"},"
+          "\"rel_path\":{\"type\":\"string\",\"description\":\"Mod-relative file path (e.g. entities/enemy.decl or mod.json).\"},"
+          "\"set\":{\"type\":\"object\",\"description\":\"Key-value map of fields to update or insert (or array of key=value strings).\"},"
+          "\"write_text\":{\"type\":\"string\",\"description\":\"Full replacement UTF-8 text payload.\"},"
+          "\"actor\":{\"type\":\"string\",\"description\":\"Actor label recorded in undo.journal.\"}"
+        "},"
+        "\"required\":[\"mod_dir\",\"rel_path\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"project_undo\","
+      "\"description\":\"Revert the most recent recorded write transaction in the mod's undo journal.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"}"
+        "},"
+        "\"required\":[\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"asset_cook\","
+      "\"description\":\"Compile a raw asset directly with Doomforge's native DOOM 2016 binary compilers (model, image, vt, world, light, wem, bnk, swf, decompile-swf).\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"domain\":{\"type\":\"string\",\"enum\":[\"model\",\"image\",\"vt\",\"world\",\"light\",\"wem\",\"bnk\",\"swf\",\"decompile-swf\"],\"description\":\"Target compiler domain.\"},"
+          "\"input_path\":{\"type\":\"string\",\"description\":\"Source asset or directory path.\"},"
+          "\"output_path\":{\"type\":\"string\",\"description\":\"Destination cooked binary or output directory path.\"},"
+          "\"kind\":{\"type\":\"string\",\"enum\":[\"bmodel\",\"md6\",\"anim\",\"dmodel\",\"pmodel\",\"rebind\"],\"description\":\"Model kind when domain is model.\"},"
+          "\"usage\":{\"type\":\"string\",\"enum\":[\"albedo\",\"normal\",\"specular\",\"smoothness\",\"roughness\",\"mask\",\"cubemap\",\"ui\"],\"description\":\"Image usage when domain is image.\"},"
+          "\"skeleton_path\":{\"type\":\"string\",\"description\":\"Optional .bmd6skl skeleton path.\"},"
+          "\"material_path\":{\"type\":\"string\",\"description\":\"Logical material path.\"},"
+          "\"scale\":{\"type\":\"number\",\"description\":\"Geometry scale factor (default 1.0).\"}"
+        "},"
+        "\"required\":[\"domain\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"asset_convert\","
+      "\"description\":\"Run any of the 17 snapmap-converters workflows (bmodel, md6, animation, rebind, breakable, particle, collision, sbsp, nav, module, texture, material, vmtr, cubemap, decal, icon, wem), supporting dry_run path planning.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"verb\":{\"type\":\"string\",\"enum\":[\"bmodel\",\"md6\",\"animation\",\"rebind\",\"breakable\",\"particle\",\"collision\",\"sbsp\",\"nav\",\"module\",\"texture\",\"material\",\"vmtr\",\"cubemap\",\"decal\",\"icon\",\"wem\"],\"description\":\"Converter verb.\"},"
+          "\"input_path\":{\"type\":\"string\",\"description\":\"Input asset or directory path.\"},"
+          "\"output_dir\":{\"type\":\"string\",\"description\":\"Destination mod or staging directory.\"},"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target Snapmap+ mod folder.\"},"
+          "\"name\":{\"type\":\"string\",\"description\":\"Logical relative asset name without extension.\"},"
+          "\"scale\":{\"type\":\"number\",\"description\":\"Unit scale factor.\"},"
+          "\"z_up\":{\"type\":\"boolean\",\"description\":\"Keep Z-up coordinates.\"},"
+          "\"material\":{\"type\":\"string\",\"description\":\"Material override path.\"},"
+          "\"portals\":{\"type\":\"string\",\"description\":\"Portal layout (none, four_way, or JSON).\"},"
+          "\"validate\":{\"type\":\"boolean\",\"description\":\"Validate existing binary without writing.\"},"
+          "\"dry_run\":{\"type\":\"boolean\",\"description\":\"Compute planned output paths and existing conflicts without writing disk.\"},"
+          "\"force\":{\"type\":\"boolean\",\"description\":\"Overwrite existing outputs.\"}"
+        "},"
+        "\"required\":[\"verb\",\"input_path\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"mod_build\","
+      "\"description\":\"Build and validate a Rule-46 Snapmap+ mod bundle, returning id, tree SHA-256, file count, total bytes, placeable status, and diagnostics.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"},"
+          "\"write_manifest\":{\"type\":\"boolean\",\"description\":\"Write .build/manifest.json on disk (default true).\"}"
+        "},"
+        "\"required\":[\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"mod_audit\","
+      "\"description\":\"Execute the 7-layer offline idTech 6 build-check, returning per-layer metrics, 5-meter SnapMap budget projection, and diagnostics with suggested_fix payloads.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"},"
+          "\"coop\":{\"type\":\"boolean\",\"description\":\"Include Layer 6 2-peer co-op and cheat-guard audit.\"},"
+          "\"all_installed\":{\"type\":\"boolean\",\"description\":\"Check collisions across all installed mods.\"},"
+          "\"fix\":{\"type\":\"boolean\",\"description\":\"Apply deterministic safe suggested fixes.\"},"
+          "\"max_layer\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":7,\"description\":\"Highest audit layer to execute (1..7).\"}"
+        "},"
+        "\"required\":[\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"mod_sim\","
+      "\"description\":\"Run the embedded C Lua 5.4.9 engine-parity and 2-peer Host/Client co-op chaos simulator on a mod.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Target mod directory path.\"},"
+          "\"coop\":{\"type\":\"boolean\",\"description\":\"Simulate 2-peer Host + Client co-op parity.\"},"
+          "\"ticks\":{\"type\":\"integer\",\"description\":\"Number of 60 Hz ticks to execute (default 300).\"},"
+          "\"loss_pct\":{\"type\":\"integer\",\"description\":\"Simulated unreliable packet loss percentage.\"},"
+          "\"reorder_pct\":{\"type\":\"integer\",\"description\":\"Simulated packet reorder percentage.\"},"
+          "\"seed\":{\"type\":\"integer\",\"description\":\"Deterministic PRNG seed.\"}"
+        "},"
+        "\"required\":[\"mod_dir\"]"
+      "}"
+    "},"
+    "{"
+      "\"name\":\"live_reload\","
+      "\"description\":\"Send a non-blocking hot-reload frame over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink* if DOOM 2016 is running, or report clean offline status without launching DOOM.\","
+      "\"inputSchema\":{"
+        "\"type\":\"object\","
+        "\"properties\":{"
+          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod directory path to refresh.\"},"
+          "\"pid\":{\"type\":\"integer\",\"description\":\"Optional target DOOM process ID.\"},"
+          "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
+        "}"
+      "}"
+    "}"
+    "]";
+
+/* ---------------- MCP Request Dispatcher ---------------- */
+
+static void jval_scalar_to_str(const df_jval_t *v, char *buf, size_t cap)
+{
+    if (!v || !buf || cap == 0) return;
+    if (v->type == DF_JSON_STRING) {
+        snprintf(buf, cap, "%s", v->sval ? v->sval : "");
+    } else if (v->type == DF_JSON_BOOL) {
+        snprintf(buf, cap, "%s", v->bval ? "true" : "false");
+    } else if (v->type == DF_JSON_NUMBER) {
+        if (v->is_int) snprintf(buf, cap, "%lld", (long long)v->ival);
+        else snprintf(buf, cap, "%g", v->nval);
+    } else {
+        df_jbuf_t tmp;
+        df_jbuf_init(&tmp);
+        df_json_serialize(v, &tmp, 0, 0);
+        snprintf(buf, cap, "%s", tmp.p ? tmp.p : "");
+        df_jbuf_free(&tmp);
+    }
+}
+
+static void handle_tools_call(df_core_ctx_t *core, const df_jval_t *id_val,
+                              const df_jval_t *params, df_jbuf_t *rpc_out)
+{
+    const char *tool_name = df_json_str(params, "name", "");
+    const df_jval_t *args = df_json_get(params, "arguments");
+    df_diag_list_t diags;
+    df_jbuf_t payload;
+    int ok = 0;
+
+    if (!tool_name[0]) {
+        build_rpc_error(rpc_out, id_val, -32602, "tools/call requires params.name");
+        return;
+    }
+
+    df_diag_list_init(&diags);
+    df_jbuf_init(&payload);
+
+    if (strcmp(tool_name, "project_init") == 0) {
+        ok = df_cli_do_init(df_json_str(args, "mod_dir", ""),
+                            df_json_str(args, "id", NULL),
+                            df_json_str(args, "name", "New Doomforge Mod"),
+                            df_json_str(args, "author", "Author"),
+                            df_json_str(args, "template", "empty"),
+                            &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "project_inspect") == 0) {
+        const char *p_path = df_json_str(args, "path", NULL);
+        const char *p_mod = df_json_str(args, "mod_dir", NULL);
+        const char *p_target = df_json_str(args, "target", NULL);
+        const char *p_rel = df_json_str(args, "rel_path", NULL);
+        const char *arg_a = NULL;
+        const char *arg_b = NULL;
+
+        if (p_path && p_path[0]) {
+            arg_a = p_path;
+            arg_b = p_rel;
+        } else if (p_mod && p_mod[0]) {
+            arg_a = p_mod;
+            arg_b = (p_rel && p_rel[0]) ? p_rel : p_target;
+        } else {
+            arg_a = p_target ? p_target : "";
+            arg_b = p_rel;
+        }
+        ok = df_cli_do_inspect(core, NULL, arg_a, arg_b, 1, &payload);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "project_patch") == 0) {
+        const char *mod_dir = df_json_str(args, "mod_dir", "");
+        const char *rel_path = df_json_str(args, "rel_path", "");
+        const char *actor = df_json_str(args, "actor", "mcp");
+        const df_jval_t *wt_val = df_json_get(args, "write_text");
+        const df_jval_t *set_val = df_json_get(args, "set");
+        int has_wt = (wt_val && wt_val->type == DF_JSON_STRING);
+        df_patch_kv_t kvs[64];
+        char *owned_k[64];
+        char *owned_v[64];
+        size_t kv_count = 0;
+        size_t i;
+
+        memset(kvs, 0, sizeof(kvs));
+        memset(owned_k, 0, sizeof(owned_k));
+        memset(owned_v, 0, sizeof(owned_v));
+
+        if (set_val && set_val->type == DF_JSON_OBJECT) {
+            for (i = 0; i < set_val->count && kv_count < 64; i++) {
+                char vbuf[1024];
+                jval_scalar_to_str(set_val->pairs[i].val, vbuf, sizeof(vbuf));
+                owned_k[kv_count] = df_cli_strdup(set_val->pairs[i].key);
+                owned_v[kv_count] = df_cli_strdup(vbuf);
+                kvs[kv_count].key = owned_k[kv_count];
+                kvs[kv_count].value = owned_v[kv_count];
+                kv_count++;
+            }
+        } else if (set_val && set_val->type == DF_JSON_ARRAY) {
+            for (i = 0; i < set_val->count && kv_count < 64; i++) {
+                const df_jval_t *it = set_val->items[i];
+                if (it && it->type == DF_JSON_STRING && it->sval) {
+                    const char *eq = strchr(it->sval, '=');
+                    if (eq && eq > it->sval) {
+                        owned_k[kv_count] = df_cli_strndup(it->sval, (size_t)(eq - it->sval));
+                        owned_v[kv_count] = df_cli_strdup(eq + 1);
+                        kvs[kv_count].key = owned_k[kv_count];
+                        kvs[kv_count].value = owned_v[kv_count];
+                        kv_count++;
+                    }
+                }
+            }
+        }
+
+        ok = df_cli_do_patch(mod_dir, rel_path, kvs, kv_count,
+                             has_wt ? wt_val->sval : NULL, has_wt,
+                             actor, &payload, &diags);
+        for (i = 0; i < kv_count; i++) {
+            free(owned_k[i]);
+            free(owned_v[i]);
+        }
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "project_undo") == 0) {
+        ok = df_cli_do_undo(df_json_str(args, "mod_dir", ""), &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "asset_cook") == 0) {
+        ok = df_cli_cook_from_json(args, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "asset_convert") == 0) {
+        ok = df_cli_convert_from_json(args, &payload);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mod_build") == 0) {
+        df_build_summary_t sum;
+        int wm = df_json_bool(args, "write_manifest", 1);
+        ok = df_cli_do_build(core, df_json_str(args, "mod_dir", ""), wm, &sum, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mod_audit") == 0) {
+        df_audit_opts_t opts;
+        df_audit_report_t rep;
+        opts.check_coop = df_json_bool(args, "coop", 0);
+        opts.check_all_installed = df_json_bool(args, "all_installed", 0);
+        opts.apply_safe_fixes = df_json_bool(args, "fix", 0);
+        opts.max_layer = (int)df_json_i64(args, "max_layer", 7);
+        if (opts.max_layer < 1 || opts.max_layer > 7) opts.max_layer = 7;
+        ok = df_cli_do_audit(core, df_json_str(args, "mod_dir", ""), &opts, &rep, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mod_sim") == 0) {
+        df_sim_opts_t opts;
+        df_sim_report_t rep;
+        opts.ticks = (int)df_json_i64(args, "ticks", 300);
+        opts.coop_peers = df_json_bool(args, "coop", 0) ? 2 : 1;
+        opts.packet_loss_pct = (int)df_json_i64(args, "loss_pct", 0);
+        opts.reorder_pct = (int)df_json_i64(args, "reorder_pct", 0);
+        opts.seed = (uint32_t)df_json_i64(args, "seed", 1);
+        ok = df_cli_do_sim(core, df_json_str(args, "mod_dir", ""), &opts, &rep, &payload, &diags);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "live_reload") == 0) {
+        int connected = 0;
+        ok = df_cli_do_reload_live(df_json_str(args, "mod_dir", ""),
+                                   (uint32_t)df_json_i64(args, "pid", 0),
+                                   (uint32_t)df_json_i64(args, "timeout_ms", 250),
+                                   &payload, &connected);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else {
+        build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
+    }
+
+    df_jbuf_free(&payload);
+    df_diag_list_free(&diags);
+}
+
+static void handle_resources_list(const df_core_ctx_t *core, const df_jval_t *id_val, df_jbuf_t *rpc_out)
+{
+    (void)core;
+    df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+    append_rpc_id(rpc_out, id_val);
+    df_jbuf_raw(rpc_out, ",\"result\":{\"resources\":["
+        "{\"uri\":\"doomforge://info/server\",\"name\":\"Doomforge Server Status\",\"mimeType\":\"application/json\",\"description\":\"Warm archive index, version, and install paths.\"},"
+        "{\"uri\":\"doomforge://catalog/converters\",\"name\":\"Snapmap Converters Catalog\",\"mimeType\":\"application/json\",\"description\":\"All 17 snapmap-converters verbs, inputs, and outputs.\"},"
+        "{\"uri\":\"doomforge://catalog/templates\",\"name\":\"Project Starter Templates\",\"mimeType\":\"application/json\",\"description\":\"All 7 Rule-46 mod starter templates.\"}"
+    "]}}");
+}
+
+static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id_val,
+                                  const df_jval_t *params, df_jbuf_t *rpc_out)
+{
+    const char *uri = df_json_str(params, "uri", "");
+    df_jbuf_t text_jb;
+
+    if (!uri[0]) {
+        build_rpc_error(rpc_out, id_val, -32602, "resources/read requires params.uri");
+        return;
+    }
+
+    df_jbuf_init(&text_jb);
+
+    if (strcmp(uri, "doomforge://info/server") == 0) {
+        df_jbuf_raw(&text_jb, "{\"name\":\"doomforge\",\"version\":");
+        df_jbuf_str(&text_jb, DOOMFORGE_VERSION);
+        df_jbuf_raw(&text_jb, ",\"has_doom_install\":");
+        df_jbuf_bool(&text_jb, core ? core->has_doom_install : 0);
+        df_jbuf_raw(&text_jb, ",\"doom_root\":");
+        df_jbuf_str(&text_jb, core ? core->doom_root : "");
+        df_jbuf_raw(&text_jb, ",\"mods_root\":");
+        df_jbuf_str(&text_jb, core ? core->mods_root : "");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":10}");
+    } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
+        df_cli_convert_catalog_json(&text_jb);
+    } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {
+        df_cli_templates_catalog_json(&text_jb);
+    } else if (strncmp(uri, "doomforge://stock/", 18) == 0) {
+        const char *res_path = uri + 18;
+        unsigned char *bytes = NULL;
+        size_t len = 0;
+        if (core && df_core_stock_read(core, res_path, &bytes, &len)) {
+            df_jbuf_raw(&text_jb, "{\"resource\":");
+            df_jbuf_str(&text_jb, res_path);
+            df_jbuf_printf(&text_jb, ",\"bytes\":%zu}", len);
+            free(bytes);
+        } else {
+            df_jbuf_free(&text_jb);
+            build_rpc_error(rpc_out, id_val, -32002, "Stock resource not found");
+            return;
+        }
+    } else {
+        df_jbuf_free(&text_jb);
+        build_rpc_error(rpc_out, id_val, -32002, "Unknown resource URI");
+        return;
+    }
+
+    df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+    append_rpc_id(rpc_out, id_val);
+    df_jbuf_raw(rpc_out, ",\"result\":{\"contents\":[{\"uri\":");
+    df_jbuf_str(rpc_out, uri);
+    df_jbuf_raw(rpc_out, ",\"mimeType\":\"application/json\",\"text\":");
+    df_jbuf_str(rpc_out, text_jb.p ? text_jb.p : "{}");
+    df_jbuf_raw(rpc_out, "}]}}");
+    df_jbuf_free(&text_jb);
+}
+
+static int handle_rpc_request(df_core_ctx_t *core, const df_jval_t *req,
+                              df_jbuf_t *rpc_out, int *out_should_exit)
+{
+    const df_jval_t *id_val;
+    int has_id;
+    const char *method;
+    const df_jval_t *params;
+
+    if (!req || req->type != DF_JSON_OBJECT) {
+        build_rpc_error(rpc_out, NULL, -32600, "Invalid Request: expected JSON object");
+        return 1;
+    }
+
+    id_val = df_json_get(req, "id");
+    has_id = (id_val != NULL);
+    method = df_json_str(req, "method", "");
+    params = df_json_get(req, "params");
+
+    if (!method[0]) {
+        if (!has_id) return 0;
+        build_rpc_error(rpc_out, id_val, -32600, "Invalid Request: missing method");
+        return 1;
+    }
+
+    if (strcmp(method, "notifications/initialized") == 0 ||
+        strcmp(method, "initialized") == 0 ||
+        strncmp(method, "notifications/", 14) == 0) {
+        if (!has_id) return 0;
+        df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+        append_rpc_id(rpc_out, id_val);
+        df_jbuf_raw(rpc_out, ",\"result\":{}}");
+        return 1;
+    }
+
+    if (strcmp(method, "exit") == 0) {
+        *out_should_exit = 1;
+        return 0;
+    }
+
+    if (!has_id) {
+        /* JSON-RPC 2.0 notification produces no response */
+        return 0;
+    }
+
+    if (strcmp(method, "initialize") == 0) {
+        df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+        append_rpc_id(rpc_out, id_val);
+        df_jbuf_raw(rpc_out, ",\"result\":{\"protocolVersion\":\"2024-11-05\","
+                             "\"capabilities\":{\"tools\":{},\"resources\":{}},"
+                             "\"serverInfo\":{\"name\":\"doomforge\",\"version\":");
+        df_jbuf_str(rpc_out, DOOMFORGE_VERSION);
+        df_jbuf_raw(rpc_out, "}}}");
+        return 1;
+    }
+
+    if (strcmp(method, "ping") == 0 || strcmp(method, "shutdown") == 0) {
+        df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+        append_rpc_id(rpc_out, id_val);
+        df_jbuf_raw(rpc_out, ",\"result\":{}}");
+        return 1;
+    }
+
+    if (strcmp(method, "tools/list") == 0) {
+        df_jbuf_raw(rpc_out, "{\"jsonrpc\":\"2.0\",\"id\":");
+        append_rpc_id(rpc_out, id_val);
+        df_jbuf_raw(rpc_out, ",\"result\":{\"tools\":");
+        df_jbuf_raw(rpc_out, k_mcp_tools_list_json);
+        df_jbuf_raw(rpc_out, "}}");
+        return 1;
+    }
+
+    if (strcmp(method, "tools/call") == 0) {
+        handle_tools_call(core, id_val, params, rpc_out);
+        return 1;
+    }
+
+    if (strcmp(method, "resources/list") == 0) {
+        handle_resources_list(core, id_val, rpc_out);
+        return 1;
+    }
+
+    if (strcmp(method, "resources/read") == 0) {
+        handle_resources_read(core, id_val, params, rpc_out);
+        return 1;
+    }
+
+    build_rpc_error(rpc_out, id_val, -32601, "Method not found");
+    return 1;
+}
+
+int df_mcp_run_stdio(const char *doom_root, const char *mods_root)
+{
+    int fd_in = _fileno(stdin);
+    int fd_out = _fileno(stdout);
+    df_core_ctx_t core;
+    df_diag_list_t boot_diags;
+    mcp_rx_t rx;
+    int should_exit = 0;
+
+    if (fd_in >= 0) _setmode(fd_in, _O_BINARY);
+    if (fd_out >= 0) _setmode(fd_out, _O_BINARY);
+
+    df_diag_list_init(&boot_diags);
+    df_core_init(&core, doom_root, mods_root, &boot_diags);
+    mcp_rx_init(&rx);
+
+    while (!should_exit) {
+        char *msg = NULL;
+        size_t msg_len = 0;
+        int framing = MCP_FRAME_NDJSON;
+        int r = mcp_read_message(fd_in, &rx, &msg, &msg_len, &framing);
+        df_jbuf_t resp;
+        df_jval_t *parsed;
+        char parse_err[128] = "";
+
+        if (r <= 0) {
+            free(msg);
+            break;
+        }
+
+        df_jbuf_init(&resp);
+        parsed = df_json_parse(msg, msg_len, parse_err, sizeof(parse_err));
+        free(msg);
+
+        if (!parsed) {
+            build_rpc_error(&resp, NULL, -32700, parse_err[0] ? parse_err : "Parse error");
+            if (resp.p && !mcp_write_response(fd_out, framing, resp.p, resp.len)) {
+                df_jbuf_free(&resp);
+                break;
+            }
+        } else {
+            int emit = handle_rpc_request(&core, parsed, &resp, &should_exit);
+            df_json_free(parsed);
+            if (emit && resp.p) {
+                if (!mcp_write_response(fd_out, framing, resp.p, resp.len)) {
+                    df_jbuf_free(&resp);
+                    break;
+                }
+            }
+        }
+        df_jbuf_free(&resp);
+    }
+
+    mcp_rx_free(&rx);
+    df_core_shutdown(&core);
+    df_diag_list_free(&boot_diags);
+    return 0;
+}
