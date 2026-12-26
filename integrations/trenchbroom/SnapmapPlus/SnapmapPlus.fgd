@@ -1,0 +1,203 @@
+// SnapmapPlus.fgd -- First-Party TrenchBroom Entity Definitions for DOOM 2016
+// Supports Valve 220 and Doom3 brushDef3 .map compilation via Doomforge WorldDoc.
+
+@SolidClass = worldspawn : "SnapMap Blueprint Module Root"
+[
+    module_id(string) : "Module Slug (e.g. foundry_hall)" : ""
+    module_title(string) : "Blueprint Card Title" : "Custom Chamber"
+    module_theme(choices) : "SnapMap Theme" : "industrial" =
+    [
+        "industrial" : "UAC Industrial"
+        "hell"       : "Hell"
+        "tech"       : "Lazarus / Tech"
+        "surface"    : "Mars Surface"
+    ]
+    environment_decl(string) : "Environment Decl (fog / grading)" : ""
+    sky_material(string) : "Sky Material or Cubemap Folder" : ""
+    ambient_color(color255) : "Base Ambient SH Fill Color" : "18 20 24"
+    ambient_intensity(float) : "Base Ambient SH Intensity" : "0.045"
+]
+
+@PointClass size(-16 -256 0, 16 256 256) color(0 220 120) = snap_portal : "SnapMap Cardinal 512x256 Doorway Socket"
+[
+    facing(choices) : "Outward Wall Direction" : "east" =
+    [
+        "east"  : "East (+X)"
+        "north" : "North (+Y)"
+        "west"  : "West (-X)"
+        "south" : "South (-Y)"
+    ]
+    aperture_width(float) : "Clear Doorway Width" : "384"
+    frame_width(float) : "Module Socket Frame Width" : "512"
+    height(float) : "Clear Doorway Height" : "256"
+    cut_brushes(choices) : "Auto-Cut Intersecting Wall Brushes" : 1 =
+    [
+        0 : "No (wall gap already built with brushes)"
+        1 : "Yes (CSG-subtract clear opening at cook)"
+    ]
+]
+
+@SolidClass color(0 200 110) = func_portal : "Brush-Defined SnapMap 512x256 Doorway Aperture"
+[
+    clear_width(float) : "Clear Doorway Width" : "384"
+]
+
+@SolidClass color(245 170 30) = func_clip : "Invisible Shoot-Through Actor Clip Brush (0x18)"
+[
+    surface_type(choices) : "Footstep & Impact Surface (0..41)" : 3 =
+    [
+        0 : "Default / Concrete"
+        2 : "Metal Solid"
+        3 : "Metal Grate / Railing"
+    ]
+]
+
+@SolidClass color(90 150 240) = func_collision_group : "Brush Group with Explicit BCM8 Collision & Footstep Type"
+[
+    bcm_mode(choices) : "BCM8 Collision Mask" : 1 =
+    [
+        1  : "0x01 Solid (Blocks Bullets, Players & AI)"
+        24 : "0x18 Shoot-Through Grate/Railing/Ramp (Blocks Players & AI, Bullets Pass)"
+        16 : "0x10 Monster Clip (Blocks AI Only)"
+        0  : "0x00 Visual Only (No Collision)"
+    ]
+    render_visible(choices) : "Emit into Render .bmodel" : 1 =
+    [
+        0 : "Invisible Clip Only"
+        1 : "Visible Geometry"
+    ]
+    surface_type(choices) : "Footstep & Bullet Impact Surface (0..41)" : 0 =
+    [
+        0  : "Default / Concrete"
+        2  : "Metal Solid"
+        3  : "Metal Grate / Hollow"
+        6  : "Rock / Stone"
+        9  : "Dirt / Mars Sand"
+        14 : "Flesh / Gore Nest"
+        18 : "Glass / Energy"
+    ]
+    floor_support(choices) : "SnapMap Editor Placement Floor" : 0 =
+    [
+        0 : "Automatic (upward solid normals)"
+        1 : "Force Include in _floor_collision.bcm"
+    ]
+]
+
+@PointClass size(-16 -16 -16, 16 16 16) color(255 240 180) = light : "Omnidirectional Point Light (OIDN / RNM / Shadow Atlas)"
+[
+    _color(color255) : "Light Color" : "255 242 224"
+    light(float) : "Radius (DOOM units)" : "512"
+    intensity(float) : "Energy Multiplier" : "1.0"
+    mobility(choices) : "Light Mobility & Shadow Budget Class" : "stationary_shadowed" =
+    [
+        "static"                : "Static (100% Baked RNM/Lightmap, 0 Runtime Cost)"
+        "stationary_unshadowed" : "Stationary Unshadowed (Baked Indirect + Analytical Specular, 0 Shadow Slices)"
+        "stationary_shadowed"   : "Stationary Shadowed (Baked Indirect + Cached Shadow Atlas Slices)"
+        "dynamic"               : "Dynamic (Real-Time Movable / Flickering Light)"
+    ]
+    cast_shadows(choices) : "Cast Shadows" : 1 =
+    [
+        0 : "No"
+        1 : "Yes"
+    ]
+]
+
+@PointClass size(-16 -16 -16, 16 16 16) color(255 220 140) = light_spot : "Focused Spot Light (OIDN / RNM / Shadow Frustum)"
+[
+    _color(color255) : "Light Color" : "255 236 210"
+    light(float) : "Range (DOOM units)" : "640"
+    intensity(float) : "Energy Multiplier" : "1.5"
+    angles(string) : "Pitch Yaw Roll" : "90 0 0"
+    cone_inner(float) : "Inner Cone Angle (deg)" : "22.0"
+    cone_outer(float) : "Outer Cone Angle (deg)" : "45.0"
+    mobility(choices) : "Light Mobility & Shadow Budget Class" : "stationary_shadowed" =
+    [
+        "static"                : "Static (100% Baked RNM/Lightmap, 0 Runtime Cost)"
+        "stationary_unshadowed" : "Stationary Unshadowed (Baked Indirect + Analytical Specular, 0 Shadow Slices)"
+        "stationary_shadowed"   : "Stationary Shadowed (1 Shadow Frustum Slice)"
+        "dynamic"               : "Dynamic (Real-Time Spot Frustum)"
+    ]
+]
+
+@PointClass size(-20 -20 -20, 20 20 20) color(140 220 255) = light_probe : "Scene-Captured 128x128 BC6H Reflection & .ambientsh Probe"
+[
+    box_extents(string) : "Parallax Box Half-Extents (X Y Z)" : "512 512 256"
+    parallax_correction(choices) : "Box Parallax Projection" : 1 =
+    [
+        0 : "Infinite Sphere"
+        1 : "Box Parallax Corrected"
+    ]
+    intensity(float) : "Specular Reflection Multiplier" : "1.0"
+]
+
+@PointClass size(-16 -16 0, 16 16 32) color(255 215 0) = snap_traversal : "AAS2 Demon Climb / Jump / Drop / Flight Link"
+[
+    traversal_kind(choices) : "Traversal Type" : "jump" =
+    [
+        "climb"  : "Ledge Climb"
+        "jump"   : "Gap / Elevation Jump"
+        "drop"   : "Ledge Drop"
+        "flight" : "3D Flight Link"
+    ]
+    target(target_destination) : "Landing Target (info_traversal_dest)"
+    end_offset(string) : "Fallback Relative Landing Offset (X Y Z)" : "0 128 64"
+    max_monster_size(choices) : "Largest Allowed Demon Class" : 96 =
+    [
+        48  : "monster48 (Imp / Soldier / Hell Knight)"
+        96  : "monster96 (Mancubus / Baron)"
+        128 : "monster128 (Super-Heavy / Boss)"
+    ]
+]
+
+@PointClass size(-12 -12 0, 12 12 16) color(255 180 0) = info_traversal_dest : "AAS2 Traversal Landing Point"
+[
+    targetname(target_source) : "Target Name"
+]
+
+@SolidClass color(255 170 40) = snd_zone : "SND v11 (.sbsp) Room Acoustic & Reverb Zone"
+[
+    slot(integer) : "Acoustic Environment Slot (1..15)" : 1
+    reverb_preset(choices) : "Room Reverb Environment" : "medium_metal" =
+    [
+        "small_tech"   : "Small Tech Corridor"
+        "medium_metal" : "Medium Industrial Hall"
+        "large_hangar" : "Large Hangar / Atrium"
+        "hell_cavern"  : "Hell Cavern"
+        "exterior"     : "Mars Exterior / Open Sky"
+    ]
+    gun_environment(string) : "Weapon Tail Switch" : "indoor_medium"
+]
+
+@SolidClass color(255 210 80) = snd_acoustic_portal : "SND v11 (.sbsp) Internal Doorway Acoustic Aperture" []
+
+@SolidClass color(80 180 255) = trigger_flight_volume : "SnapMap Cacodemon / Baron Flight Volume (0x4000)" []
+
+@SolidClass color(80 180 255) = volume_flight : "SnapMap Flight Volume Brush (volume_flight_N.bcm)" []
+
+@SolidClass color(120 190 180) = env_fog_area : "Volumetric Fog & Color-Grading Atmosphere Volume"
+[
+    environment_decl(string) : "Environment Decl Override" : ""
+    fog_color(color255) : "Fog Scatter Color" : "64 76 92"
+    fog_density(float) : "Fog Density" : "0.0015"
+    blend_distance(float) : "Boundary Feather Distance" : "128.0"
+]
+
+@PointClass studio() size(-16 -16 0, 16 16 32) color(180 140 255) = prop_static_mod : "Baked Static Kitbash Prop or Mod Mesh"
+[
+    model(studio) : "Proxy OBJ / GLB / Mod Mesh" : ""
+    angles(string) : "Pitch Yaw Roll" : "0 0 0"
+    scale(float) : "Uniform Scale" : "1.0"
+    solid(choices) : "Include in BCM8 Collision" : 1 =
+    [
+        0 : "No (0x00 Visual Only)"
+        1 : "Yes (0x01 Solid)"
+        2 : "Shoot-Through Grate / Railing (0x18)"
+    ]
+]
+
+@PointClass size(-24 -24 0, 24 24 96) color(40 255 100) = info_episode_spawn : "48x48x96 Episode Chapter Player Spawn & Scale Reference"
+[
+    spawn_id(string) : "Spawn Identifier" : "start_default"
+    chapter_index(integer) : "Episode Chapter Index (1..N)" : 1
+    angles(string) : "Initial View Angles (Pitch Yaw Roll)" : "0 0 0"
+]

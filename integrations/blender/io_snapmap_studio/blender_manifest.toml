@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+id = "io_snapmap_studio"
+version = "1.0.0"
+name = "Doomforge & Snapmap+ Bridge for DOOM 2016"
+tagline = "Live sync, MD6 rig validator, and DOOM 2016 authoring helpers"
+maintainer = "Doomforge Contributors"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = [
+  "SPDX:MIT",
+]
+tags = [
+  "Import-Export",
+  "Game Engine",
+  "Rigging",
+]
+
+[permissions]
+files = "Export GLB sources and sync over local Doomforge named pipe"
