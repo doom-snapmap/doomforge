@@ -579,6 +579,10 @@
   color: var(--text);
 }
 
+.df-tree-host > .pf-item {
+  padding-left: 28px;
+}
+
 .df-tree-host .pf-item.selected {
   background: var(--sel);
   color: var(--selText);

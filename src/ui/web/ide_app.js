@@ -129,7 +129,7 @@
     coopSimEnabled: true,
     autoExpandProblems: true,
     explorerMode: 'tree',
-    collapsedFolders: {},
+    expandedFolders: {},
     dockTab: 'problems',
     lastFixCount: 0,
     propFilter: '',
@@ -599,24 +599,80 @@
     post({ cmd: 'readFile', relPath: relPath });
   }
 
-  function groupProjectFiles(list) {
+  function normalizeTreePath(p) {
+    return String(p || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  }
+
+  function cmpNameCi(a, b) {
+    var la = a.toLowerCase();
+    var lb = b.toLowerCase();
+    if (la < lb) return -1;
+    if (la > lb) return 1;
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }
+
+  function buildProjectTree(list) {
+    var root = { name: '', path: '', folders: [], folderMap: Object.create(null), files: [], totalFiles: 0 };
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      var rel = normalizeTreePath(f.path);
+      if (!rel) continue;
+      var parts = rel.split('/').filter(Boolean);
+      if (!parts.length) continue;
+      var cur = root;
+      for (var d = 0; d < parts.length - 1; d++) {
+        var seg = parts[d];
+        var next = cur.folderMap[seg];
+        if (!next) {
+          var nextPath = cur.path ? (cur.path + '/' + seg) : seg;
+          next = { name: seg, path: nextPath, folders: [], folderMap: Object.create(null), files: [], totalFiles: 0 };
+          cur.folderMap[seg] = next;
+          cur.folders.push(next);
+        }
+        cur = next;
+      }
+      cur.files.push({ file: f, name: parts[parts.length - 1] });
+    }
+    function finalizeNode(node) {
+      node.folders.sort(function (a, b) { return cmpNameCi(a.name, b.name); });
+      node.files.sort(function (a, b) { return cmpNameCi(a.name, b.name); });
+      var total = node.files.length;
+      for (var k = 0; k < node.folders.length; k++) {
+        total += finalizeNode(node.folders[k]);
+      }
+      node.totalFiles = total;
+      return total;
+    }
+    finalizeNode(root);
+    return root;
+  }
+
+  function groupFilesByDir(list) {
+    var rootFiles = [];
     var groups = Object.create(null);
     var order = [];
     for (var i = 0; i < list.length; i++) {
       var f = list[i];
-      var slash = f.path.indexOf('/');
-      var gname = slash > 0 ? f.path.slice(0, slash) : 'Mod Root';
-      if (gname === '.studio') {
-        var s2 = f.path.indexOf('/', 8);
-        if (s2 > 0) gname = f.path.slice(0, s2);
+      var rel = normalizeTreePath(f.path);
+      var slash = rel.lastIndexOf('/');
+      if (slash < 0) {
+        rootFiles.push({ file: f, name: rel });
+      } else {
+        var dirPath = rel.slice(0, slash);
+        var leaf = rel.slice(slash + 1);
+        if (!groups[dirPath]) {
+          groups[dirPath] = [];
+          order.push(dirPath);
+        }
+        groups[dirPath].push({ file: f, name: leaf });
       }
-      if (!groups[gname]) {
-        groups[gname] = [];
-        order.push(gname);
-      }
-      groups[gname].push(f);
     }
-    return { groups: groups, order: order };
+    rootFiles.sort(function (a, b) { return cmpNameCi(a.name, b.name); });
+    order.sort(cmpNameCi);
+    for (var gi = 0; gi < order.length; gi++) {
+      groups[order[gi]].sort(function (a, b) { return cmpNameCi(a.name, b.name); });
+    }
+    return { rootFiles: rootFiles, groups: groups, order: order };
   }
 
   function buildFolderHead(name, count, isOpen) {
@@ -628,6 +684,20 @@
       '<span class="pf-fname">' + escapeHtml(name) + '</span>' +
       '<span class="pf-fcount">' + count + '</span>';
     return head;
+  }
+
+  function buildFileRow(file, leafName) {
+    var vis = ws.fileVisual(file.path, file.category);
+    var row = document.createElement('div');
+    row.className = 'pf-item' + (file.path === state.openRelPath ? ' selected' : '');
+    row.setAttribute('data-rel-path', file.path);
+    row.innerHTML =
+      '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
+      '<span class="pf-label" title="' + escapeHtml(file.path) + '">' + escapeHtml(leafName) + '</span>';
+    row.addEventListener('click', (function (relPath) {
+      return function () { openProjectFile(relPath); };
+    })(file.path));
+    return row;
   }
 
   function buildAssetTile(relPath, label, visual, selected, onOpen) {
@@ -659,15 +729,24 @@
       return;
     }
 
-    var grouped = groupProjectFiles(filtered);
     var gridMode = (state.explorerMode === 'grid');
     host.innerHTML = '';
 
-    for (var gi = 0; gi < grouped.order.length; gi++) {
-      var g = grouped.order[gi];
-      var items = grouped.groups[g];
-
-      if (gridMode) {
+    if (gridMode) {
+      var byDir = groupFilesByDir(filtered);
+      if (byDir.rootFiles.length) {
+        var rGrid = document.createElement('div');
+        rGrid.className = 'df-asset-grid';
+        for (var ri = 0; ri < byDir.rootFiles.length; ri++) {
+          var rf = byDir.rootFiles[ri];
+          rGrid.appendChild(buildAssetTile(rf.file.path, rf.name, ws.fileVisual(rf.file.path, rf.file.category),
+            rf.file.path === state.openRelPath, (function (rp) { return function () { openProjectFile(rp); }; })(rf.file.path)));
+        }
+        host.appendChild(rGrid);
+      }
+      for (var gi = 0; gi < byDir.order.length; gi++) {
+        var g = byDir.order[gi];
+        var items = byDir.groups[g];
         var gh = document.createElement('div');
         gh.className = 'df-grid-group-head';
         gh.innerHTML = ws.toneIcon('folder', 'muted') + '<span>' + escapeHtml(g) + '</span><span class="pf-fcount">' + items.length + '</span>';
@@ -675,50 +754,52 @@
         grid.className = 'df-asset-grid';
         for (var ti = 0; ti < items.length; ti++) {
           var tf = items[ti];
-          var tLabel = (g === 'Mod Root') ? tf.path : tf.path.slice(g.length + 1);
-          grid.appendChild(buildAssetTile(tf.path, tLabel, ws.fileVisual(tf.path, tf.category),
-            tf.path === state.openRelPath, (function (rp) { return function () { openProjectFile(rp); }; })(tf.path)));
+          grid.appendChild(buildAssetTile(tf.file.path, tf.name, ws.fileVisual(tf.file.path, tf.file.category),
+            tf.file.path === state.openRelPath, (function (rp) { return function () { openProjectFile(rp); }; })(tf.file.path)));
         }
         host.appendChild(gh);
         host.appendChild(grid);
-        continue;
       }
+      return;
+    }
 
-      var isOpen = !state.collapsedFolders[g];
+    var tree = buildProjectTree(filtered);
+
+    function renderFolderNode(node) {
+      var isOpen = !!q || !!state.expandedFolders[node.path];
       var folderDiv = document.createElement('div');
       folderDiv.className = 'pf-folder' + (isOpen ? ' pf-open' : '');
-      var head = buildFolderHead(g, items.length, isOpen);
-      head.addEventListener('click', (function (fd, name) {
+      folderDiv.setAttribute('data-folder-path', node.path);
+      var head = buildFolderHead(node.name, node.totalFiles, isOpen);
+      head.addEventListener('click', (function (fd, hd, fpath) {
         return function () {
           var nowOpen = fd.classList.toggle('pf-open');
-          state.collapsedFolders[name] = !nowOpen;
-          var use = fd.querySelector('.pf-folder-head .tree-icon use');
+          if (nowOpen) state.expandedFolders[fpath] = true;
+          else delete state.expandedFolders[fpath];
+          var use = hd.querySelector('.tree-icon use');
           if (use) use.setAttribute('href', nowOpen ? '#icon-folder-open' : '#icon-folder');
         };
-      })(folderDiv, g));
+      })(folderDiv, head, node.path));
 
       var body = document.createElement('div');
       body.className = 'pf-folder-body';
-
-      for (var fi = 0; fi < items.length; fi++) {
-        var file = items[fi];
-        var shortLabel = (g === 'Mod Root') ? file.path : file.path.slice(g.length + 1);
-        var vis = ws.fileVisual(file.path, file.category);
-        var row = document.createElement('div');
-        row.className = 'pf-item' + (file.path === state.openRelPath ? ' selected' : '');
-        row.setAttribute('data-rel-path', file.path);
-        row.innerHTML =
-          '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
-          '<span class="pf-label" title="' + escapeHtml(file.path) + '">' + escapeHtml(shortLabel) + '</span>';
-        row.addEventListener('click', (function (relPath) {
-          return function () { openProjectFile(relPath); };
-        })(file.path));
-        body.appendChild(row);
+      for (var ci = 0; ci < node.folders.length; ci++) {
+        body.appendChild(renderFolderNode(node.folders[ci]));
+      }
+      for (var fi = 0; fi < node.files.length; fi++) {
+        body.appendChild(buildFileRow(node.files[fi].file, node.files[fi].name));
       }
 
       folderDiv.appendChild(head);
       folderDiv.appendChild(body);
-      host.appendChild(folderDiv);
+      return folderDiv;
+    }
+
+    for (var di = 0; di < tree.folders.length; di++) {
+      host.appendChild(renderFolderNode(tree.folders[di]));
+    }
+    for (var rfi = 0; rfi < tree.files.length; rfi++) {
+      host.appendChild(buildFileRow(tree.files[rfi].file, tree.files[rfi].name));
     }
   }
 
@@ -1611,7 +1692,7 @@
       var v = ws.fileVisual(f.path, f.category);
       var slash = f.path.lastIndexOf('/');
       items.push({
-        group: 'Files', label: f.path.slice(slash + 1), detail: slash > 0 ? f.path.slice(0, slash) : 'Mod root',
+        group: 'Files', label: f.path.slice(slash + 1), detail: slash > 0 ? f.path.slice(0, slash) : '',
         icon: v.icon, tone: v.tone, keywords: f.path, boost: 40,
         run: (function (rp) { return function () { openProjectFile(rp); }; })(f.path)
       });
@@ -1753,6 +1834,20 @@
       var tonedIcons = document.querySelectorAll('#projectTree .df-ticon[class*="tone-"]').length;
       if (tonedIcons < 3) {
         throw new Error('Expected semantic tone icons in Explorer, got ' + tonedIcons);
+      }
+      var openFoldersOnBoot = document.querySelectorAll('#projectTree .pf-folder.pf-open').length;
+      if (openFoldersOnBoot !== 0) {
+        throw new Error('Expected all Explorer folders collapsed on open, got ' + openFoldersOnBoot + ' open');
+      }
+      var fnames = document.querySelectorAll('#projectTree .pf-fname');
+      for (var fni = 0; fni < fnames.length; fni++) {
+        if (fnames[fni].textContent === 'Mod Root') {
+          throw new Error('Unexpected synthetic Mod Root folder in Explorer');
+        }
+      }
+      var hasModJson = state.files.some(function (f) { return f.path === 'mod.json'; });
+      if (hasModJson && !document.querySelector('#projectTree > .pf-item[data-rel-path="mod.json"]')) {
+        throw new Error('Expected mod.json directly at root level of #projectTree');
       }
 
       /* 2b. Unified Frameless Top Bar + Snapmap+-Styled .win-controls + 8 .rz Resize Strips */
@@ -2750,6 +2845,9 @@
       state.modSalt = msg.modSalt || '';
       state.undoCount = msg.undoCount || 0;
       state.files = msg.files || [];
+      if (msg.kind === 'projectOpened') {
+        state.expandedFolders = {};
+      }
       if (msg.kind === 'projectOpened' && !state.modDir) {
         state.openRelPath = '';
         state.openEditable = false;
@@ -3154,8 +3252,7 @@
     byId('explorerMenuBakeIcon').addEventListener('click', function () { closeExplorerMenu(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
     byId('explorerMenuCollapse').addEventListener('click', function () {
       closeExplorerMenu();
-      var g = groupProjectFiles(state.files);
-      g.order.forEach(function (name) { state.collapsedFolders[name] = true; });
+      state.expandedFolders = {};
       renderProjectTree();
     });
 
