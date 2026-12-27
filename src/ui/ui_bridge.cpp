@@ -4819,6 +4819,8 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
                 std::string nd = k;
                 size_t p = 0;
                 while ((p = txt.find(nd, p)) != std::string::npos) {
+                    bool left_ok = (p == 0) || !(isalnum((unsigned char)txt[p - 1]) || txt[p - 1] == '_' || txt[p - 1] == '.');
+                    if (!left_ok) { p += nd.size(); continue; }
                     size_t q = p + nd.size();
                     while (q < txt.size() && (txt[q] == ' ' || txt[q] == '\t')) q++;
                     if (q < txt.size() && txt[q] == '=') {
@@ -4839,8 +4841,11 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
                 std::string low = lower_str(rel);
                 if (low.find("entities/") != 0 && low.find("decls/entitydef/") != 0) continue;
                 if (low.find("entities/weapons/") == 0 || low.find("weaponent") != std::string::npos) continue;
+                if (low.find("placeablesnapaiencounter/") != std::string::npos) continue;
                 std::string txt;
                 if (!df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, rel), txt)) continue;
+                bool is_arch_enemy = (txt.find("type \"enemy\"") != std::string::npos ||
+                                      txt.find("type enemy") != std::string::npos);
                 bool is_actor = (low.find("/ai/") != std::string::npos ||
                                  low.find("demon") != std::string::npos ||
                                  low.find("monster") != std::string::npos ||
@@ -4851,15 +4856,14 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
                                  txt.find("startingInventory") != std::string::npos ||
                                  txt.find("goreComponent") != std::string::npos ||
                                  txt.find("aiConstants") != std::string::npos ||
-                                 txt.find("type \"enemy\"") != std::string::npos ||
-                                 txt.find("type enemy") != std::string::npos);
+                                 is_arch_enemy);
                 if (!is_actor) continue;
                 std::string decl_name = rel;
                 if (ends_with_ci(decl_name, ".decl")) decl_name = decl_name.substr(0, decl_name.size() - 5);
                 size_t sl = decl_name.find_last_of('/');
                 std::string slug = (sl == std::string::npos) ? decl_name : decl_name.substr(sl + 1);
                 std::string disp = grab_q(txt, "displayName");
-                if (disp.empty()) disp = grab_q(txt, "name");
+                if (disp.empty() && is_arch_enemy) disp = grab_q(txt, "name");
                 if (disp.empty()) disp = slug;
                 std::string inh = grab_q(txt, "inherit");
                 std::string model = grab_q(txt, "renderModelInfo.model");

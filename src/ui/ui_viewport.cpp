@@ -2617,26 +2617,31 @@ struct VpSceneBuilder {
         if (ref.empty() || mod_files.empty()) return false;
         std::string low = vp_lower_slash(ref);
         while (!low.empty() && low.front() == '/') low.erase(low.begin());
+        auto has_ok_ext = [&](const std::string &p) -> bool {
+            if (ext_cnt == 0) return true;
+            for (size_t e = 0; e < ext_cnt; e++) {
+                if (vp_ends_ci(p, exts[e])) return true;
+            }
+            return false;
+        };
         for (const VpModFile &f : mod_files) {
+            if (!has_ok_ext(f.low_rel)) continue;
             if (f.low_rel == low) { out_f = f; return true; }
+            for (size_t e = 0; e < ext_cnt; e++) {
+                if (f.low_rel == low + exts[e]) { out_f = f; return true; }
+            }
         }
         std::string key = vp_norm_key(ref);
-        std::string st = vp_stem(key);
         for (const VpModFile &f : mod_files) {
-            bool ext_ok = (ext_cnt == 0);
-            for (size_t e = 0; e < ext_cnt; e++) {
-                if (vp_ends_ci(f.low_rel, exts[e])) { ext_ok = true; break; }
-            }
-            if (!ext_ok) continue;
+            if (!has_ok_ext(f.low_rel)) continue;
             if (vp_norm_key(f.low_rel) == key) { out_f = f; return true; }
         }
-        for (const VpModFile &f : mod_files) {
-            bool ext_ok = (ext_cnt == 0);
-            for (size_t e = 0; e < ext_cnt; e++) {
-                if (vp_ends_ci(f.low_rel, exts[e])) { ext_ok = true; break; }
+        if (key.find('/') == std::string::npos) {
+            std::string st = vp_stem(key);
+            for (const VpModFile &f : mod_files) {
+                if (!has_ok_ext(f.low_rel)) continue;
+                if (!st.empty() && vp_stem(f.low_rel) == st) { out_f = f; return true; }
             }
-            if (!ext_ok) continue;
-            if (!st.empty() && vp_stem(f.low_rel) == st) { out_f = f; return true; }
         }
         return false;
     }
