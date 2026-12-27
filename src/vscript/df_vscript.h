@@ -1,6 +1,6 @@
 /* df_vscript.h -- Doomforge Phase 6 Visual Authoring Layer:
  *   1. Schema-driven 784-API + 16-Kit Visual Node Catalog (parsed from
- *      third_party/snapmap-plus/src/sdk/api and kit_types.json with embedded fallback).
+ *      third_party/snapmap_format/src/sdk/api and kit_types.json with embedded fallback).
  *   2. Branch-and-Plug Event/Filter/Action Graph (.studio/logic/*.graph.json -> scripts/*.lua
  *      + .sourcemap.json + optional Custom SnapMap Logic Tile decl).
  *   3. Visual AI & Boss State/Phase Machine (.studio/fsm/*.state.json -> scripts/*_fsm.lua).

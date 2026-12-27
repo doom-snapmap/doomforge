@@ -91,10 +91,14 @@ static std::wstring parent_dir_wide(const std::wstring &d)
 }
 
 /* Locate repository root containing src\ui\web\index.html and
- * third_party\snapmap-plus\src\ui\webview\studio.css regardless of working directory. */
+ * third_party\snapmap_format\src\ui\webview\studio.css regardless of working directory. */
 static bool resolve_repo_asset_dirs(DfUiApp *app)
 {
     std::vector<std::wstring> seeds;
+    wchar_t df_root_env[2048] = {0};
+    DWORD df_root_n = GetEnvironmentVariableW(L"DOOMFORGE_ROOT", df_root_env, 2048);
+    if (df_root_n > 0 && df_root_n < 2048) seeds.push_back(df_root_env);
+
     std::wstring exe_dir = get_exe_dir_wide();
     if (!exe_dir.empty()) seeds.push_back(exe_dir);
 
@@ -106,7 +110,7 @@ static bool resolve_repo_asset_dirs(DfUiApp *app)
         for (int depth = 0; depth < 7 && !cur.empty(); depth++) {
             std::string root = df_ui_narrow(cur);
             std::string ui_web = df_ui_join_path(root, "src\\ui\\web");
-            std::string sp_web = df_ui_join_path(root, "third_party\\snapmap-plus\\src\\ui\\webview");
+            std::string sp_web = df_ui_join_path(root, "third_party\\snapmap_format\\src\\ui\\webview");
             if (df_ui_file_exists(df_ui_join_path(ui_web, "index.html")) &&
                 df_ui_file_exists(df_ui_join_path(sp_web, "studio.css"))) {
                 app->repo_root = root;

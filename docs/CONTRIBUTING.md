@@ -19,7 +19,7 @@ Thank you for contributing to **Doomforge**. Please read and follow these ground
    - Never use emojis, smart quotes, Unicode box-drawing characters (use `+--`, `|--`, `\--`), or Unicode arrows (use `->`, `<-`, `<=`, `>=`).
    - Never add AI, LLM, or `Generated-by` attribution in commits, pull requests, comments, headers, or documentation.
 4. **Respect the Snapmap+ Product Boundary & `libsnapmap_core` Submodule:**
-   - Do not fork or duplicate Rule-46 packaging (`modbundle`), SDK compilers (`sdk*`, `modlook`), unit slicing (`modunit`), serving rules (`modserve`), carrier parsing (`map_carrier`, `modmanifest`), or budget accounting (`budget_table`) inside `src/`. Always link them directly from `third_party/snapmap-plus`.
+   - Do not fork or duplicate Rule-46 packaging (`modbundle`), SDK compilers (`sdk*`, `modlook`), unit slicing (`modunit`), serving rules (`modserve`), carrier parsing (`map_carrier`, `modmanifest`), or budget accounting (`budget_table`) inside `src/`. Always link them from `third_party/snapmap_format` (synced via `tools/sync_format_sdk.ps1`).
    - Keep Workshop browsing, Ed25519 publishing keys, mod enable/disable toggles, and map-entity timelines inside **Snapmap+ Studio** (`snapmap-plus`); Doomforge owns standalone offline mod authoring, asset cooking, visual/offline verification, and Live-Link/DAP client workflows.
 5. **Prefix New Subdirectory Translation Units Uniquely:**
    - `build.ps1` compiles all C sources into `build\obj\df_c\` and all C++20 sources into `build\obj\df_cpp\`. Give `.c`/`.cpp` files distinctive subsystem prefixes (for example `dflv_*.cpp`, `dfep_*.cpp`, `wbwd_*.cpp`, `lgt_*.cpp`) so object filenames never collide across subdirectories.

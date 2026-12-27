@@ -1,0 +1,43 @@
+{
+  "doc": [
+    "The signatures of level_templates.c, kept apart so the test links them without the",
+    "engine side. LoadMap copies the entityDef list twice. AddTemplatesForNewObjects",
+    "adds per-machine baselines to the sender's copy of the acknowledged snapshot."
+  ],
+  "signatures": [
+    {
+      "name": "AddTemplatesForNewObjects",
+      "pattern": [
+        "40 55 41 54 41 55 41 56 41 57 48 83 EC 70 48 8D 6C 24 30 48 89 5D 70 48",
+        "89 75 78"
+      ],
+      "rva_vk": "0x199B360",
+      "rva_gl": "0x198FBE0",
+      "detours": [
+        { "in": "backend/level_templates.c", "steal": 14 }
+      ]
+    },
+    {
+      "name": "SnapshotTemplateWalk",
+      "pattern": [
+        "C7 45 A0 00 00 87 00 4C 89 65 90 4C 89 65 98 45 33 C0 48 8D 55 90 48 8D",
+        "0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 45 8B EC 44 39 65 98 0F 8E"
+      ],
+      "rva_vk": "0x39CD59",
+      "rva_gl": "0x39C669",
+      "detours": [
+        { "in": "backend/level_templates.c", "steal": 22, "call_at": "0x1D" }
+      ]
+    },
+    {
+      "name": "SnapshotTemplateReWalk",
+      "pattern": [
+        "8B 05 ?? ?? ?? ?? 39 45 98 74 24 48 8B 56 08 48 8D 0D ?? ?? ?? ?? E8 ??",
+        "?? ?? ?? 45 33 C0 48 8D 55 90 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 90 48",
+        "85 DB"
+      ],
+      "rva_vk": "0x39CE6B",
+      "rva_gl": "0x39C77B"
+    }
+  ]
+}

@@ -25,4 +25,4 @@
 - tinyexr/miniz.h (122910 bytes, SHA-256 137415e1699a242cb8ea4a677a86099fc7815045233d9cbb47e908db16932e95) from https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0/miniz.h
 - tinyexr/LICENSE (1552 bytes, SHA-256 de05ca4e0ae280559f372298eb2c0c2c0e0a8ec64e64e590859cd1b5b613d893) from https://raw.githubusercontent.com/syoyo/tinyexr/973cb2caf1a19353790a744abbe1e87377d7cca4/LICENSE
 - idjxr/ (BSD-2-Clause JPEG XR library adapted for DOOM 2016 HDP virtual textures; see idjxr/idjxr/LICENSE)
-- snapmap-plus/ (MIT License, pinned Git submodule)
+- snapmap_format/ (MIT License, vendored pure Format-2 / Rule-46 SDK / Lua 5.4 / Zstd / studio.css slice synced via tools/sync_format_sdk.ps1)

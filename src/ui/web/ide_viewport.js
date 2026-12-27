@@ -535,6 +535,8 @@ var DfIdeViewport = (function () {
     var canvas = opts.canvas;
     var gl = null;
     var ctx2d = null;
+    var glRenderer = '';
+    var isSoftwareGl = false;
     if (canvas) {
       try {
         gl = canvas.getContext('webgl2', {
@@ -545,6 +547,16 @@ var DfIdeViewport = (function () {
         });
       } catch (e) {
         gl = null;
+      }
+      if (gl) {
+        try {
+          var dbgInfo = gl.getExtension('WEBGL_debug_renderer_info');
+          glRenderer = String((dbgInfo ? gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
+          isSoftwareGl = /swiftshader|basic render|warp|llvmpipe|software/i.test(glRenderer);
+        } catch (e) {
+          glRenderer = '';
+          isSoftwareGl = false;
+        }
       }
       if (!gl) {
         ctx2d = canvas.getContext('2d', { willReadFrequently: true });
@@ -2854,6 +2866,8 @@ var DfIdeViewport = (function () {
     function getStats() {
       return {
         backend: st.backend,
+        renderer: glRenderer,
+        softwareRenderer: isSoftwareGl,
         framesRendered: st.framesRendered,
         lastFrameMs: st.lastFrameMs,
         rgbaFetchCount: st.rgbaFetchCount,

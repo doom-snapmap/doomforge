@@ -298,7 +298,7 @@ var DfIdeWorkspace = (function () {
     var overlay = byId('commandPalette');
     var input = byId('cmdkInput');
     var list = byId('cmdkList');
-    var countEl = byId('cmdkCount');
+    var closeBtn = byId('btnCloseCmdk');
     var GROUP_ORDER = ['Suggested', 'Files', 'Commands', 'Views', 'Shading', 'Camera', 'Game Assets', 'Settings'];
     var GROUP_LIMIT = { Suggested: 8, Files: 12, Commands: 10, Views: 8, Shading: 10, Camera: 4, 'Game Assets': 8, Settings: 4 };
     var flat = [];
@@ -362,7 +362,6 @@ var DfIdeWorkspace = (function () {
       });
       if (!flat.length) html = '<div class="df-cmdk-empty">No matching files, assets, or commands.</div>';
       list.innerHTML = html;
-      if (countEl) countEl.textContent = flat.length + (flat.length === 1 ? ' result' : ' results');
       sel = 0;
       syncSel();
     }
@@ -421,6 +420,7 @@ var DfIdeWorkspace = (function () {
       var b = e.target && e.target.closest ? e.target.closest('.df-cmdk-item') : null;
       if (b) runIndex(parseInt(b.getAttribute('data-idx'), 10));
     });
+    if (closeBtn) closeBtn.addEventListener('click', close);
     overlay.addEventListener('mousedown', function (e) {
       if (e.target === overlay) close();
     });

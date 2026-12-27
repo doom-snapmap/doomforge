@@ -1,0 +1,269 @@
+{
+  "doc": "Queries of the world around the script: nearby entities, line traces, the ground, the difficulty and development notes.",
+  "namespaces": [
+    {
+      "name": "physics", "global": true, "call": ".", "lua": "PhysicsApi", "readonly": "physics is a read-only module table",
+      "doc": "World collision, contents, visibility and vector math.",
+      "fields": [
+        { "name": "CONTENTS_SOLID", "type": "integer", "doc": "0x00000001 on build 13954591." },
+        { "name": "CONTENTS_OPAQUE", "type": "integer", "doc": "0x00000002 on build 13954591." },
+        { "name": "CONTENTS_WATER", "type": "integer", "doc": "0x00000004 on build 13954591." },
+        { "name": "CONTENTS_PLAYERCLIP", "type": "integer", "doc": "0x00000008 on build 13954591." },
+        { "name": "CONTENTS_MONSTERCLIP", "type": "integer", "doc": "0x00000010 on build 13954591." },
+        { "name": "CONTENTS_HOLOGRAM", "type": "integer", "doc": "0x00000020 on build 13954591." },
+        { "name": "CONTENTS_MOVEABLECLIP", "type": "integer", "doc": "0x00000040 on build 13954591." },
+        { "name": "CONTENTS_SHOTCLIP", "type": "integer", "doc": "0x00000080 on build 13954591." },
+        { "name": "CONTENTS_IKCLIP", "type": "integer", "doc": "0x00000100 on build 13954591." },
+        { "name": "CONTENTS_AIAWARE", "type": "integer", "doc": "0x00000200 on build 13954591." },
+        { "name": "CONTENTS_AI", "type": "integer", "doc": "0x00000400 on build 13954591." },
+        { "name": "CONTENTS_PROJECTILE", "type": "integer", "doc": "0x00000800 on build 13954591." },
+        { "name": "CONTENTS_CORPSE", "type": "integer", "doc": "0x00001000 on build 13954591." },
+        { "name": "CONTENTS_BREAKABLE", "type": "integer", "doc": "0x00002000 on build 13954591." },
+        { "name": "CONTENTS_TRIGGER", "type": "integer", "doc": "0x00004000 on build 13954591." },
+        { "name": "CONTENTS_PLAYER", "type": "integer", "doc": "0x00008000 on build 13954591." },
+        { "name": "CONTENTS_TEAM_ONE", "type": "integer", "doc": "0x00010000 on build 13954591." },
+        { "name": "CONTENTS_OBSTACLE", "type": "integer", "doc": "0x00020000 on build 13954591." },
+        { "name": "CONTENTS_TEAM_TWO", "type": "integer", "doc": "0x00040000 on build 13954591." },
+        { "name": "CONTENTS_PLAYERCOVERCLIP", "type": "integer", "doc": "0x00080000 on build 13954591." },
+        { "name": "CONTENTS_SOLIDPUSHABLE", "type": "integer", "doc": "0x00100000 on build 13954591." },
+        { "name": "CONTENTS_PLAYERFOCUS", "type": "integer", "doc": "0x00200000 on build 13954591." },
+        { "name": "CONTENTS_PUSHABLE", "type": "integer", "doc": "0x00400000 on build 13954591." },
+        { "name": "CONTENTS_NO_TELEPORT", "type": "integer", "doc": "0x00800000 on build 13954591." },
+        { "name": "CONTENTS_WALL_GRAB_CLIP", "type": "integer", "doc": "0x01000000 on build 13954591." },
+        { "name": "CONTENTS_TEAM_THREE", "type": "integer", "doc": "0x02000000 on build 13954591." },
+        { "name": "CONTENTS_AAS_SOLID", "type": "integer", "doc": "0x04000000 on build 13954591." },
+        { "name": "CONTENTS_AAS_OBSTACLE", "type": "integer", "doc": "0x08000000 on build 13954591." },
+        { "name": "CONTENTS_AAS_CLUSTER_PORTAL", "type": "integer", "doc": "0x10000000 on build 13954591." },
+        { "name": "CONTENTS_TEAM_FOUR", "type": "integer", "doc": "0x20000000 on build 13954591." },
+        { "name": "CONTENTS_NOCOVER", "type": "integer", "doc": "0x40000000 on build 13954591." },
+        { "name": "CONTENTS_DO_NOT_USE", "type": "integer", "doc": "0x80000000 on build 13954591." },
+        { "name": "CONTENTS_REMOVE_UTIL", "type": "integer", "doc": "0xEBFFFFFF on build 13954591." },
+        { "name": "MASK_SOLID", "type": "integer", "doc": "0x00100001 on build 13954591." },
+        { "name": "MASK_MONSTERSOLID", "type": "integer", "doc": "0x0010A011 on build 13954591." },
+        { "name": "MASK_PLAYERSOLID", "type": "integer", "doc": "0x00108409 on build 13954591." },
+        { "name": "MASK_PLAYERREPULSOR", "type": "integer", "doc": "0x00100409 on build 13954591." },
+        { "name": "MASK_NPCSOLID", "type": "integer", "doc": "0x00100011 on build 13954591." },
+        { "name": "MASK_PLAYERDEADSOLID", "type": "integer", "doc": "0x00100009 on build 13954591." },
+        { "name": "MASK_WATER", "type": "integer", "doc": "0x00000004 on build 13954591." },
+        { "name": "MASK_OPAQUE", "type": "integer", "doc": "0x00100003 on build 13954591." },
+        { "name": "MASK_PLAYERFOCUS", "type": "integer", "doc": "0x0030B8C3 on build 13954591." },
+        { "name": "MASK_FOCUSTRACKER", "type": "integer", "doc": "0x0030A8C3 on build 13954591." },
+        { "name": "MASK_SHOT", "type": "integer", "doc": "0x00103085 on build 13954591." },
+        { "name": "MASK_PROJECTILE", "type": "integer", "doc": "0x00103081 on build 13954591." },
+        { "name": "MASK_RADIUS_DAMAGE", "type": "integer", "doc": "0x00102881 on build 13954591." },
+        { "name": "MASK_THIRDPERSONCROSSHAIR", "type": "integer", "doc": "0x0012A401 on build 13954591." },
+        { "name": "MASK_AI_TRACE", "type": "integer", "doc": "0x00103487 on build 13954591." },
+        { "name": "MASK_AI_VISIBILITY", "type": "integer", "doc": "0x00001403 on build 13954591." },
+        { "name": "MASK_AI_SOLID", "type": "integer", "doc": "0x00100013 on build 13954591." },
+        { "name": "MASK_BOT_VISIBILITY", "type": "integer", "doc": "0x00000083 on build 13954591." },
+        { "name": "MASK_ALL", "type": "integer", "doc": "0xFFFFFFFF on build 13954591." },
+        { "name": "MASK_DEMON", "type": "integer", "doc": "0x00123095 on build 13954591." }
+      ]
+    }
+  ],
+  "api": [
+    {
+      "name": "physics.entities_near", "form": "field", "c": "l_entities_near",
+      "args": [
+        { "name": "center", "type": "vec3|entity", "doc": "A position or an entity." },
+        { "name": "radius", "type": "number", "doc": "Game units, 0 or more." }
+      ],
+      "returns": [
+        { "type": "entity[]", "doc": "every entity within the radius, nearest first" }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.idClip.ClipModelsTouchingBounds"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.entities_near(p,512)", "expect": "r[1]~=nil", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Returns the entities within a radius of a point, nearest first."
+    },
+    {
+      "name": "physics.overlap_box", "form": "field", "c": "l_overlap_box",
+      "args": [
+        { "name": "center", "type": "vec3|entity", "doc": "Center of the axis-aligned box." },
+        { "name": "half_extents", "type": "vec3", "doc": "Half-size along x, y and z in game units, each 0 or more." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "entity[]", "doc": "distinct entities whose clip models touch the box" }
+      ],
+      "opts": [
+        { "name": "content_mask", "type": "integer|string", "doc": "A 32-bit mask or a MASK_ or CONTENTS_ name, default all." },
+        { "name": "ignore", "type": "entity|entity[]", "doc": "One entity or an array to skip, defaulting to the start entity." },
+        { "name": "max_results", "type": "integer", "doc": "Result limit from 1 to 1024, default 256." }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.idClip.ClipModelsTouchingBounds", "snapmap.system.blockers_volumes"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.overlap_box(p,v*256)", "expect": "type(r)==\"table\" and #r>0", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Runs a synchronous KD-tree bounds query and returns every distinct entity touching an axis-aligned box."
+    },
+    {
+      "name": "physics.overlap_sphere", "form": "field", "c": "l_overlap_sphere",
+      "args": [
+        { "name": "center", "type": "vec3|entity", "doc": "Center of the sphere." },
+        { "name": "radius", "type": "number", "doc": "Game units, 0 or more." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "entity[]", "doc": "distinct entities touching the sphere, sorted nearest first" }
+      ],
+      "opts": [
+        { "name": "content_mask", "type": "integer|string", "doc": "A 32-bit mask or a MASK_ or CONTENTS_ name, default all." },
+        { "name": "ignore", "type": "entity|entity[]", "doc": "One entity or an array to skip, defaulting to the start entity." },
+        { "name": "max_results", "type": "integer", "doc": "Result limit from 1 to 1024, default 256." }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.idClip.ClipModelsTouchingBounds"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.overlap_sphere(p,256,{ignore={e}})", "expect": "type(r)==\"table\" and r[1]~=e", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Returns every distinct entity whose clip bounds intersect a sphere, sorted nearest first."
+    },
+    {
+      "name": "physics.sweep_capsule", "form": "field", "c": "l_sweep_capsule",
+      "args": [
+        { "name": "start_pos", "type": "vec3|entity", "doc": "Where the capsule sweep starts." },
+        { "name": "end_pos", "type": "vec3|entity", "doc": "Where the capsule sweep ends." },
+        { "name": "radius", "type": "number", "doc": "Capsule radius in game units, 0 or more." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "table[]", "doc": "array of { entity = entity, fraction = number (0 to 1 along the sweep), point = vec3, distance = number }, ordered by fraction" }
+      ],
+      "opts": [
+        { "name": "content_mask", "type": "integer|string", "doc": "A 32-bit mask or a MASK_ or CONTENTS_ name, default all." },
+        { "name": "ignore", "type": "entity|entity[]", "doc": "One entity or an array to skip, defaulting to the start entity." },
+        { "name": "max_results", "type": "integer", "doc": "Result limit from 1 to 1024, default 256." }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.world.traces"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.sweep_capsule(p+u*100,p-u*100,2)", "expect": "type(r)==\"table\"", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Sweeps a capsule synchronously from start_pos to end_pos and returns every entity hit along the segment in sweep order."
+    },
+    {
+      "name": "physics.trace", "form": "field", "c": "l_trace",
+      "args": [
+        { "name": "from", "type": "vec3|entity", "doc": "Where the line starts." },
+        { "name": "to", "type": "vec3|entity", "doc": "Where the line ends." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "table|nil", "doc": "The first hit with fraction, pos, position, point, normal, entity, body, joint, content_flags, surface_type, surface_flags, model_feature, trace_feature, local feature geometry and material when identifiable, or nil on a miss." }
+      ],
+      "opts": [
+        { "name": "mask", "type": "integer|string", "doc": "A 32-bit mask or a MASK_ or CONTENTS_ name." },
+        { "name": "ignore", "type": "entity|entity[]", "doc": "One entity or an array to skip, defaulting to the start entity." },
+        { "name": "radius", "type": "number", "doc": "Rim radius in game units for a thick line, exclusive with box bounds." },
+        { "name": "samples", "type": "integer", "doc": "Number of rim rays from 1 to 1024, default 8." },
+        { "name": "mins", "type": "vec3", "doc": "Local low corner, paired with maxs." },
+        { "name": "maxs", "type": "vec3", "doc": "Local high corner, paired with mins." }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "needs": ["ScriptTraceQuery", "PhysicsSetupBox", "PhysicsTranslate", "PhysicsContentsImmediate", "ClipTranslationModel"],
+      "covers": ["physics.world.traces", "physics.idClip.Translation", "physics.idCollisionModel.feature_queries"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=assert(fixture_entity('gravity_volume')):position(); p.y=p.y-300; p.z=48; if not net.is_client() then assert(e:set_position(p)); assert(e:set_velocity({0,0,0})) end; v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.trace(p+u*100,p-u*200,{ignore={e},mask='MASK_ALL'})", "expect": "r and r.pos==r.position and r.normal:length()>0 and r.fraction<1", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Traces a line, or a thick line, through the world and returns what it first hits."
+    },
+    {
+      "name": "sweep_body", "form": "method", "on": "entity", "c": "l_sweep_body",
+      "args": [
+        { "name": "to", "type": "vec3|entity", "doc": "Where the actor would finish." }
+      ],
+      "returns": [
+        { "type": "table|nil", "doc": "The same { position, normal, fraction, entity } table as trace; nil when the path is clear or cannot be tested" }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.world.traces"],
+      "probe": { "fixture": "arena_ai", "lua": "e=assert(first('ai')); p=e:position(); r=e:sweep_body(p+physics.vec3(0,0,8))", "expect": "r and r.fraction>=0 and r.fraction<=1", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idAI2", "limit": 1 }, "where": { "class": "idAI2" }, "field": "physics", "op": "exists" } },
+      "doc": "Sweeps a demon's body from where it stands to a point and returns what would stop it."
+    },
+    {
+      "name": "physics.ground_below", "form": "field", "c": "l_nav_ground",
+      "args": [
+        { "name": "position", "type": "vec3|entity", "doc": "A position or an entity." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "vec3|nil", "doc": "nil when there is no ground under it" }
+      ],
+      "opts": [
+        { "name": "mask", "type": "integer|string", "doc": "A 32-bit mask or a MASK_ or CONTENTS_ name." },
+        { "name": "ignore", "type": "entity|entity[]", "doc": "One entity or an array to skip, defaulting to the start entity." },
+        { "name": "raise", "type": "number", "doc": "Distance above the start." },
+        { "name": "depth", "type": "number", "doc": "Downward distance in game units." },
+        { "name": "min_up", "type": "number", "doc": "Minimum upward normal component from -1 to 1." }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["physics.world.traces"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.ground_below(p+u*128,{ignore=e,depth=512})", "expect": "r and r.z<p.z+128", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Returns the point on the ground below a position, found by tracing straight down."
+    },
+    {
+      "name": "physics.noting", "form": "field", "c": "l_noting",
+      "args": [],
+      "returns": [
+        { "type": "boolean" }
+      ],
+      "realm": "shared", "teardown": "none",
+      "covers": ["physics.world.notes"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.noting()", "expect": "type(r)=='boolean'", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Tells whether a development tool is listening for notes."
+    },
+    {
+      "name": "physics.note", "form": "field", "c": "l_note",
+      "args": [
+        { "name": "text", "type": "string", "doc": "Up to 4096 bytes." }
+      ],
+      "returns": [],
+      "realm": "shared", "teardown": "none",
+      "covers": ["physics.world.notes"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; physics.note('physics probe'); r=physics.noting()", "expect": "type(r)=='boolean'", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Hands one line of text to the development tool listening for notes, and does nothing when none listens."
+    },
+    {
+      "name": "physics.mask", "form": "field", "c": "l_mask",
+      "args": [
+        { "name": "name", "type": "integer|string" }
+      ],
+      "returns": [
+        { "type": "integer" }
+      ],
+      "realm": "shared", "teardown": "none",
+      "covers": ["physics.idlib.collision_constants"],
+      "probe": { "fixture": "room_entities", "lua": "e=assert(fixture_entity('drop_prop')); p=e:position(); v=physics.vec3(1,2,3); u=physics.vec3(0,0,1); a={pitch=0,yaw=0,roll=0}; r=physics.mask('CONTENTS_SOLID'); m=enum('contentMask_t')", "expect": "r==1 and physics.mask('MASK_SHOT')==m.MASK_SHOT", "frames": 3, "observe": { "read": "physics_state", "params": { "entity": "idSnapDroppable" }, "where": { "class": "idSnapDroppable" }, "field": "physics", "op": "exists" } },
+      "doc": "Resolves a name from enum(\"contentMask_t\") or enum(\"contentsFlags_t\"), MASK_ALL, MASK_DEMON or a 32-bit integer."
+    },
+    {
+      "name": "physics.try_travel", "form": "field", "c": "l_try_travel",
+      "args": [
+        { "name": "actor", "type": "entity", "doc": "A live player or AI actor." },
+        { "name": "pos", "type": "vec3", "doc": "Destination in world coordinates." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "boolean", "doc": "True after the whole move succeeds." },
+        { "type": "string|nil", "doc": "A failure reason such as blocked, gone or no_hull." }
+      ],
+      "opts": [
+        { "name": "angles", "type": "table", "doc": "Pitch, yaw and roll in degrees." },
+        { "name": "yaw", "type": "number", "doc": "Heading in degrees instead of angles." },
+        { "name": "velocity", "type": "vec3", "doc": "World velocity after travel." }
+      ],
+      "realm": "server", "teardown": "entity",
+      "needs": ["ScriptTraceQuery"],
+      "covers": ["physics.idPhysics.ClipTranslation"],
+      "probe": { "fixture": "room_entities", "lua": "p=first('player') ok=physics.try_travel(p,p:position())", "expect": "ok==true", "frames": 3 },
+      "doc": "Sweeps the destination hull and relinks the actor with optional facing and velocity in one call."
+    },
+    {
+      "name": "physics.mover_info", "form": "field", "c": "l_mover_info",
+      "args": [
+        { "name": "entity", "type": "entity", "doc": "A placed idMover." }
+      ],
+      "returns": [
+        { "type": "table|nil", "doc": "has_clip, no_push, synchronized, moving, blocked, position and angles, or nil for a missing or incompatible mover." }
+      ],
+      "realm": "server", "teardown": "none",
+      "covers": ["physics.idPhysics.GetClipModel"],
+      "probe": { "fixture": "room_entities", "lua": "m=first('idMover') info=physics.mover_info(m or first('player'))", "expect": "(m and info and info.position) or (not m and not info)", "frames": 3 },
+      "doc": "Reads a native mover's live pusher, motion and pose."
+    }
+  ]
+}

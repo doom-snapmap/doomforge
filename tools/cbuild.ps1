@@ -193,20 +193,6 @@ function Invoke-CbLink {
     $want = Get-CbLinkRecord $Command $Objects
     $need = -not (Test-Path $Output) -or -not (Test-Path $record) -or [System.IO.File]::ReadAllText($record) -ne $want
     if (-not $need) { Write-Host "[build] up to date: $Output"; return }
-    $outParent = Split-Path -Parent $Output
-    $outLeaf = Split-Path -Leaf $Output
-    if ($outParent -and (Test-Path -LiteralPath $outParent)) {
-        Get-ChildItem -LiteralPath $outParent -Filter "$outLeaf.prev*" -File -ErrorAction SilentlyContinue |
-            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
-    }
-    if (Test-Path -LiteralPath $Output) {
-        try {
-            $fs = [IO.File]::Open($Output, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-            $fs.Close()
-        } catch {
-            Move-Item -LiteralPath $Output -Destination "$Output.prev.$PID.$([DateTime]::UtcNow.Ticks)" -Force
-        }
-    }
     foreach ($r in $Remove) { Remove-Item $r -Force -ErrorAction SilentlyContinue }
     Remove-Item $record -Force -ErrorAction SilentlyContinue
     # The tool's arguments go through a response file: the object list of a large

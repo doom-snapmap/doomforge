@@ -1,0 +1,79 @@
+{
+  "doc": "Environment emitters, areas and customization colors.",
+  "namespaces": [
+    {
+      "name": "env_area", "global": false, "call": ":", "lua": "EnvironmentArea",
+      "doc": "A box of the world lit by one of this mod's environments, as environment_area returns it."
+    }
+  ],
+  "api": [
+    {
+      "name": "recolour", "form": "method", "on": "entity", "c": "l_recolour",
+      "args": [
+        { "name": "colours", "type": "table", "doc": "Regions primary, secondary, scratches, dirt and glow each take { r, g, b } with channels 0 to 1; pattern takes two such colours; seconds (0 to 3600) is the fade time." }
+      ],
+      "returns": [
+        { "type": "boolean|nil", "doc": "true when every colour parm was sent, false when the engine refused one, nil when the entity is gone or the game cannot be reached" }
+      ],
+      "realm": "server", "teardown": "entity",
+      "covers": ["render.snapmap.idSnapMapAction_SetColor", "render.system.material_override"],
+      "probe": { "fixture": "room_entities", "lua": "r=prop:recolour({primary={.1,.2,.3}})", "expect": "r==true", "frames": 3 },
+      "doc": "Changes the entity's customization colour regions (primary, secondary, pattern, scratches, dirt, glow), optionally fading over a number of seconds."
+    },
+    {
+      "name": "render.set_environment", "form": "field", "c": "l_set_environment",
+      "args": [
+        { "name": "name", "type": "string", "doc": "The name of one of this mod's environments (environments/<name>.decl)." },
+        { "name": "opts", "type": "table", "optional": true }
+      ],
+      "returns": [
+        { "type": "boolean|nil", "doc": "true when the environment is set, nil when it could not be (no room for another entity)" }
+      ],
+      "opts": [
+        { "name": "origin", "type": "vec3", "doc": "Emitter position, default world origin." },
+        { "name": "yaw", "type": "number", "doc": "Emitter heading in degrees, default zero." }
+      ],
+      "realm": "server", "teardown": "environment",
+      "covers": ["render.idPlayerViewCallbacks.BlendEnvironmentOverride", "render.idPlayerViewCallbacks.ClearEnvironmentOverride", "render.idPlayerViewCallbacks.PopEnvironmentOverride", "render.idPlayerViewCallbacks.PushEnvironmentOverride", "render.message.idClientGameMsg_CameraSetEnvironment", "render.message.idClientGameMsg_PlayerCameraSetEnvironment", "render.snapmap.idSnapMapAction_Camera_SetEnvironment", "render.snapmap.idSnapMapAction_PlayerCamera_SetEnvironment", "render.system.screen_overlay"],
+      "probe": { "fixture": "empty", "lua": "r=render.set_environment('probe_env'); ok=(r==true and render.environment()=='probe_env'); render.clear_environment()", "expect": "ok", "frames": 3 },
+      "doc": "Lays one of this mod's environments over the level's own lighting on every player's view, replacing the mod's previous environment."
+    },
+    {
+      "name": "render.environment_area", "form": "field", "c": "l_environment_area",
+      "args": [
+        { "name": "name", "type": "string", "doc": "The name of one of this mod's environments." },
+        { "name": "corner_a", "type": "vec3", "doc": "One corner of the box." },
+        { "name": "corner_b", "type": "vec3", "doc": "The opposite corner of the box." }
+      ],
+      "returns": [
+        { "type": "env_area|nil", "doc": "The area, or nil when the environment could not be applied." }
+      ],
+      "realm": "server", "teardown": "environment",
+      "covers": ["render.idRenderWorldLocal.AddEnvironmentArea", "render.message.idClientGameMsg_SetModuleEnvironment", "render.snapmap.idSnapMapAction_Module_SetEnvironment"],
+      "probe": { "fixture": "room_entities", "lua": "local h=render.environment_area('probe_env',{-300,-2000,100},{-200,-1900,300}); r=(h~=nil and h:remove()==true)", "expect": "r", "frames": 3 },
+      "doc": "Applies one of this mod's environments inside a box in the world and returns the area, whose remove() ends it."
+    },
+    {
+      "name": "render.clear_environment", "form": "field", "c": "l_clear_environment",
+      "args": [],
+      "returns": [
+        { "type": "boolean", "doc": "always true" }
+      ],
+      "realm": "server", "teardown": "environment",
+      "covers": ["render.idPlayerViewCallbacks.BlendEnvironmentOverride", "render.idPlayerViewCallbacks.ClearEnvironmentOverride", "render.idPlayerViewCallbacks.PopEnvironmentOverride", "render.idPlayerViewCallbacks.PushEnvironmentOverride"],
+      "probe": { "fixture": "empty", "lua": "r=render.clear_environment()", "expect": "r and render.environment()==nil", "frames": 3 },
+      "doc": "Removes the environment set with set_environment, blending the level's own lighting back."
+    },
+    {
+      "name": "env_area.remove", "form": "field", "c": "env_area_remove",
+      "args": [],
+      "returns": [
+        { "type": "boolean" }
+      ],
+      "realm": "server", "teardown": "environment",
+      "covers": ["render.idRenderWorldLocal.AddEnvironmentArea"],
+      "probe": { "fixture": "room_entities", "lua": "local h=assert(render.environment_area('probe_env',{-300,-2000,100},{-200,-1900,300})); r=(h:remove()==true and h:remove()==true)", "expect": "r", "frames": 3 },
+      "doc": "Ends the area so the level's own lighting returns inside its box."
+    }
+  ]
+}

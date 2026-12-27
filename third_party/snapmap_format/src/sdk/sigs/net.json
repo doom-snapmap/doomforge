@@ -1,0 +1,194 @@
+{
+  "doc": [
+    "Build 13954591 dual-renderer (VK & GL) signatures for",
+    "co-op lobby transport, peer mask resolution, and reliable game messaging."
+  ],
+  "signatures": [
+    {
+      "name": "NetLobbySendToPeers",
+      "doc": "idLobby::SendToPeers (vtable +0x50): sends gameMsgId + 0x33 to connected peers in peerMask, and when alsoLocal != 0 forwards locally to validator_manager->vtbl[+0x3D8].",
+      "pattern": [
+        "40 55 57 41 55 41 56 41 57 48 83 EC 30 4D 8B F8 44 8B EA 48 8B F9 45 84",
+        "C9 74 14 48 8B 0D ?? ?? ?? ?? 41 83 C9 FF 48 8B 01 FF 90 D8 03 00 00"
+      ],
+      "rva_vk": "0x180CD60",
+      "rva_gl": "0x180DB50"
+    },
+    {
+      "name": "NetLobbySendToUser",
+      "doc": "idLobby::SendToUser (vtable +0x58): sends to one lobbyUserID or loops back locally if peer < 0.",
+      "pattern": [
+        "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B 01 49 8B D9 41 8B F8",
+        "48 8B F1 FF 90 70 02 00 00 85 C0 78 3A 48 63 53 1C 44 8D 47 33"
+      ],
+      "rva_vk": "0x180CEE0",
+      "rva_gl": "0x180DCD0"
+    },
+    {
+      "name": "NetLobbyQueueReliable",
+      "doc": "idLobby::QueueReliableMessage worker (peer reliable queue; 8000-byte drop boundary).",
+      "pattern": [
+        "85 D2 0F 88 9A 06 00 00 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24",
+        "A8 B9 FF FF B8 58 47 00 00 E8 ?? ?? ?? ?? 48 2B E0"
+      ],
+      "rva_vk": "0x18093E0",
+      "rva_gl": "0x180A070"
+    },
+    {
+      "name": "NetPlayerPeerMask",
+      "doc": "idPlayer::GetPeerMask: loads publication_session_slot at +0x0D and game_manager_slot at +0x26, calls session->GetActingGameStateLobby (+0x340) and returns 1 << peerIndex (0 for local host).",
+      "pattern": [
+        "48 89 5C 24 10 57 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF",
+        "90 40 03 00 00 44 8B 43 08 48 8D 54 24 30 48 8B 0D ?? ?? ?? ?? 48 8B F8",
+        "E8 ?? ?? 5C FF 4C 8B 07 48 8B CF 48 8B 54 24 30 41 FF 90 70 02 00 00 8B",
+        "C8 33 C0 85 C9 78 08 B8 01 00 00 00 66 D3 E0"
+      ],
+      "rva_vk": "0xDD2180",
+      "rva_gl": "0xDD17C0"
+    },
+    {
+      "name": "NetGameIsServer",
+      "doc": "idGameLocal::IsServer: authoritative server/host check matching SendReliable.",
+      "pattern": [
+        "40 55 48 83 EC 40 83 3D ?? ?? ?? ?? 00 48 8B E9 0F 84 33 01 00 00 48 8B",
+        "0D ?? ?? ?? ?? 48 89 5C 24 50 48 89 74 24 58"
+      ],
+      "rva_vk": "0x398AE0",
+      "rva_gl": "0x3983F0"
+    },
+    {
+      "name": "NetGameSendReliable",
+      "doc": "idGameLocal::SendReliable: serializes an idClientGameMsg into reliableMsgBuffer and dispatches.",
+      "pattern": [
+        "48 89 5C 24 18 56 57 41 56 48 83 EC 70 83 3D ?? ?? ?? ?? 00 4C 8B F2 48",
+        "8B F1 74 36 48 8B 0D ?? ?? ?? ?? 48 8D 94 24 98 00 00 00 48 8B 01 FF 90"
+      ],
+      "rva_vk": "0xB36280",
+      "rva_gl": "0xB35950"
+    },
+    {
+      "name": "NetGameReceiveReliable",
+      "doc": "idGameLocal::NetReceiveReliable (vtable +0x18): reliable game message dispatcher.",
+      "pattern": [
+        "40 55 53 56 57 41 56 41 57 48 8D 6C 24 D1 48 81 EC 98 00 00 00 48 C7 45",
+        "D7 FE FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 17 45 8B F9"
+      ],
+      "rva_vk": "0xB367E0",
+      "rva_gl": "0xB35EB0"
+    },
+    {
+      "name": "NetLobbyHandleReliable",
+      "doc": "idLobby::HandleReliableMsg: handles 0x00..0x31 and >0x32 (game_id = wire - 0x33); wire byte 0x32 is unhandled and silently ignored by vanilla DOOM 2016 peers. First 20 bytes are clean position-independent pushes + lea rbp,[rsp-0x8080].",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 80 7F FF FF B8 80 81 00",
+        "00 E8 ?? ?? ?? ?? 48 2B E0 48 C7 44 24 48 FE FF FF FF 48 89 9C 24 D8 81",
+        "00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 70 80 00 00 4D 8B F8 4C 63",
+        "E2 48 8B F9 49 69 DC B8 04 00 00 48 8B B1 28 B7 00 00"
+      ],
+      "rva_vk": "0x1803B20",
+      "rva_gl": "0x1804720"
+    },
+    {
+      "name": "StartSteamVoiceCapture",
+      "pattern": [
+        "40 53 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 90 28 07 00",
+        "00 84 C0 0F 84 BA 00 00 00"
+      ],
+      "rva_vk": "0x1886230",
+      "rva_gl": "0x1884360"
+    },
+    {
+      "name": "NetLobbyAddUsers",
+      "doc": "AddUsers returns the accepted lobby users in the last argument.",
+      "pattern": "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 C0 B5 FF FF",
+      "rva_vk": "0x197E5C0",
+      "rva_gl": "0x1972C90"
+    },
+    {
+      "name": "NetLobbyRemoveUsers",
+      "doc": "RemoveUsers receives a list of lobby user IDs before compaction.",
+      "pattern": "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 10 DC FF FF",
+      "rva_vk": "0x19850C0",
+      "rva_gl": "0x1979790"
+    },
+    {
+      "name": "NetChallengeJoin",
+      "doc": "The co-op challenge calls this base join implementation at slot +0xA28.",
+      "pattern": "40 53 56 57 41 56 48 83 EC 58 41 0F B6 F1 4D 8B F0",
+      "rva_vk": "0x859470",
+      "rva_gl": "0x858300"
+    },
+    {
+      "name": "NetChatProcess",
+      "doc": "Process a received BroadcastTextChat on this machine.",
+      "pattern": [
+        "48 8B C4 57 41 56 41 57 48 81 EC 10 01 00 00 48 C7 44 24 30 FE FF FF FF",
+        "48 89 58 10 48 89 68 18"
+      ],
+      "rva_vk": "0xB29410",
+      "rva_gl": "0xB28AB0"
+    },
+    {
+      "name": "NetQueueClientMessage",
+      "doc": "QueueReliableClientGameMsg reads the message before relaying it to the other peers.",
+      "pattern": "48 85 D2 0F 84 C8 05 00 00 55 53 56 57 41 54 41 55",
+      "rva_vk": "0xB3AB90",
+      "rva_gl": "0xB3A260"
+    },
+    {
+      "name": "NetChatMembership",
+      "doc": "Local recipient group bits used by chat Process and the HUD.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ??",
+        "?? 84 C0 74 0E"
+      ],
+      "rva_vk": "0xDBEC90",
+      "rva_gl": "0xDBE2E0"
+    },
+    {
+      "name": "NetChatRecipients",
+      "doc": "Stock outgoing chat groups for this player and game mode.",
+      "pattern": "40 56 57 48 83 EC 28 48 8B F1 48 8B 0D",
+      "rva_vk": "0xDBEE30",
+      "rva_gl": "0xDBE480"
+    },
+    {
+      "name": "NetLocalHud",
+      "doc": "Get the local HUD for a player slot.",
+      "pattern": "48 83 EC 28 48 8B C1 83 FA FF 74 19 33 C9 48 05 F4 D4 49 00",
+      "rva_vk": "0x3931C0",
+      "rva_gl": "0x392A90"
+    },
+    {
+      "name": "NetSendChatText",
+      "doc": "SendChatText constructs BroadcastTextChat as the local user and calls SendReliable.",
+      "pattern": [
+        "40 55 56 57 48 81 EC D0 00 00 00 48 C7 44 24 28 FE FF FF FF 48 89 9C 24",
+        "F0 00 00 00"
+      ],
+      "rva_vk": "0x3B4DC0",
+      "rva_gl": "0x3B44E0"
+    },
+    {
+      "name": "NetBackendPump",
+      "doc": "Identify idLobbyBackendWin by slot +0x58 before reading its Steam lobby.",
+      "pattern": "40 55 41 54 41 55 41 56 41 57 48 8D AC 24 70 BB FF FF",
+      "rva_vk": "0x197AE80",
+      "rva_gl": "0x196F730"
+    },
+    {
+      "name": "NetDisconnectReason",
+      "doc": "Read the Steam lobby disconnect reason name.",
+      "pattern": "83 79 08 00 74 13 B8 01 00 00 00 48 8D 0D",
+      "rva_vk": "0x1AB94C0",
+      "rva_gl": "0x1AD3400"
+    },
+    {
+      "name": "NetChatAppend",
+      "doc": "Append to the HUD chat list. The pattern extends past this short thunk to distinguish it from four others.",
+      "pattern": "48 8B 49 18 48 85 C9 0F 85 ?? ?? ?? ?? C3 CC CC 40 53 B8 40 40 00 00",
+      "rva_vk": "0xE767B0",
+      "rva_gl": "0xE75CA0"
+    }
+  ]
+}

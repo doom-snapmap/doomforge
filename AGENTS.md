@@ -11,15 +11,15 @@ Standalone mod creation IDE, asset compiler, 7-layer offline idTech 6 verifier, 
 - **Zero end-user Python/pip setup.** Core `doomforge.exe` compiles with Visual Studio 2022 C++ Build Tools (`build.ps1`) and runs standalone on Windows 10/11 x64 using system WebView2 and D3D11 (`WARP` fallback on headless CI).
 - **Strict standalone isolation.** Doomforge has zero Workshop/Mod Store publishing surface and zero cross-process named pipes into or out of Snapmap+ (`Open in Doomforge`, `Reload in DOOM`, `publish`, `livelink`, `dap`). The sole boundary between Doomforge and Snapmap+ is a Format-2 mod folder on disk (`New Mod...`, `Open Mod...`, `Save`, `Save Mod As...`).
 - **Keep the agent skill in sync.** Whenever an MCP tool or CLI verb is added, renamed, or removed in `src/cli/`, update `snaphak-re/.agents/skills/doomforge/SKILL.md` in lockstep (enforced by `snaphak-re/tests/test_doomforge_skill_sync.py`).
-- **Zero-drift runtime parity.** Always compile Rule-46 mod packaging (`modbundle`, `SH_MB_RULES = 46`), SDK compilers (`sdk*`, `modlook`, `modprog`), unit slicing (`modunit`), 7-mode serving parity (`modserve` with `-DSH_MODSERVE_PURE`), archive indexing (`archive_index`, `modstock`), BCN/HDP decoders, and embedded Lua 5.4 directly from `third_party/snapmap-plus`. Never fork or duplicate `snapmap-plus` builder rules.
+- **Zero-drift runtime parity.** Always compile Rule-46 mod packaging (`modbundle`, `SH_MB_RULES = 46`), SDK compilers (`sdk*`, `modlook`, `modprog`), unit slicing (`modunit`), 7-mode serving parity (`modserve` with `-DSH_MODSERVE_PURE`), archive indexing (`archive_index`, `modstock`), BCN/HDP decoders, and embedded Lua 5.4 from the vendored `third_party/snapmap_format` slice (synced via `tools/sync_format_sdk.ps1`). Never fork or duplicate `snapmap-plus` builder rules.
 
 ## Commit format
 
-Follow `third_party/snapmap-plus/docs/contributing.md`: imperative subject line (no `<scope>:` prefix), followed by 1 to 3 short prose sentences (`<= 80` words) stating what changed and why. Push directly to `main` after `build.ps1` and `tests/run-tests.ps1` pass.
+Follow `snapmap-plus`'s contributing rules: imperative subject line (no `<scope>:` prefix), followed by 1 to 3 short prose sentences (`<= 80` words) stating what changed and why. Push directly to `main` after `build.ps1` and `tests/run-tests.ps1` pass.
 
 ## Architecture overview
 
-- `third_party/snapmap-plus/` -- pinned Git submodule supplying `libsnapmap_core` C sources and shared Studio UI tokens (`studio.css`, `decl_language.js`, `schema_slice.js`, `typed_inspector.js`, `timeline_canvas.js`).
+- `third_party/snapmap_format/` -- vendored pure Format-2/SDK/Lua 5.4/Zstd C slice and shared Studio UI tokens (`studio.css`, `decl_language.js`, `schema_slice.js`, `typed_inspector.js`, `page_keys.js`), synced via `tools/sync_format_sdk.ps1` with zero Git submodules.
 - `third_party/{cgltf,ufbx,stb,tinyexr,bc7enc_rdo,idjxr}/` -- vendored permissive single-file C/C++ codecs.
 - `src/core/` -- `libsnapmap_core` warm-archive wrapper, `.studio/` workspace authority, comment-preserving Concrete Syntax Tree (CST) parser & 3-way structural merger (`cook-state.json`), and transactional `undo.journal` + named-pipe co-editing bus.
 - `src/cook/` -- unified native DOOM 2016 compilers (`model/`, `image/`, `world/`, `light/`, `audio/`, `swf/`).

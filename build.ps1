@@ -40,12 +40,12 @@ if (Test-Path $wvLoaderDll) {
     Copy-Item -LiteralPath $wvLoaderDll -Destination (Join-Path $outDir "WebView2Loader.dll") -Force
 }
 
-$spSrc = Join-Path $here "third_party\snapmap-plus\src"
+$spSrc = Join-Path $here "third_party\snapmap_format\src"
 if (-not (Test-Path (Join-Path $spSrc "migrator\sources.txt"))) {
-    throw "third_party\snapmap-plus submodule is missing; run git submodule update --init --recursive"
+    throw "third_party\snapmap_format is missing; run tools\sync_format_sdk.ps1 -SourceRoot <snapmap-plus>"
 }
 
-# 1. libsnapmap_core (from third_party/snapmap-plus)
+# 1. libsnapmap_core (from vendored third_party/snapmap_format)
 $coreList = @(Get-Content (Join-Path $spSrc "migrator\sources.txt") | Where-Object { $_.Trim() -ne "" })
 $coreExtra = @(
     "backend/bcn.c",

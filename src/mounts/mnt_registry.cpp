@@ -81,6 +81,10 @@ extern "C" int df_mount_resolve_dir(char *out_dir, size_t cap)
     }
 
     std::vector<std::string> cands;
+    DWORD rn = GetEnvironmentVariableA("DOOMFORGE_ROOT", env_buf, (DWORD)sizeof(env_buf));
+    if (rn > 0 && rn < sizeof(env_buf)) {
+        cands.push_back(imp_join_path(env_buf, "mounts"));
+    }
     cands.push_back("mounts");
     std::string exe_dir;
     if (mnt_exe_dir(&exe_dir)) {

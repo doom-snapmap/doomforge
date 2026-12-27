@@ -178,56 +178,54 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   <div class="rz rz-bl" data-hit="bottomleft"></div>
   <div class="rz rz-br" data-hit="bottomright"></div>
 
-  <!-- 1. Menubar: brand, app menus, centered command palette trigger, workspace actions, window controls -->
-  <header class="menubar df-menubar" id="topCommandBar">
-    <div class="df-brand-mark" aria-hidden="true">
-      <svg class="ui-icon"><use href="#icon-hammer"></use></svg>
-    </div>
+  <!-- 1. Menubar: exact Snapmap+ org logo, brand, menus, and window controls -->
+  <header class="menubar" id="topCommandBar">
+    <img class="icon" id="brandOrgLogo" alt="" src="data:image/jpeg;base64,/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIAEAAQAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APCwKdilAqaCEzShAcZ6k9h3NaGYkdpcSpujgldT3VCRT/sF3/z6T/8Afs1Zms5rhldECxBcRhnAO3t19etRHS5/7qf9/F/xquWXYj2kO5Wlt5YSBLE8ZPTepGaZivRvA+gaRqvh/WdM1K4sLW9meL7PPL5bSJg5O3JB5xg4I61p+JvhUbPQtOXQ7aW9vw+25lEgAcH+LaTgDOBx26+tRezsy1qro8lIpMVr69oN54d1V9OvhH5yKGzG+4EHof8A9dZZFMBR1q2P3EAX/lpKMn2T/wCv/SoYEVnLP/q0G5v8PxoMjSytI3VjmmtxPY7Cz0zTtbhntBdLbanFdMIww4lQ4VV/Aj8M12K/DDRhZhHubpp8cyhgBn/dx0/zmvMUuls/EYuXDFIbvewU4JAbJAr0ePULaXQGkS9vRYSRPOSbofaFcH/VqcY24HT/AGhXo0XCSd1qj53HLEU3H2c2kzltV8KwaVol4wMl7eCUIWiiO23UEkljzjIHfHFbXw1l1nTYJtWvNRa18N26nzFnyyyHphB257jqeOe13wbq0J8WahBNcahp91dTiWKCQDEigE7HDA846dDjoah+Jkeo6nZaa1hBcixV5I2s0ixskViNxC9iM47enWuCvJOfKlZHt4SM40lKcrt6mh4s0/wrq3hi/wDGMcNxPLcwqEZHI2SZCgkdBg4BzxxxzXjJr1v4VS6haW+padd2kyRfLNEJoyqlujDkd8LXnnieS/n8Q3VxqVj9iuZmDmEIVAGMAjPXp19c1kux0vuZcTAEo/3H4Pt6GrNlp9zdzyRQwvK0S73RPvbQQCR69apirtrd3FrIl1bTPFcQ8b0ODjoD/SrjZPUzqczi+Xc0/E2jSaRqEZZnK3UQuFDrtZd2cqw7EGuj8IWdvbeGr7VLmC1vWBUxxEb3jIJ6jtnsO9Ja61a68JdD19vmEh+yXp+8hJ4yfQ8c9/1qKO31zwNBdO9jbT2kzqryNhgQCccA5AOe4r0IQjGXOtvyPCq1alSl7Cek7ry5lfozodI1SHxBBLqktjbQXdu6Mtw/ynCsDjfjv06eoqh4q8ZazpNtYW9vdCK+lVric+WpCKxOxBkdhxn296wtc8a/bLe5sbCzjhs5gvzOv7zIIOc59RxV/RLhPHGlvo+po5vrZN1vfBN2B6Of8ev1Fc2KlGTTWtt2d2W0qlOMuZcqb0W9tDe+H2v65rjX02pXXnQxBVjHlqvzHJPKgdgPzrznxRNqkuvzprE6TXcOIyyY246gDAHHP1rvNSfRvD3hS60CHVTBfJGJGMYId5Dg9umcAYzkDFeWO7yOXdmdyclmOSa5Vvc9NjRUkb+W4bGR0I9R3FRA07NUI0PMu9oWOIyx4wr+QGJHbnGav6pq+papc/aHtZo5GiWOYKjFZNuCMqR7A46ZFc/06Gl59TVqpJK1zJ0KbkpNao7Pw5HpSaTqWpa7p4l+zNGFUJsPORgLwDz61r6l41s7DQ7NvDq2sLyPmS3MeCg75A4zkV5nj3pRWbV3dmq0VkaWt6vLrmqSX00ccbuANqDjAGB9TWcaC1MLZpgf/9k=">
     <div class="brand">Doomforge</div>
 
     <div class="app-menus" id="appMenus">
       <div class="menu">
         <button type="button" class="menu-label" id="menuBtnFile" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
         <div class="menu-popup df-menu-popup" id="menu-file" role="menu" hidden>
-          <button type="button" id="menuFileNewMod" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-plus"></use></svg><span>New Mod...</span></button>
-          <button type="button" id="menuFileOpenMod" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-open"></use></svg><span>Open Mod...</span></button>
-          <button type="button" id="menuFileImportAsset" role="menuitem"><svg class="ui-icon"><use href="#icon-download"></use></svg><span>Import Asset...</span></button>
+          <button type="button" id="menuFileNewMod" role="menuitem"><span>New Mod...</span></button>
+          <button type="button" id="menuFileOpenMod" role="menuitem"><span>Open Mod...</span></button>
+          <button type="button" id="menuFileImportAsset" role="menuitem"><span>Import Asset...</span></button>
           <div class="menu-sep"></div>
-          <button type="button" id="menuFileSave" role="menuitem"><svg class="ui-icon"><use href="#icon-save"></use></svg><span>Save</span><span class="menu-count">Ctrl+S</span></button>
-          <button type="button" id="menuFileSaveAs" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-plus"></use></svg><span>Save Mod As...</span><span class="menu-count">Ctrl+Shift+S</span></button>
-          <button type="button" id="menuFileOpenFolder" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-open"></use></svg><span>Open Mod Folder</span></button>
+          <button type="button" id="menuFileSave" role="menuitem"><span>Save</span><span class="menu-count">Ctrl+S</span></button>
+          <button type="button" id="menuFileSaveAs" role="menuitem"><span>Save Mod As...</span><span class="menu-count">Ctrl+Shift+S</span></button>
+          <button type="button" id="menuFileOpenFolder" role="menuitem"><span>Open Mod Folder</span></button>
           <div class="menu-sep"></div>
-          <button type="button" id="menuFileUndo" role="menuitem"><svg class="ui-icon"><use href="#icon-undo-2"></use></svg><span>Undo</span><span class="menu-count">Ctrl+Z</span></button>
-          <button type="button" id="menuFileRedo" role="menuitem"><svg class="ui-icon"><use href="#icon-redo-2"></use></svg><span>Redo</span><span class="menu-count">Ctrl+Y</span></button>
+          <button type="button" id="menuFileUndo" role="menuitem"><span>Undo</span><span class="menu-count">Ctrl+Z</span></button>
+          <button type="button" id="menuFileRedo" role="menuitem"><span>Redo</span><span class="menu-count">Ctrl+Y</span></button>
         </div>
       </div>
 
       <div class="menu">
         <button type="button" class="menu-label" id="menuBtnTools" data-menu="tools" aria-haspopup="menu" aria-expanded="false">Tools</button>
         <div class="menu-popup df-menu-popup" id="menu-tools" role="menu" hidden>
-          <button type="button" id="menuToolsVerify" role="menuitem"><svg class="ui-icon"><use href="#icon-circle-check"></use></svg><span>Verify Mod</span><span class="menu-count">Ctrl+Shift+B</span></button>
-          <button type="button" id="menuToolsSim" role="menuitem"><svg class="ui-icon"><use href="#icon-activity"></use></svg><span>Run Co-op Simulator</span><span class="menu-count">F5</span></button>
+          <button type="button" id="menuToolsVerify" role="menuitem"><span>Verify Mod</span><span class="menu-count">Ctrl+Shift+B</span></button>
+          <button type="button" id="menuToolsSim" role="menuitem"><span>Run Co-op Simulator</span><span class="menu-count">F5</span></button>
           <div class="menu-sep"></div>
-          <button type="button" id="menuToolsBudget" role="menuitem"><svg class="ui-icon"><use href="#icon-sliders"></use></svg><span>Budget &amp; Engine Pools...</span></button>
-          <button type="button" id="menuToolsBakeIcon" role="menuitem"><svg class="ui-icon"><use href="#icon-sticker"></use></svg><span>Bake Toybox Icon</span></button>
-          <button type="button" id="menuToolsContactSheet" role="menuitem"><svg class="ui-icon"><use href="#icon-layout-grid"></use></svg><span>Export Contact Sheet</span></button>
-          <button type="button" id="menuToolsDcc" role="menuitem"><svg class="ui-icon"><use href="#icon-external-link"></use></svg><span>DCC Integrations...</span></button>
+          <button type="button" id="menuToolsBudget" role="menuitem"><span>Budget &amp; Engine Pools...</span></button>
+          <button type="button" id="menuToolsBakeIcon" role="menuitem"><span>Bake Toybox Icon</span></button>
+          <button type="button" id="menuToolsContactSheet" role="menuitem"><span>Export Contact Sheet</span></button>
+          <button type="button" id="menuToolsDcc" role="menuitem"><span>DCC Integrations...</span></button>
         </div>
       </div>
 
       <div class="menu">
         <button type="button" class="menu-label" id="menuBtnView" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
         <div class="menu-popup df-menu-popup" id="menu-view" role="menu" hidden>
-          <button type="button" id="menuViewPalette" role="menuitem"><svg class="ui-icon"><use href="#icon-search"></use></svg><span>Command Palette...</span><span class="menu-count">Ctrl+K</span></button>
+          <button type="button" id="menuViewPalette" role="menuitem"><span>Command Palette...</span><span class="menu-count">Ctrl+K</span></button>
           <div class="menu-sep"></div>
-          <button type="button" id="menuViewExplorer" role="menuitemcheckbox" aria-checked="true"><svg class="ui-icon"><use href="#icon-panel-left"></use></svg><span>Explorer</span><span class="menu-count">Ctrl+B</span></button>
-          <button type="button" id="menuViewViewport" role="menuitemcheckbox" aria-checked="true"><svg class="ui-icon"><use href="#icon-box"></use></svg><span>3D Viewport</span></button>
-          <button type="button" id="menuViewProblems" role="menuitemcheckbox" aria-checked="false"><svg class="ui-icon"><use href="#icon-panel-bottom"></use></svg><span>Bottom Dock</span><span class="menu-count">Ctrl+J</span></button>
+          <button type="button" id="menuViewExplorer" role="menuitemcheckbox" aria-checked="true"><span>Explorer</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+B</span></button>
+          <button type="button" id="menuViewViewport" role="menuitemcheckbox" aria-checked="true"><span>3D Viewport</span><span class="df-menu-check" aria-hidden="true"></span></button>
+          <button type="button" id="menuViewProblems" role="menuitemcheckbox" aria-checked="false"><span>Bottom Dock</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+J</span></button>
           <div class="menu-sep"></div>
-          <button type="button" id="menuViewResetCam" role="menuitem"><svg class="ui-icon"><use href="#icon-rotate-ccw"></use></svg><span>Reset 3D Camera</span></button>
-          <button type="button" id="menuViewTurntable" role="menuitemcheckbox" aria-checked="false"><svg class="ui-icon"><use href="#icon-orbit"></use></svg><span>Turntable Orbit</span></button>
-          <button type="button" id="menuViewResetLayout" role="menuitem"><svg class="ui-icon"><use href="#icon-layout-grid"></use></svg><span>Reset Layout</span></button>
-          <button type="button" id="menuViewTheme" role="menuitem"><svg class="ui-icon"><use href="#icon-monitor"></use></svg><span>Switch Theme</span></button>
+          <button type="button" id="menuViewResetCam" role="menuitem"><span>Reset 3D Camera</span></button>
+          <button type="button" id="menuViewTurntable" role="menuitemcheckbox" aria-checked="false"><span>Turntable Orbit</span><span class="df-menu-check" aria-hidden="true"></span></button>
+          <button type="button" id="menuViewResetLayout" role="menuitem"><span>Reset Layout</span></button>
+          <button type="button" id="menuViewTheme" role="menuitem"><span>Switch Theme</span></button>
         </div>
       </div>
 
@@ -236,22 +234,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       </div>
     </div>
 
-    <div class="df-menubar-center">
-      <button type="button" class="df-cmdk-trigger" id="btnCommandPalette" title="Search files, assets, and commands (Ctrl+K)">
-        <svg class="ui-icon"><use href="#icon-search"></use></svg>
-        <span class="df-cmdk-trigger-text">Search or run command...</span>
-        <kbd class="df-kbd">Ctrl+K</kbd>
-      </button>
-    </div>
-
-    <div class="df-menubar-right">
-      <button type="button" class="btn st-btn ghost df-active-mod-btn" id="btnActiveMod" title="Switch active mod workspace">
-        <span id="activeModLabel">No Mod Open</span>
-        <svg class="ui-icon df-caret-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
-      </button>
-      <button type="button" class="btn st-btn" id="btnSaveTop" title="Save active file (Ctrl+S)">Save</button>
-      <button type="button" class="btn st-btn primary" id="btnVerify" title="Run offline mod verification and co-op script check (Ctrl+Shift+B)">Verify</button>
-    </div>
+    <div class="spacer"></div>
 
     <div class="win-controls" id="winControls">
       <button type="button" class="win-btn icon-button" id="winMin" title="Minimize" aria-label="Minimize">
@@ -546,7 +529,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="df-dock-tabs" role="tablist" aria-label="Bottom dock">
           <button type="button" class="df-dock-tab active" id="dockTabProblems" data-dock-tab="problems" role="tab" aria-selected="true">
             <svg class="ui-icon"><use href="#icon-triangle-alert"></use></svg><span>Problems</span>
-            <span class="df-problems-summary" id="problemsSummaryText">Click Verify to check mod</span>
+            <span class="df-problems-summary" id="problemsSummaryText"></span>
           </button>
           <button type="button" class="df-dock-tab" id="dockTabOutput" data-dock-tab="output" role="tab" aria-selected="false">
             <svg class="ui-icon"><use href="#icon-terminal"></use></svg><span>Build Output</span>
@@ -565,6 +548,11 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           </select>
           <button type="button" class="btn st-btn small" id="btnFixAll" hidden title="Apply all safe automatic fixes">Fix All</button>
           <button type="button" class="btn st-btn small" id="btnClearOutput" hidden>Clear</button>
+          <button type="button" class="df-cmdk-trigger" id="btnCommandPalette" title="Search files, game assets, views, and commands (Ctrl+K)">
+            <svg class="ui-icon"><use href="#icon-search"></use></svg>
+            <span class="df-cmdk-trigger-text">Search or run command...</span>
+            <kbd class="df-kbd">Ctrl+K</kbd>
+          </button>
           <button type="button" class="df-icon-btn" id="btnToggleProblems" aria-expanded="false" aria-controls="dockPanes" title="Toggle bottom dock (Ctrl+J)" aria-label="Toggle bottom dock">
             <svg class="ui-icon" id="problemsCaretSvg"><use href="#icon-chevron-up"></use></svg>
           </button>
@@ -573,7 +561,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
       <div class="df-dock-panes" id="dockPanes">
         <div class="df-problems-list" id="problemsList" role="region" aria-label="Verification diagnostics">
-          <div class="list-empty">Click Verify (Ctrl+Shift+B) to check declarations, assets, budgets, and co-op scripts.</div>
+          <div class="list-empty">Use Tools &gt; Verify Mod (Ctrl+Shift+B) to check declarations, assets, budgets, and co-op scripts.</div>
         </div>
         <div class="df-output-log" id="buildOutputLog" role="log" aria-label="Build output" hidden></div>
         <div class="df-debugger" id="coopSimPane" hidden>
@@ -611,10 +599,11 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     <div class="df-cmdk-input-row">
       <svg class="ui-icon"><use href="#icon-search"></use></svg>
       <input type="text" id="cmdkInput" placeholder="Search files, game assets, views, and commands..." autocomplete="off" spellcheck="false" aria-label="Command palette search" aria-controls="cmdkList">
-      <kbd class="df-kbd">Esc</kbd>
+      <button type="button" class="btn icon icon-button df-cmdk-close" id="btnCloseCmdk" title="Close" aria-label="Close command palette">
+        <svg class="ui-icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+      </button>
     </div>
     <div class="df-cmdk-list" id="cmdkList" role="listbox"></div>
-    <div class="df-cmdk-foot"><span><kbd class="df-kbd">Up</kbd><kbd class="df-kbd">Down</kbd> navigate</span><span><kbd class="df-kbd">Enter</kbd> run</span><span id="cmdkCount"></span></div>
   </div>
 </div>
 
@@ -626,7 +615,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="newModModalTitle">New Mod</h2></div>
         <div class="st-modal-sub">Create a standalone DOOM 2016 mod workspace with starter declarations and script.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseNewMod" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseNewMod" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="df-form-group">
@@ -677,7 +666,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="openModModalTitle">Open Mod</h2></div>
         <div class="st-modal-sub">Select a local mod from your Snapmap+ mods folder or enter any folder path on disk.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseOpenMod" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseOpenMod" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="st-section">
@@ -715,7 +704,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="saveModAsModalTitle">Save Mod As</h2></div>
         <div class="st-modal-sub">Save a copy of the active mod folder to any path on disk.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseSaveModAs" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseSaveModAs" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="st-section">
@@ -749,7 +738,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="importAssetModalTitle">Import Asset</h2></div>
         <div class="st-modal-sub">Import 3D models, rooms, textures, audio, or assets from local game installs into the active mod.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseImportAsset" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseImportAsset" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="st-section">
@@ -816,7 +805,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="budgetModalTitle">Budget &amp; Engine Pools</h2></div>
         <div class="st-modal-sub">SnapMap 5-meter HUD projection and physical engine pool margins for the active mod.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseBudget" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseBudget" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="st-section">
@@ -868,7 +857,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="dccModalTitle">DCC Integrations</h2></div>
         <div class="st-modal-sub">Optional live-export bridges for Blender and TrenchBroom.</div>
       </div>
-      <button type="button" class="btn icon" id="btnCloseDcc" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+      <button type="button" class="btn icon icon-button" id="btnCloseDcc" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
     <div class="st-modal-body">
       <div class="st-section">
@@ -916,7 +905,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <h2 class="settings-pane-title" id="settingsSectionTitle">Appearance</h2>
           <div class="settings-pane-sub" id="settingsSectionSub">Configure Studio theme and workspace layout behavior.</div>
         </div>
-        <button type="button" class="btn icon icon-button settings-close-btn" id="settingsCloseBtn" title="Close (Esc)" aria-label="Close settings">
+        <button type="button" class="btn icon icon-button settings-close-btn" id="settingsCloseBtn" title="Close" aria-label="Close settings">
           <svg class="ui-icon" aria-hidden="true"><use href="#icon-x"></use></svg>
         </button>
       </div>
@@ -1093,18 +1082,30 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 <!-- Modal 7: Lightweight Path Prompt (New File) -->
 <div class="modal-overlay" id="pathPromptModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="pathPromptTitle">
-  <div class="modal">
-    <div class="modal-title" id="pathPromptTitle">New File</div>
-    <label for="pathPromptInput" id="pathPromptLabel">Relative path in mod</label>
-    <input type="text" id="pathPromptInput" class="mono" placeholder="entities/new_asset.decl">
-    <div class="modal-actions">
-      <button type="button" class="btn st-btn" id="btnCancelPathPrompt">Cancel</button>
-      <button type="button" class="btn st-btn primary" id="btnConfirmPathPrompt">Create</button>
+  <div class="modal st-modal df-modal-small">
+    <div class="st-modal-head">
+      <div class="st-modal-heading">
+        <div class="st-modal-titlerow"><h2 class="st-modal-title" id="pathPromptTitle">New File</h2></div>
+      </div>
+      <button type="button" class="btn icon icon-button" id="btnClosePathPrompt" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+    </div>
+    <div class="st-modal-body">
+      <div class="df-form-group">
+        <label for="pathPromptInput" id="pathPromptLabel">Relative path in mod</label>
+        <input type="text" id="pathPromptInput" class="mono" placeholder="entities/new_asset.decl">
+      </div>
+    </div>
+    <div class="st-modal-foot">
+      <div class="st-modal-status"></div>
+      <div class="st-modal-foot-actions">
+        <button type="button" class="btn st-btn" id="btnCancelPathPrompt">Cancel</button>
+        <button type="button" class="btn st-btn primary" id="btnConfirmPathPrompt">Create</button>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- Shared Snapmap+ Studio JS modules served from third_party/snapmap-plus/src/ui/webview/ -->
+<!-- Shared Snapmap+ Studio JS modules served from third_party/snapmap_format/src/ui/webview/ -->
 <script src="/shared/schema_slice.js"></script>
 <script src="/shared/decl_language.js"></script>
 <script src="/shared/typed_inspector.js"></script>

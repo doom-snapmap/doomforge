@@ -1,0 +1,924 @@
+{
+  "doc": [],
+  "signatures": [
+    {
+      "name": "VfSurfaceProxyDestroy",
+      "doc": "Release displaced material parameter copies once the proxy has left the renderer.",
+      "pattern": [
+        "41 56 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 89 6C 24",
+        "48 48 89 74 24 50 48 89 7C 24 58 48 8B D9 48 8B 49 08"
+      ],
+      "rva_vk": "0x19A0360",
+      "rva_gl": "0x1994B70",
+      "detours": [
+        { "in": "backend/vanilla_surface.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfSpawnCommandDestroy",
+      "doc": "Dispose remaining spawn sources before the influence command drops its lookup tables.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 8B D9 48",
+        "8D 05 ?? ?? ?? ?? 48 89 01 48 81 C1 D8 00 00 00 E8 ?? ?? ?? ?? 90 48 8D",
+        "8B A8 00 00 00"
+      ],
+      "rva_vk": "0xE83ED0",
+      "rva_gl": "0xE83390",
+      "detours": [
+        { "in": "backend/vanilla_spawn.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfSpawnRemoveSource",
+      "doc": "Native remove by source identifier, including children and entity links.",
+      "pattern": "48 89 74 24 10 57 48 83 EC 20 8B B1 C4 00 00 00",
+      "rva_vk": "0xE861A0",
+      "rva_gl": "0xE856C0"
+    },
+    {
+      "name": "VfIkCreate",
+      "doc": "Create the eight clip slots of a rig for one clip world.",
+      "pattern": [
+        "48 89 5C 24 10 57 48 83 EC 20 48 8B F9 B9 90 02 00 00 E8 ?? ?? ?? ?? 48",
+        "89 44 24 30"
+      ],
+      "rva_vk": "0x1A1DEA0",
+      "rva_gl": "0x1A39DD0",
+      "detours": [
+        { "in": "backend/vanilla_ik.c", "steal": 18 }
+      ]
+    },
+    {
+      "name": "VfIkDestroy",
+      "doc": "Retire the rig table before native destruction clears its clip slots.",
+      "pattern": [
+        "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83",
+        "EC 20 BE 08 00 00 00"
+      ],
+      "rva_vk": "0x1A1DDA0",
+      "rva_gl": "0x1A39CD0",
+      "detours": [
+        { "in": "backend/vanilla_ik.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfIkRemove",
+      "doc": "Remove one rig slot through the native deferred clip queue.",
+      "pattern": [
+        "48 83 EC 28 83 FA 07 77 2E 48 89 5C 24 20 48 63 C2 48 8D 1C 80 48 C1 E3",
+        "04 48 03 D9"
+      ],
+      "rva_vk": "0x1A1DF50",
+      "rva_gl": "0x1A39E80"
+    },
+    {
+      "name": "VfClipShutdown",
+      "doc": "Return the last attached rig clips before the final drain shuts down the trace cache.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 0B 48 85 C9",
+        "74 0A"
+      ],
+      "rva_vk": "0x1632930",
+      "rva_gl": "0x16337B0",
+      "detours": [
+        { "in": "backend/vanilla_ik.c", "steal": 18, "relocates": "0xD" }
+      ],
+      "checks": [
+        { "call_at": "0xD", "target": "VfClipDrain" }
+      ]
+    },
+    {
+      "name": "VfClipDrain",
+      "doc": "Drain deferred clip deletes with a live trace cache.",
+      "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 89 E8 00 04 00",
+      "rva_vk": "0x162AEB0",
+      "rva_gl": "0x162BF50"
+    },
+    {
+      "name": "VfSurfaceCommit",
+      "doc": "Preserve distinct destination material parameters on repeated model commits.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48 48 89 74 24",
+        "50 48 8B F9 48 63 B1 E8 0A 00 00"
+      ],
+      "rva_vk": "0x15D7ED0",
+      "rva_gl": "0x15D9150",
+      "detours": [
+        { "in": "backend/vanilla_surface.c", "steal": 15 }
+      ],
+      "checks": [
+        { "call_at": "0x121", "target": "VfSurfaceAssign" }
+      ]
+    },
+    {
+      "name": "VfSurfaceAssign",
+      "doc": "Copy material parameter keys and values into an existing native list.",
+      "pattern": [
+        "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 48 63 5A",
+        "08"
+      ],
+      "rva_vk": "0x15B8260",
+      "rva_gl": "0x15B9110"
+    },
+    {
+      "name": "VfHotBoxDestroy",
+      "doc": "Retire geometry views after the model ends its three vertex buffers and index buffer.",
+      "pattern": [
+        "41 56 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 89 6C 24",
+        "48 48 89 74 24 50 48 89 7C 24 58 4C 8B F1 48 8D 05 ?? ?? ?? ?? 48 89 01",
+        "48 8D B9 90 0E 00 00 48 8D 99 90 0E 00 00 BE 03 00 00 00 83 3F 00 7D 09",
+        "48 8B CB E8 ?? ?? ?? ?? 90 48 8B CB E8 ?? ?? ?? ?? 90 48 83 C3 ?? 48 83",
+        "C7 ?? 48 83 EE 01 75 DB 49 8D 8E ?? 0F 00 00 E8 ?? ?? ?? ?? 90 49 8D 8E",
+        "?? 0F 00 00"
+      ],
+      "rva_vk": "0x15DB350",
+      "rva_gl": "0x15DC400",
+      "detours": [
+        { "in": "backend/vanilla_hotbox.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfHotBoxBuild",
+      "doc": "Resizing the box replaces a borrowed surface with a new geometry wrapper.",
+      "pattern": [
+        "48 8B C4 55 41 54 41 55 41 56 41 57 48 8D A8 58 FE FF FF 48 81 EC 80 02",
+        "00 00 48 C7 45 00 FE FF FF FF 48 89 58 10 48 89 70 18 48 89 78 20 0F 29",
+        "70 C8 0F 29 78 B8 44 0F 29 40 A8 44 0F 29 48 98 44 0F 29 50 88 44 0F 29",
+        "98 78 FF FF FF 44 0F 29 A0 68 FF FF FF 44 0F 29 A8 58 FF FF FF 44 0F 29",
+        "B0 48 FF FF FF 44 0F 29 B8 38 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48",
+        "89 85 D0 00 00 00 48 8B F1"
+      ],
+      "rva_vk": "0x15DB740",
+      "rva_gl": "0x15DC7F0",
+      "detours": [
+        { "in": "backend/vanilla_hotbox.c", "steal": 19 }
+      ]
+    },
+    {
+      "name": "VfVtQueueInit",
+      "doc": "Queue reset replaces both page storage and its private feedback sort job.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 40 48 63 FA 48 8B D9 48 8B 51 10 48 85 D2 74",
+        "13 48 8B 0D ?? ?? ?? ?? 41 B8 80 00 00 00 48 8B 01"
+      ],
+      "rva_vk": "0x17E1900",
+      "rva_gl": "0x17E27B0",
+      "detours": [
+        { "in": "backend/vanilla_vt.c", "steal": 16 }
+      ]
+    },
+    {
+      "name": "VfVtPoolInit",
+      "doc": "Physical texture pool reset initializes both of its page queues.",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 90 BF FF FF B8 70 41 00",
+        "00 E8 ?? ?? ?? ?? 48 2B E0 48 C7 45 50 FE FF FF FF"
+      ],
+      "rva_vk": "0x17DF700",
+      "rva_gl": "0x17E0580"
+    },
+    {
+      "name": "VfSuitDestroy",
+      "doc": "The environment suit destructor drops its private state machine before sized deletion.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 89 74 24",
+        "48 48 8B D9 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8D 35"
+      ],
+      "rva_vk": "0xB835C0",
+      "rva_gl": "0xB82770",
+      "detours": [
+        { "in": "backend/vanilla_suit.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfSuitBuild",
+      "doc": "The environment suit constructor defines its state callbacks and transition list.",
+      "pattern": [
+        "48 89 4C 24 08 56 57 41 56 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89",
+        "5C 24 60 48 89 6C 24 68 48 8B F1 E8"
+      ],
+      "rva_vk": "0xB82BA0",
+      "rva_gl": "0xB81D50"
+    },
+    {
+      "name": "VfSuitDelete",
+      "doc": "The wrapper calls the environment suit destructor and its native sized delete.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 20 8B DA 48 8B F9 E8 ?? ?? ?? ?? F6 C3 01 74",
+        "0D BA 98 0B 00 00"
+      ],
+      "rva_vk": "0xB83790",
+      "rva_gl": "0xB82990"
+    },
+    {
+      "name": "VfRenderWorldDestroy",
+      "doc": "Return from native world destruction after the renderer has retired the model list.",
+      "pattern": [
+        "40 57 41 54 41 55 41 56 41 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48",
+        "89 5C 24 60 48 89 6C 24 68 48 89 74 24 70 48 8B D9 48 8D 05 ?? ?? ?? ??",
+        "48 89 01 48 8B 0D"
+      ],
+      "rva_vk": "0x1906EF0",
+      "rva_gl": "0x18FC950",
+      "detours": [
+        { "in": "backend/vanilla_flares.c", "steal": 14 }
+      ]
+    },
+    {
+      "name": "VfFlareDestroy",
+      "doc": "The deleting destructor discards the model but omits its geometry array.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 20 8B DA 48 8B F9 E8 ?? ?? ?? ?? F6 C3 01 74",
+        "0D BA F0 0E 00 00"
+      ],
+      "rva_vk": "0x1931C30",
+      "rva_gl": "0x19265B0",
+      "detours": [
+        { "in": "backend/vanilla_flares.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfFlareBuild",
+      "doc": "Flare model vtable, geometry element destructor and renderer-specific stride.",
+      "pattern": "48 8B C4 48 89 48 08 55 56 57 48 81 EC E0 00 00 00",
+      "rva_vk": "0x19319A0",
+      "rva_gl": "0x1926320"
+    },
+    {
+      "name": "VfGeometryDestroy",
+      "doc": "Release one renderer geometry element before freeing the array.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 89 74 24",
+        "48 48 8B F9 48 81 C1 88 00 00 00"
+      ],
+      "rva_vk": "0x17B9730",
+      "rva_gl": "0x17BA7D0"
+    },
+    {
+      "name": "VfAudioDestroy",
+      "doc": "Sound world teardown stops the live emitters before discarding the deferred list.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48 48 89 6C 24",
+        "50 48 89 74 24 58 48 8B D9 48 8D 05"
+      ],
+      "rva_vk": "0x185C1C0",
+      "rva_gl": "0x185D4B0",
+      "checks": [
+        { "call_at": "0xF8", "target": "VfAudioRetire" },
+        { "call_at": "0x17E", "target": "VfAudioLogCleanup" }
+      ]
+    },
+    {
+      "name": "VfAudioLogCleanup",
+      "doc": "Final sound log release before the world discards its deferred emitters.",
+      "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 74 0A",
+      "rva_vk": "0x1A68950",
+      "rva_gl": "0x1935400",
+      "detours": [
+        { "in": "backend/vanilla_audio.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfAudioUpdate",
+      "doc": "Process deferred sounds and destroy them after their completions arrive.",
+      "pattern": [
+        "48 8B C4 57 41 54 41 55 41 56 41 57 48 81 EC A0 00 00 00 48 C7 40 B8 FE",
+        "FF FF FF"
+      ],
+      "rva_vk": "0x1860B20",
+      "rva_gl": "0x1861CD0",
+      "checks": [
+        { "call_at": "0x263", "target": "VfAudioRetire" }
+      ]
+    },
+    {
+      "name": "VfAudioRetire",
+      "doc": "Stop an emitter and cancel its Wwise callbacks before deciding whether to defer it.",
+      "pattern": "4C 89 74 24 20 41 57 48 83 EC 30 48 63 02 4C 8B FA",
+      "rva_vk": "0x185D040",
+      "rva_gl": "0x185E330"
+    },
+    {
+      "name": "VfLeaderboardRows",
+      "doc": "Replace a leaderboard's initial loading indicator with score rows.",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 48 C7 44 24 20 FE FF FF",
+        "FF 48 89 9C 24 98 00 00 00"
+      ],
+      "rva_vk": "0x10C7560",
+      "rva_gl": "0x10C6650",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 16 }
+      ]
+    },
+    {
+      "name": "VfLeaderboardDestroy",
+      "doc": "Release the detached leaderboard indicator.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 8B D9 48",
+        "8D 05 ?? ?? ?? ?? 48 89 01 48 81 C1 50 02 00 00"
+      ],
+      "rva_vk": "0x10C61F0",
+      "rva_gl": "0x10C5250",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfBaseWidget",
+      "doc": "Identify the plain menu widget type.",
+      "pattern": [
+        "48 89 4C 24 08 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48",
+        "48 8B D9 48 8D 05 ?? ?? ?? ?? 48 89 01 33 FF 48 89 79 08 40 88 79 10"
+      ],
+      "rva_vk": "0xFADAD0",
+      "rva_gl": "0xFACFE0"
+    },
+    {
+      "name": "VfSoundRead",
+      "doc": "Read sound geometry through a temporary file.",
+      "pattern": "40 55 53 41 56 48 8B EC 48 83 EC 40 48 8B DA 4C 8B F1",
+      "rva_vk": "0x189E4F0",
+      "rva_gl": "0x18948A0",
+      "detours": [
+        { "in": "backend/vanilla_files.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfAmbientRead",
+      "doc": "Read ambient lighting through a temporary file.",
+      "pattern": "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 40 48 8B 01 48 8B F2",
+      "rva_vk": "0x18A1CF0",
+      "rva_gl": "0x18981B0",
+      "detours": [
+        { "in": "backend/vanilla_files.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfSoundBuild",
+      "doc": "Build sound geometry from a loaded resource.",
+      "pattern": "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 50 BD FF FF",
+      "rva_vk": "0x1151440",
+      "rva_gl": "0x1150640",
+      "checks": [
+        { "call_at": "0x3BA", "target": "VfFileView" },
+        { "call_at": "0x3C6", "target": "VfSoundRead" }
+      ]
+    },
+    {
+      "name": "VfFileView",
+      "doc": "Create a read-only memory file over a resource buffer.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48 48 8B F9 B9",
+        "80 01 00 00 E8 ?? ?? ?? ?? 48 89 44 24 40 48 85 C0 74 11"
+      ],
+      "rva_vk": "0x172B330",
+      "rva_gl": "0x172BFC0",
+      "detours": [
+        { "in": "backend/vanilla_files.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfFlightLoad",
+      "doc": "Read flight data from a resource.",
+      "pattern": "48 8B C4 55 57 41 55 41 56 41 57 48 8D 6C 24 80",
+      "rva_vk": "0x5D0F20",
+      "rva_gl": "0x5D0180",
+      "detours": [
+        { "in": "backend/vanilla_files.c", "steal": 16 }
+      ],
+      "checks": [
+        { "call_at": "0xEF", "target": "VfFileView" }
+      ]
+    },
+    {
+      "name": "VfTomeLoad",
+      "doc": "Read the Umbra visibility data.",
+      "pattern": [
+        "41 56 48 83 EC 40 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 50 48 89 6C 24",
+        "58 48 89 74 24 60 48 89 7C 24 68 41 0F B6 E9"
+      ],
+      "rva_vk": "0x181A4B0",
+      "rva_gl": "0x181B280",
+      "detours": [
+        { "in": "backend/vanilla_files.c", "steal": 15 }
+      ],
+      "checks": [
+        { "call_at": "0x6B", "target": "VfFileView" }
+      ]
+    },
+    {
+      "name": "VfDeleteGuiPages",
+      "doc": "Release a native list of owned diagnostic GUI pages.",
+      "pattern": [
+        "48 89 5C 24 18 55 48 83 EC 20 33 ED 48 89 74 24 30 48 8B D9 8B F5 39 69",
+        "08 7E 34 48 89 7C 24 38 8B FD 48 8B 03 48 8B 0C 07 48 85 C9 74 0A 48 8B",
+        "01 BA 01 00 00 00 FF 10 48 8B 03 FF C6 48 89 2C 07 48 83 C7 08"
+      ],
+      "rva_vk": "0x304030",
+      "rva_gl": "0x1280EE0"
+    },
+    {
+      "name": "VfInitSyncGui",
+      "doc": "Resolve the Sync HUD page types.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48 48 89 6C 24",
+        "50 48 89 74 24 58 48 8B F1 B9 70 00 00 00"
+      ],
+      "rva_vk": "0xEAF730",
+      "rva_gl": "0xEAECB0",
+      "checks": [
+        { "call_at": "0x133", "target": "VfGuiCtor" }
+      ]
+    },
+    {
+      "name": "VfInitStatsGui",
+      "doc": "Resolve the SWF statistics page types.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 48 48 89 74 24",
+        "50 48 8B F9 B9 78 00 00 00"
+      ],
+      "rva_vk": "0xEC56A0",
+      "rva_gl": "0xEC4AF0",
+      "checks": [
+        { "call_at": "0x17B", "target": "VfGuiCtor" }
+      ]
+    },
+    {
+      "name": "VfGuiCtor",
+      "doc": "Identify the GUI model vtable.",
+      "pattern": "48 8B C4 48 89 48 08 57 48 83 EC 60 48 C7 40 C8 FE FF FF FF",
+      "rva_vk": "0x158DDB0",
+      "rva_gl": "0x158EE30"
+    },
+    {
+      "name": "VfEndLevelInit",
+      "doc": "Dossier menu setup.",
+      "pattern": [
+        "4C 8B DC 57 48 81 EC 90 00 00 00 49 C7 43 B0 FE FF FF FF 49 89 5B 10 49",
+        "89 6B 18 49 89 73 20 48 8B 05"
+      ],
+      "rva_vk": "0xBA5C10",
+      "rva_gl": "0xBA5120",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 19 }
+      ]
+    },
+    {
+      "name": "VfEndLevelDestroy",
+      "doc": "Dossier menu teardown.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 8B D9 48",
+        "8D 05 ?? ?? ?? ?? 48 89 01 48 8B 89 C8 01 00 00 33 FF 48 85 C9 74 0D E8",
+        "?? ?? ?? ?? 90 48 89 BB C8 01 00 00 48 8B 8B D0 01 00 00 48 85 C9 74 0D",
+        "E8 ?? ?? ?? ?? 90 48 89 BB D0 01 00 00 48 8B 8B E8 01 00 00"
+      ],
+      "rva_vk": "0xBA4D90",
+      "rva_gl": "0xBA42A0",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 15 }
+      ],
+      "checks": [
+        { "call_at": "0x2F", "target": "VfWidgetRelease" }
+      ]
+    },
+    {
+      "name": "VfArcadeInit",
+      "doc": "Arcade start menu setup.",
+      "pattern": [
+        "48 8B C4 55 41 56 41 57 48 8D 68 A1 48 81 EC A0 00 00 00 48 C7 45 07 FE",
+        "FF FF FF 48 89 58 10 48 89 70 18 48 89 78 20 48 8B 05 ?? ?? ?? ?? 48 33",
+        "C4 48 89 45 3F 48 8B D9 45 33 F6 4C 89 74 24 28 4C 89 74 24 20 45 33 C9",
+        "45 33 C0 48 8D 15 ?? ?? ?? ?? E8 ?? ?? ?? ?? B9 B0 01 00 00"
+      ],
+      "rva_vk": "0xC0E230",
+      "rva_gl": "0xC0D930",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 19 }
+      ]
+    },
+    {
+      "name": "VfArcadeDestroy",
+      "doc": "Arcade start menu teardown.",
+      "pattern": [
+        "40 53 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 8B D9 48 8D 05 ?? ?? ??",
+        "?? 48 89 01 48 8B 89 B8 01 00 00 48 85 C9 74 11 E8 ?? ?? ?? ?? 90 48 C7",
+        "83 B8 01 00 00 00 00 00 00 48 8B 8B 10 02 00 00"
+      ],
+      "rva_vk": "0xC0D840",
+      "rva_gl": "0xC0CEF0",
+      "detours": [
+        { "in": "backend/vanilla_widgets.c", "steal": 15 }
+      ],
+      "checks": [
+        { "call_at": "0x28", "target": "VfWidgetRelease" }
+      ]
+    },
+    {
+      "name": "VfWidgetListCtor",
+      "doc": "Identify detached menu lists.",
+      "pattern": [
+        "40 53 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 8B D9 E8 ?? ?? ?? ?? 90",
+        "48 8D 05 ?? ?? ?? ?? 48 89 03 33 C0 C7 83 C0 01 00 00 00 00 51 00"
+      ],
+      "rva_vk": "0x10C8430",
+      "rva_gl": "0x10C7520"
+    },
+    {
+      "name": "VfWidgetRelease",
+      "doc": "Release one native menu widget reference.",
+      "pattern": "48 83 EC 28 83 A9 AC 01 00 00 01 75 12 48 8B 01",
+      "rva_vk": "0xFB05A0",
+      "rva_gl": "0xFAFAB0"
+    },
+    {
+      "name": "VfGuiModelDelete",
+      "doc": "Deleting destructor of the GUI model. Used for identity only.",
+      "pattern": [
+        "48 89 5C 24 08 57 48 83 EC 20 8B DA 48 8B F9 E8 ?? ?? ?? ?? F6 C3 01 74",
+        "0D BA F0 4E 00 00"
+      ],
+      "rva_vk": "0x158E310",
+      "rva_gl": "0x158F380"
+    },
+    {
+      "name": "VfChunkDelete",
+      "doc": "Deleting destructor owns the private collision tree and its individual chunk buffers.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 8B DA 48 8B",
+        "F9 48 8D 05 ?? ?? ?? ?? 48 89 01 B2 01"
+      ],
+      "rva_vk": "0x18E42C0",
+      "rva_gl": "0x18DA520"
+    },
+    {
+      "name": "VfWorldDestroy",
+      "doc": "World destructor. Clears entity pools, then drains the removal queue. Also clears the AI state factory.",
+      "pattern": [
+        "40 57 41 54 41 55 41 56 41 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48",
+        "89 5C 24 60 48 89 6C 24 68 48 89 74 24 70 48 8B D9 48 8D 05 ?? ?? ?? ??",
+        "48 89 01 48 8B D1"
+      ],
+      "rva_vk": "0x36F190",
+      "rva_gl": "0x36EB60",
+      "detours": [
+        { "in": "backend/vanilla_collision.c", "steal": 14 }
+      ],
+      "checks": [
+        { "call_at": "0x265", "target": "VfPoolClear" },
+        { "call_at": "0x7D0", "target": "VfStateClear" },
+        { "call_at": "0x826", "target": "RenderEntityUpdate" }
+      ]
+    },
+    {
+      "name": "VfAnimationPurge",
+      "doc": "Release discrete-animation surfaces before their three backing buffers.",
+      "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 01 48 8B D9 FF 50 60",
+      "rva_vk": "0x15E19E0",
+      "rva_gl": "0x15E2A80",
+      "detours": [
+        { "in": "backend/vanilla_world.c", "steal": 15 }
+      ]
+    },
+    {
+      "name": "VfAnimationDestroy",
+      "doc": "Identify the exact discrete-animation vtable and its call to purge.",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 48 8B D9 48",
+        "8D 05 ?? ?? ?? ?? 48 89 01 E8 ?? ?? ?? ?? 90 0F B6 83 ?? 0F 00 00"
+      ],
+      "rva_vk": "0x15E10B0",
+      "rva_gl": "0x15E2060",
+      "checks": [
+        { "call_at": "0x21", "target": "VfAnimationPurge" }
+      ]
+    },
+    {
+      "name": "VfSurfaceClear",
+      "doc": "Native release of the current vertex view supplies its destructor, size and delete operation.",
+      "pattern": [
+        "48 89 5C 24 18 48 89 6C 24 20 41 56 48 83 EC 20 45 33 F6 48 8B D9 41 8B",
+        "EE 44 39 B1 E8 0A 00 00"
+      ],
+      "rva_vk": "0x15D85E0",
+      "rva_gl": "0x15D9860"
+    },
+    {
+      "name": "VfPoolClear",
+      "doc": "Release entity pools before draining a discarded world's removal queue.",
+      "pattern": "48 89 5C 24 20 41 56 48 83 EC 20 48 89 6C 24 30 45 33 F6 48 63 69 20",
+      "rva_vk": "0x836360",
+      "rva_gl": "0x8354D0",
+      "detours": [
+        { "in": "backend/vanilla_world.c", "steal": 16 }
+      ]
+    },
+    {
+      "name": "VfQueueRemoval",
+      "doc": "Append a managed entity reference for deferred deletion.",
+      "pattern": [
+        "40 55 48 8B EC 48 83 EC 50 48 C7 45 D0 FE FF FF FF 48 89 5C 24 60 48 89",
+        "74 24 70 48 89 7C 24 78 48 8B F9 8B 82 28 07 00 00 C1 E8 02"
+      ],
+      "rva_vk": "0x817F40",
+      "rva_gl": "0x817070",
+      "detours": [
+        { "in": "backend/vanilla_world.c", "steal": 17 }
+      ]
+    },
+    {
+      "name": "VfEntityRemove",
+      "doc": "Ordinary idEntity removal method shared by idle pooled entities.",
+      "pattern": "40 53 48 83 EC 20 83 B9 50 0C 00 00 00 48 8B D9",
+      "rva_vk": "0x825FD0",
+      "rva_gl": "0x825190"
+    },
+    {
+      "name": "VfStateClear",
+      "doc": "Clear the state collection and its owned factories.",
+      "pattern": [
+        "48 89 5C 24 18 55 48 83 EC 20 33 ED 48 89 74 24 30 48 8B D9 8B F5 39 69",
+        "10 7E 42"
+      ],
+      "rva_vk": "0x6505C0",
+      "rva_gl": "0x64F9C0",
+      "detours": [
+        { "in": "backend/vanilla_world.c", "steal": 17 }
+      ]
+    },
+    {
+      "name": "VfTransitionClear",
+      "doc": "Clear the native state transition factory including its owned copies.",
+      "pattern": [
+        "48 89 5C 24 18 55 48 83 EC 20 33 ED 48 89 74 24 30 48 8B D9 8B F5 39 69",
+        "10 7E 37"
+      ],
+      "rva_vk": "0xB64F50",
+      "rva_gl": "0x64F8E0"
+    },
+    {
+      "name": "VfVkPipelineRead",
+      "doc": "Vulkan-only: vulkan_pipelines.bin entry loader (FUN_141897bc0). Keeps *(entry+8)=0 so the caller skips absent campaign/MP renderProgs while suppressing the 31 stale cache-entry warnings.",
+      "pattern": [
+        "40 53 55 56 57 41 56 48 83 EC 60 48 C7 44 24 20 FE FF FF FF 48 8B 05 ??",
+        "?? ?? ?? 48 33 C4 48 89 44 24 58 41 0F B6 E8"
+      ],
+      "rva_vk": "0x1897BC0",
+      "rva_gl": null
+    },
+    {
+      "name": "VfUpgradeTouch",
+      "doc": "idDeclUpgrade::Touch and ::Release iterate all upgrade modifiers and call GetModifiedDecl(op, &val) without checking op == 4 (MOD_OP_SET_DECL), logging \"Invalid Op Type!\" for numeric modifiers.",
+      "pattern": "48 85 D2 0F 84 66 01 00 00 48 89 54 24 10 53 48 83 EC 30 48 89 6C 24 40",
+      "rva_vk": "0x6F0890",
+      "rva_gl": "0x6EFCF0"
+    },
+    {
+      "name": "VfUpgradeRelease",
+      "pattern": "48 85 D2 0F 84 F1 00 00 00 48 89 54 24 10 56 48 83 EC 20 48 89 5C 24 30",
+      "rva_vk": "0x6F0A00",
+      "rva_gl": "0x6EFE60"
+    },
+    {
+      "name": "VfLoadMapDumpMem",
+      "doc": "idGameLocal::LoadMap leftover dev cmdSystem->AppendCommandText(\"sys_dumpMemory\").",
+      "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 8D 15 ?? ?? ?? ?? FF 50 48 F3 0F 10 0D",
+      "rva_vk": "0x39E82F",
+      "rva_gl": "0x39E13F"
+    },
+    {
+      "name": "VfEditorSwfPreload",
+      "doc": "SnapMap editor SWF preloader unconditionally requests deleted snapmaps/radial_menu and radial_menu_old.",
+      "pattern": [
+        "48 83 EC 28 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8",
+        "?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8",
+        "?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8",
+        "?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 83 C4 28"
+      ],
+      "rva_vk": "0x12723E0",
+      "rva_gl": "0x1271990"
+    },
+    {
+      "name": "VfThreatSensorInit",
+      "doc": "idThreatSensorVisualComponent::Initialize warns when threatSensorVisualEntityDef == NULL on non-MP players (such as shell_map's player_0), even though those player entityDefs intentionally have none.",
+      "pattern": [
+        "40 55 56 57 48 83 EC 70 48 C7 44 24 30 FE FF FF FF 48 89 9C 24 98 00 00",
+        "00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 68 49 8B D8"
+      ],
+      "rva_vk": "0x6CD030",
+      "rva_gl": "0x6CC3C0"
+    },
+    {
+      "name": "VfSwfFontLookup",
+      "doc": "idSWFTextInstance font lookup logs 20 warnings per Play for 3 legacy font names in stock MP HUD SWFs ('venacti rg', 'zero threes', 'uniwars rg') absent from the engine's hardcoded 13-font table.",
+      "pattern": [
+        "40 53 48 83 EC 20 48 8B 41 20 48 8B D9 48 85 C0 0F 84 99 00 00 00 0F B7",
+        "50 14"
+      ],
+      "rva_vk": "0x17510A0",
+      "rva_gl": "0x1752200"
+    },
+    {
+      "name": "VfChromaDllFound",
+      "doc": "Pure stock dev/noise print calls: verified on both DOOMx64vk.exe and DOOMx64.exe. Razer Chroma SDK success message printed via Warning() (\"Found DLL methods!\").",
+      "pattern": [
+        "4C 8B DC 57 48 83 EC 60 49 C7 43 B8 FE FF FF FF 49 89 5B 10 49 89 6B 18",
+        "49 89 73 20 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 58 48 8B E9 49 8D"
+      ],
+      "rva_vk": "0x6AE290",
+      "rva_gl": "0x6AD4E0"
+    },
+    {
+      "name": "VfStaticResDtor1",
+      "doc": "idResource::~idResource staticResource warning fired 16x when boot intro Bink videos unload.",
+      "pattern": [
+        "40 53 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 8B D9 48 8D 05 ?? ?? ??",
+        "01 48 89 01 83 79 28 04 75 11 48 8B"
+      ],
+      "rva_vk": "0x16C55F0",
+      "rva_gl": "0x16C62E0"
+    },
+    {
+      "name": "VfStaticResDtor2",
+      "pattern": [
+        "40 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 40 8B FA 48 8B",
+        "D9 48 8D 05 ?? ?? ?? 01 48 89 01 83"
+      ],
+      "rva_vk": "0x16C5640",
+      "rva_gl": "0x16C6330"
+    },
+    {
+      "name": "VfFxClientAhead",
+      "doc": "FXManager \"Client got ahead of FX serialization\" printed 17x for stock demons on SnapMap Play.",
+      "pattern": "44 88 4C 24 20 48 89 4C 24 08 53 56 57 41 56 41 57 48 83 EC",
+      "rva_vk": "0x16EC5D0",
+      "rva_gl": "0x16ECF50"
+    },
+    {
+      "name": "VfEnvSuitNoHealth",
+      "doc": "idEnvironmentSuit no-health-decl warning on shell_map player_0 (preserves health=0 init).",
+      "pattern": "40 53 48 83 EC 20 48 8B 41 30 48 8B D9 48 8B 88 10 03 00 00",
+      "rva_vk": "0xB89230",
+      "rva_gl": "0xB88430"
+    },
+    {
+      "name": "VfInfluenceMissing",
+      "doc": "CAN'T FIND idInfluenceSpawnSettings warning on SnapMap / shell_map (preserves default spawn).",
+      "pattern": "40 53 48 83 EC 30 83 3D ?? ?? ?? ?? 00 48 8B D9 74 7D 48 8B",
+      "rva_vk": "0xE83720",
+      "rva_gl": "0xE82BE0"
+    },
+    {
+      "name": "VfAmbientShMissing",
+      "doc": "idAmbientLighting::LoadAmbientLighting missing monolithic DynamicSnapMap.ambientsh warning.",
+      "pattern": [
+        "40 57 B8 A0 40 00 00 E8 ?? ?? ?? 00 48 2B E0 48 C7 44 24 20 FE FF FF FF",
+        "48 89 9C 24 C0 40 00 00 48 8B 05 ??"
+      ],
+      "rva_vk": "0x18A1F20",
+      "rva_gl": "0x18983E0",
+      "checks": [
+        { "call_at": "0xFD", "target": "VfFileView" },
+        { "call_at": "0x108", "target": "VfAmbientRead" }
+      ]
+    },
+    {
+      "name": "VfPvsOpenFailed",
+      "doc": "PVS loader \"failed to open maps/game/shell_map/shell_map.pvs\" (preserves bad-version error).",
+      "pattern": [
+        "41 56 B8 A0 40 00 00 E8 ?? ?? ?? 00 48 2B E0 48 C7 44 24 20 FE FF FF FF",
+        "48 89 9C 24 B8 40 00 00 48 89 B4 24 C0 40 00 00 48 89 BC 24 C8 40 00 00",
+        "48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 90 40 00 00 48 8B F1 E8 E6 F0",
+        "FF FF 48 8D 56 28 48 8D"
+      ],
+      "rva_vk": "0x16656F0",
+      "rva_gl": "0x1666270"
+    },
+    {
+      "name": "VfBecomeDemonSpawner",
+      "doc": "Missing idBecomeDemonPropSpawner warning on SnapMap maps without a placed Demon Rune spawner.",
+      "pattern": [
+        "48 8B C4 57 41 56 41 57 48 83 EC 50 48 C7 40 B8 FE FF FF FF 48 89 58 08",
+        "48 89 68 18 48 89 70 20 4C 8B F9 48"
+      ],
+      "rva_vk": "0x8BFE20",
+      "rva_gl": "0x8BEEB0"
+    },
+    {
+      "name": "VfHandsResetNull",
+      "doc": "idHands::Reset \"hands webAnimator decl null\" printed on shell_map and initial Play spawn.",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 81 EC B0 00 00 00 48 C7 44 24 40",
+        "FE FF FF FF 48 89 9C 24 00 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89",
+        "84 24 A8 00 00 00 45 0F B6 F1 44 88 44 24 30 44"
+      ],
+      "rva_vk": "0xD65EB0",
+      "rva_gl": "0xD655B0"
+    },
+    {
+      "name": "VfSwfNoSound1",
+      "doc": "SWF PlaySound \"No sound world\" printed when snap_scoreboard initializes before sound world.",
+      "pattern": "40 53 48 83 EC 20 48 8B 99 38 05 00 00 44 8B D2 4C 8B C9 48",
+      "rva_vk": "0x16192D0",
+      "rva_gl": "0x161A5E0"
+    },
+    {
+      "name": "VfSwfNoSound2",
+      "pattern": "48 89 6C 24 20 57 41 56 41 57 48 83 EC 40 80 B9 B4 01 00 00",
+      "rva_vk": "0x1619690",
+      "rva_gl": "0x161A9A0"
+    },
+    {
+      "name": "VfTraversalInvalid",
+      "doc": "Empty-name \" is an invalid traversal entity for late addition\" during palette scan.",
+      "pattern": "48 8D 0D ?? ?? ?? 01 E8 ?? ?? 0E FF 48 8B 4D 3F 48 33 CC E8",
+      "rva_vk": "0x11A343E",
+      "rva_gl": "0x11A266E"
+    },
+    {
+      "name": "VfRestartRenderUnsync",
+      "doc": "RestartRenderThread early-return dev message: tail-jump E9 Printf at +0x22 -> RET.",
+      "pattern": "40 55 56 48 83 EC 38 0F B6 41 0D 48 8B EA 48 8B F1 84 C0 75",
+      "rva_vk": "0x1900730",
+      "rva_gl": "0x18F9670"
+    },
+    {
+      "name": "VfVmtrLoadLoop",
+      "doc": "_vmtr_dlc1..5.vmtr loader loop probes unshipped _vmtr_dlc5.vmtr (iVar3 < 6 -> iVar3 < 5).",
+      "pattern": [
+        "48 8B C4 57 41 56 41 57 48 83 EC 60 48 C7 40 A8 FE FF FF FF 48 89 58 10",
+        "48 89 70 18 48 8B 05 ?? ?? ?? ?? 48"
+      ],
+      "rva_vk": "0x193FB80",
+      "rva_gl": "0x1934540"
+    },
+    {
+      "name": "VfCmdExecToken",
+      "pattern": "40 55 56 57 41 56 41 57 B8 70 40 00 00 E8 ?? ?? ?? 01 48 2B",
+      "rva_vk": "0x2985D0",
+      "rva_gl": "0x298830",
+      "detours": [
+        { "in": "backend/commands.c", "steal": 18, "relocates": "0xD" }
+      ]
+    },
+    {
+      "name": "VfSwfFileNotFound",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 20 FF FF FF 48 81 EC E0",
+        "01 00 00 48 C7 45 98 FE FF FF FF 48"
+      ],
+      "rva_vk": "0x19C77A0",
+      "rva_gl": "0x19BBBC0"
+    },
+    {
+      "name": "VfGiveItemDup",
+      "pattern": "48 8B C4 44 89 48 20 48 89 50 10 48 89 48 08 55 53 56 57 41",
+      "rva_vk": "0xEEE720",
+      "rva_gl": "0xEEDCD0"
+    },
+    {
+      "name": "VfDupEntPalette",
+      "pattern": "48 89 6C 24 20 57 48 83 EC 20 BD 01 00 00 00 48 8B F9 39 69",
+      "rva_vk": "0x11A9E00",
+      "rva_gl": "0x11A8EF0"
+    },
+    {
+      "name": "VfFoliageOpen",
+      "pattern": [
+        "40 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC E0 00 00 00",
+        "48 C7 45 9F FE FF FF FF 48 89 9C 24 30 01 00 00 48 8B 05 ?? ?? ?? ?? 48",
+        "33 C4 48 89 45 17 4C 8B F1 48 8D 4D B7 E8 ?? ??"
+      ],
+      "rva_vk": "0x1A2FB70",
+      "rva_gl": "0x1A4B930"
+    },
+    {
+      "name": "VfEditorNullEntDef",
+      "pattern": "48 83 EC 28 48 83 B9 C8 01 00 00 00 48 8B D1 75 17 48 8B 51",
+      "rva_vk": "0x1159300",
+      "rva_gl": "0x11584F0"
+    },
+    {
+      "name": "VfSnapRenderSlotDecals",
+      "doc": "idSnapRenderWorld entity render-slot builder jumps to the allowsDecals write (+0x33) when slot->renderModel (+0x70) is NULL, dereferencing NULL+0x150 whenever an entity has _empty/missing model and allowsDecals=true.",
+      "pattern": [
+        "48 8B 4F 70 48 85 C9 74 2A 48 8B 83 E0 01 00 00 48 85 C0 74 07 48 89 81",
+        "18 01 00 00 48 8B 03 80 B8 72 02 00 00 00 75 0B 48 8B 47 70 80 88 51 01",
+        "00 00 08 48 8B 03 F6 80 D0 03 00 00 08 74 0B 48 8B 47 70 80 88 50 01 00",
+        "00 02"
+      ],
+      "rva_vk": "0x12ABA8E",
+      "rva_gl": "0x12AB16E"
+    },
+    {
+      "name": "VfMd6DecodeAnim",
+      "doc": "idMD6Anim R1 frame decoder (FUN_1417384c0 / FUN_141739310): its tail-padding loop writes [skel->numJoints .. paddedJoints) without clamping to maxJoints, corrupting prev_origin_scale (+0x90) and prev_origin_trans (+0x120 -> (-1,-1,-1) delta/tick) when called with maxJoints=8 on >8-joint skeletons (e.g. 9, 17, 18 joints).",
+      "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 F8 FB FF FF",
+      "rva_vk": "0x17384C0",
+      "rva_gl": "0x1739310",
+      "detours": [
+        { "in": "backend/vanilla_fixes.c", "steal": 21 }
+      ]
+    }
+  ]
+}

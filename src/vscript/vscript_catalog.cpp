@@ -1,5 +1,5 @@
 /* vscript_catalog.cpp -- Schema-driven visual node catalog for Doomforge visual scripting:
- * every engine Lua API row under third_party/snapmap-plus/src/sdk/api/**.json (fields,
+ * every engine Lua API row under third_party/snapmap_format/src/sdk/api/**.json (fields,
  * methods, globals and on.* hooks), every SDK kit module function from
  * src/sdk/lua/kit_types.json, and the built-in structural Event / Branch / Math / Vec3 /
  * Co-op / SnapMap / Custom Lua nodes. Falls back to a compact embedded table on
@@ -1655,6 +1655,10 @@ static std::string locate_sdk_src()
     DWORD n = GetEnvironmentVariableA("DOOMFORGE_SNAPMAP_PLUS_SRC", buf, (DWORD)sizeof(buf));
     if (n > 0 && n < sizeof(buf) && file_exists(path_join(buf, "sdk\\api\\schema.json"))) return buf;
     std::vector<std::string> starts;
+    n = GetEnvironmentVariableA("DOOMFORGE_ROOT", buf, (DWORD)sizeof(buf));
+    if (n > 0 && n < sizeof(buf)) {
+        starts.push_back(buf);
+    }
     n = GetModuleFileNameA(NULL, buf, (DWORD)sizeof(buf));
     if (n > 0 && n < sizeof(buf)) {
         std::string p = buf;
@@ -1665,7 +1669,7 @@ static std::string locate_sdk_src()
     if (n > 0 && n < sizeof(buf)) starts.push_back(buf);
     for (auto dir : starts) {
         for (int up = 0; up < 8 && !dir.empty(); up++) {
-            std::string cand = path_join(dir, "third_party\\snapmap-plus\\src");
+            std::string cand = path_join(dir, "third_party\\snapmap_format\\src");
             if (file_exists(path_join(cand, "sdk\\api\\schema.json"))) return cand;
             size_t sl = dir.find_last_of("\\/");
             if (sl == std::string::npos || sl < 3) break;
@@ -1820,7 +1824,7 @@ extern "C" char *df_vscript_catalog_query_json(df_core_ctx_t *core_opt,
     std::string realm = lower(trim(realm_opt ? realm_opt : ""));
     if (cat.source == "embedded") {
         diag(diags, DF_SEV_INFO, "VS_CATALOG_EMBEDDED", "", 0,
-             "third_party/snapmap-plus/src/sdk/api was not found; serving the compact embedded node table.");
+             "third_party/snapmap_format/src/sdk/api was not found; serving the compact embedded node table.");
     }
     std::vector<std::string> terms;
     {

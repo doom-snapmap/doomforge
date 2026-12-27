@@ -1,6 +1,6 @@
 /* wbhud_font_idf.cpp -- Native .ttf / .otf -> DOOM 2016 retail 13954591 "idf+"
  * Signed Distance-Field (SDF) Font Baker & Binary Inspector using stb_truetype.h.
- * Verified byte-for-byte against third_party/snapmap-plus/src/backend/asset_stage_media.c
+ * Verified byte-for-byte against third_party/snapmap_format/src/backend/asset_stage_media.c
  * (lines 19-23 & 756-814, idFont loader VK 0x1417c42e0 / SWF text renderer VK 0x14161cf00).
  * Owned by Phase 4 Lane 3 (p4-wb-hud-bswfc). Pure 7-bit ASCII.
  */

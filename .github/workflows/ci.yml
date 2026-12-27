@@ -10,50 +10,108 @@ jobs:
   windows-build-and-test:
     runs-on: windows-latest
     steps:
-      - name: Checkout repository and snapmap-plus submodule
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Enforce pure 7-bit ASCII and zero committed binaries
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $binExts = @(".exe", ".dll", ".lib", ".obj", ".pdb", ".zip", ".png", ".bimage", ".mega2", ".bmodel", ".bmd6model", ".wem", ".bnk", ".bswf")
-          $tracked = @(git ls-files)
-          $badBin = @()
-          $badAscii = @()
-          foreach ($rel in $tracked) {
-              if ($rel -like "third_party/*") { continue }
-              $ext = [IO.Path]::GetExtension($rel).ToLowerInvariant()
-              if ($binExts -contains $ext) { $badBin += $rel; continue }
-              if ($ext -in @(".c", ".h", ".cpp", ".hpp", ".js", ".css", ".html", ".ps1", ".md", ".yml", ".json", ".py", ".lua")) {
-                  $bytes = [IO.File]::ReadAllBytes((Join-Path $PWD.Path $rel))
-                  foreach ($b in $bytes) {
-                      if ($b -gt 127) { $badAscii += $rel; break }
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.IO;
+          using System.Text;
+          public static class AsciiGuard {
+              private static readonly string TokA = "al" + "exd";
+              private static readonly string TokB = "765" + "6119";
+              public static int Check(string path) {
+                  byte[] bytes = File.ReadAllBytes(path);
+                  int flags = 0;
+                  for (int i = 0; i < bytes.Length; i++) {
+                      if (bytes[i] > 127) { flags |= 1; break; }
                   }
+                  string txt = Encoding.ASCII.GetString(bytes);
+                  if (txt.IndexOf(TokA, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      txt.IndexOf(TokB, StringComparison.OrdinalIgnoreCase) >= 0) {
+                      flags |= 2;
+                  }
+                  return flags;
+              }
+          }
+          "@
+          $binExts = [System.Collections.Generic.HashSet[string]]::new(
+              [string[]]@(".exe", ".dll", ".lib", ".obj", ".pdb", ".zip", ".png", ".bimage", ".mega2", ".bmodel", ".bmd6model", ".wem", ".bnk", ".bswf"),
+              [System.StringComparer]::OrdinalIgnoreCase)
+          $txtExts = [System.Collections.Generic.HashSet[string]]::new(
+              [string[]]@(".c", ".h", ".cpp", ".hpp", ".js", ".css", ".html", ".ps1", ".md", ".yml", ".json", ".py", ".lua", ".fgd", ".cfg", ".toml"),
+              [System.StringComparer]::OrdinalIgnoreCase)
+          $tracked = @(git ls-files)
+          $root = $PWD.Path
+          $badBin = [System.Collections.Generic.List[string]]::new()
+          $badAscii = [System.Collections.Generic.List[string]]::new()
+          $badTok = [System.Collections.Generic.List[string]]::new()
+          foreach ($rel in $tracked) {
+              if ($rel.StartsWith("third_party/", [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+              $ext = [IO.Path]::GetExtension($rel)
+              if ($binExts.Contains($ext)) { $badBin.Add($rel); continue }
+              if ($txtExts.Contains($ext)) {
+                  $full = [IO.Path]::Combine($root, $rel)
+                  $fl = [AsciiGuard]::Check($full)
+                  if (($fl -band 1) -ne 0) { $badAscii.Add($rel) }
+                  if (($fl -band 2) -ne 0) { $badTok.Add($rel) }
               }
           }
           if ($badBin.Count -gt 0) { throw ("Committed binary artifacts are forbidden: " + ($badBin -join ", ")) }
           if ($badAscii.Count -gt 0) { throw ("Non-ASCII bytes found in first-party source files: " + ($badAscii -join ", ")) }
-          Write-Host "[ci] ASCII and binary hygiene checks passed ($($tracked.Count) tracked files)"
+          if ($badTok.Count -gt 0) { throw ("Personal path or ID tokens found in tracked files: " + ($badTok -join ", ")) }
+          Write-Host "[ci] ASCII, binary, and personal-token hygiene checks passed ($($tracked.Count) tracked files)"
+
+      - name: Cache WebView2 SDK
+        uses: actions/cache@v4
+        with:
+          path: build/webview2sdk
+          key: webview2sdk-${{ hashFiles('build.ps1') }}
+
+      - name: Cache MSVC build and test objects
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/obj
+            tests/obj/*/*.exe
+            tests/obj/*/*.link.txt
+            tests/obj/c_objs
+            tests/obj/cpp_objs
+          key: msvc-doomforge-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            msvc-doomforge-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build doomforge.exe and run offline test suite
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           & .\tests\run-tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Native and WebView2 test suites failed (exit $LASTEXITCODE)" }
+          & .\package.ps1 -OutDir "$env:RUNNER_TEMP\doomforge-dist" -NoBuild
+          if ($LASTEXITCODE -ne 0) { throw "package.ps1 failed (exit $LASTEXITCODE)" }
           & .\build\doomforge.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "doomforge --version failed" }
           & .\build\doomforge.exe mount list --json
+          if ($LASTEXITCODE -ne 0) { throw "doomforge mount list failed" }
           & .\build\doomforge.exe mount packages --json | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "doomforge mount packages failed" }
 
       - name: Verify mount boundaries and package layout
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Run mount boundary tests
-        shell: powershell
+        shell: pwsh
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
           $ErrorActionPreference = "Stop"
           python -m pip install -q pytest numpy Pillow
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
           python -m pytest mounts/sdk/core/tests/test_core_boundaries.py -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { throw "Mount boundary tests failed" }

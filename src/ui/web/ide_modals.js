@@ -97,6 +97,15 @@ var DfIdeModals = (function () {
 
     function openOverlay(el, onEscape, focusEl) {
       if (!el) return;
+      if (!el._dfBackdropBound) {
+        el._dfBackdropBound = true;
+        el.addEventListener('mousedown', function (e) {
+          if (e.target === el && typeof el._dfOnBackdrop === 'function') {
+            el._dfOnBackdrop();
+          }
+        });
+      }
+      el._dfOnBackdrop = onEscape || function () { closeOverlay(el); };
       if (dialogs) dialogs.open(el, { onEscape: onEscape, focus: focusEl });
       else {
         el.style.display = 'flex';
@@ -749,6 +758,7 @@ var DfIdeModals = (function () {
       });
     }
 
+    if (byId('btnClosePathPrompt')) byId('btnClosePathPrompt').addEventListener('click', closePathPrompt);
     if (byId('btnCancelPathPrompt')) byId('btnCancelPathPrompt').addEventListener('click', closePathPrompt);
     if (byId('btnConfirmPathPrompt')) {
       byId('btnConfirmPathPrompt').addEventListener('click', function () {

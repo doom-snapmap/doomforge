@@ -288,6 +288,106 @@ static size_t build_walk_cells(const float room_bounds[6], int radius, int heigh
         }
         n_raw = w;
 
+        typedef struct aas_obs_tri_s {
+            float v[3][3];
+            float lo[3];
+            float hi[3];
+            float fwd;
+        } aas_obs_tri_t;
+
+        aas_obs_tri_t *obs = NULL;
+        size_t n_obs = 0, c_obs = 0;
+        for (size_t ti = 0; ti < tri_count; ti++) {
+            const world_tri_t *t = &tris[ti];
+            if ((t->contents & WALK_MASK) == 0u) continue;
+            float ux = t->v[1][0] - t->v[0][0], uy = t->v[1][1] - t->v[0][1], uz = t->v[1][2] - t->v[0][2];
+            float vx = t->v[2][0] - t->v[0][0], vy = t->v[2][1] - t->v[0][1], vz = t->v[2][2] - t->v[0][2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            float nl = sqrtf(nx * nx + ny * ny + nz * nz);
+            if (nl <= 1e-8f || nz >= 0.7f * nl) continue;
+            float lo[3] = { t->v[0][0], t->v[0][1], t->v[0][2] };
+            float hi[3] = { lo[0], lo[1], lo[2] };
+            for (int c = 1; c < 3; c++) {
+                for (int k = 0; k < 3; k++) {
+                    if (t->v[c][k] < lo[k]) lo[k] = t->v[c][k];
+                    if (t->v[c][k] > hi[k]) hi[k] = t->v[c][k];
+                }
+            }
+            if (hi[0] <= room_bounds[0] - 8.0f || lo[0] >= room_bounds[3] + 8.0f ||
+                hi[1] <= room_bounds[1] - 8.0f || lo[1] >= room_bounds[4] + 8.0f) {
+                continue;
+            }
+            if (n_obs == c_obs) {
+                size_t nc = c_obs ? (c_obs * 2u) : 64u;
+                aas_obs_tri_t *tmp = (aas_obs_tri_t *)realloc(obs, nc * sizeof(aas_obs_tri_t));
+                if (!tmp) break;
+                obs = tmp;
+                c_obs = nc;
+            }
+            aas_obs_tri_t *o = &obs[n_obs++];
+            memcpy(o->v, t->v, sizeof(o->v));
+            memcpy(o->lo, lo, sizeof(lo));
+            memcpy(o->hi, hi, sizeof(hi));
+            o->fwd = (nz >= 0.0f) ? 1.0f : -1.0f;
+        }
+
+        int gw = (int)ceilf(fmaxf(span_x, 1.0f) / 64.0f);
+        int gh = (int)ceilf(fmaxf(span_y, 1.0f) / 64.0f);
+        if (gw < 1) gw = 1;
+        if (gw > 256) gw = 256;
+        if (gh < 1) gh = 1;
+        if (gh > 256) gh = 256;
+        float inv_cw = (float)gw / fmaxf(span_x, 1.0f);
+        float inv_ch = (float)gh / fmaxf(span_y, 1.0f);
+        size_t n_grid = (size_t)gw * (size_t)gh;
+        int32_t *cell_head = (n_obs > 0u) ? (int32_t *)malloc(n_grid * sizeof(int32_t)) : NULL;
+        int32_t *node_obs = NULL;
+        int32_t *node_next = NULL;
+        size_t n_nodes = 0, c_nodes = 0;
+        uint32_t *seen_stamp = (n_obs > 0u) ? (uint32_t *)calloc(n_obs, sizeof(uint32_t)) : NULL;
+        uint32_t cur_stamp = 0u;
+        int use_grid = (cell_head != NULL && seen_stamp != NULL);
+
+        if (use_grid) {
+            for (size_t gi = 0; gi < n_grid; gi++) cell_head[gi] = -1;
+            for (size_t oi = 0; oi < n_obs; oi++) {
+                const aas_obs_tri_t *o = &obs[oi];
+                int gx0 = (int)floorf((o->lo[0] - room_bounds[0]) * inv_cw);
+                int gx1 = (int)floorf((o->hi[0] - room_bounds[0]) * inv_cw);
+                int gy0 = (int)floorf((o->lo[1] - room_bounds[1]) * inv_ch);
+                int gy1 = (int)floorf((o->hi[1] - room_bounds[1]) * inv_ch);
+                if (gx0 < 0) gx0 = 0;
+                if (gx1 >= gw) gx1 = gw - 1;
+                if (gy0 < 0) gy0 = 0;
+                if (gy1 >= gh) gy1 = gh - 1;
+                for (int gy = gy0; gy <= gy1; gy++) {
+                    size_t row = (size_t)gy * (size_t)gw;
+                    for (int gx = gx0; gx <= gx1; gx++) {
+                        if (n_nodes == c_nodes) {
+                            size_t nc = c_nodes ? (c_nodes * 2u) : (n_obs * 2u + 64u);
+                            int32_t *to = (int32_t *)realloc(node_obs, nc * sizeof(int32_t));
+                            int32_t *tn = to ? (int32_t *)realloc(node_next, nc * sizeof(int32_t)) : NULL;
+                            if (!to || !tn) {
+                                if (to) node_obs = to;
+                                use_grid = 0;
+                                break;
+                            }
+                            node_obs = to;
+                            node_next = tn;
+                            c_nodes = nc;
+                        }
+                        size_t ci = row + (size_t)gx;
+                        node_obs[n_nodes] = (int32_t)oi;
+                        node_next[n_nodes] = cell_head[ci];
+                        cell_head[ci] = (int32_t)n_nodes;
+                        n_nodes++;
+                    }
+                    if (!use_grid) break;
+                }
+                if (!use_grid) break;
+            }
+        }
+
         for (size_t i = 0; i < n_raw; i++) {
             int sx = raw[i].x, sy = raw[i].y, sz = raw[i].z;
             if ((float)sx < room_bounds[0] + (float)eff_r || (float)(sx + AAS_PITCH) > room_bounds[3] - (float)eff_r ||
@@ -298,14 +398,60 @@ static size_t build_walk_cells(const float room_bounds[6], int radius, int heigh
             float bx1 = (float)sx + 0.5f * (float)AAS_PITCH + (float)fmax(eff_r, AAS_PITCH / 2);
             float by0 = (float)sy + 0.5f * (float)AAS_PITCH - (float)fmax(eff_r, AAS_PITCH / 2);
             float by1 = (float)sy + 0.5f * (float)AAS_PITCH + (float)fmax(eff_r, AAS_PITCH / 2);
+            float bz0 = (float)sz;
             float bz1 = fminf(room_bounds[5], (float)(sz + height));
+            float qcx = 0.5f * (bx0 + bx1), qcy = 0.5f * (by0 + by1);
+            float qex = 0.5f * (bx1 - bx0), qey = 0.5f * (by1 - by0);
 
             int blocked = 0;
-            for (size_t ti = 0; ti < tri_count; ti++) {
-                if ((tris[ti].contents & WALK_MASK) == 0u) continue;
-                if (tri_blocks_box(&tris[ti], bx0, by0, (float)sz, bx1, by1, bz1)) {
-                    blocked = 1;
-                    break;
+            if (use_grid) {
+                int qx0 = (int)floorf((bx0 - room_bounds[0]) * inv_cw);
+                int qx1 = (int)floorf((bx1 - room_bounds[0]) * inv_cw);
+                int qy0 = (int)floorf((by0 - room_bounds[1]) * inv_ch);
+                int qy1 = (int)floorf((by1 - room_bounds[1]) * inv_ch);
+                if (qx0 < 0) qx0 = 0;
+                if (qx1 >= gw) qx1 = gw - 1;
+                if (qy0 < 0) qy0 = 0;
+                if (qy1 >= gh) qy1 = gh - 1;
+                cur_stamp++;
+                if (cur_stamp == 0u) {
+                    memset(seen_stamp, 0, n_obs * sizeof(uint32_t));
+                    cur_stamp = 1u;
+                }
+                for (int gy = qy0; gy <= qy1 && !blocked; gy++) {
+                    size_t row = (size_t)gy * (size_t)gw;
+                    for (int gx = qx0; gx <= qx1 && !blocked; gx++) {
+                        int32_t nd = cell_head[row + (size_t)gx];
+                        while (nd >= 0) {
+                            int32_t oi = node_obs[nd];
+                            nd = node_next[nd];
+                            if (seen_stamp[oi] == cur_stamp) continue;
+                            seen_stamp[oi] = cur_stamp;
+                            const aas_obs_tri_t *o = &obs[oi];
+                            if (o->hi[0] <= bx0 || o->lo[0] >= bx1 || o->hi[1] <= by0 || o->lo[1] >= by1) continue;
+                            if (o->hi[2] <= bz0 + (float)AAS_STEP || o->lo[2] >= bz1) continue;
+                            int hit = 1;
+                            for (int j = 0; j < 3; j++) {
+                                const float *a = o->v[(j + 2) % 3];
+                                const float *b = o->v[j];
+                                float dx = b[0] - a[0], dy = b[1] - a[1];
+                                float side = (qcx - a[0]) * dy - (qcy - a[1]) * dx;
+                                if (side * o->fwd > fabsf(dy) * qex + fabsf(dx) * qey + 1e-4f) {
+                                    hit = 0;
+                                    break;
+                                }
+                            }
+                            if (hit) { blocked = 1; break; }
+                        }
+                    }
+                }
+            } else {
+                for (size_t ti = 0; ti < tri_count; ti++) {
+                    if ((tris[ti].contents & WALK_MASK) == 0u) continue;
+                    if (tri_blocks_box(&tris[ti], bx0, by0, bz0, bx1, by1, bz1)) {
+                        blocked = 1;
+                        break;
+                    }
                 }
             }
             if (!blocked) {
@@ -313,6 +459,11 @@ static size_t build_walk_cells(const float room_bounds[6], int radius, int heigh
                 kept[n_kept++] = raw[i];
             }
         }
+        free(obs);
+        free(cell_head);
+        free(node_obs);
+        free(node_next);
+        free(seen_stamp);
     }
     free(raw);
 

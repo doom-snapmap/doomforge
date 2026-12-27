@@ -1,5 +1,5 @@
 /* sim_api_tables.h -- Exact handle kinds and method tables extracted from
- * third_party/snapmap-plus/src/backend/script/script_api_table.gen.c.
+ * third_party/snapmap_format/src/backend/script/script_api_table.gen.c.
  * Pure 7-bit ASCII. Do not hand-add permissive catch-all methods.
  */
 #ifndef DF_SIM_API_TABLES_H

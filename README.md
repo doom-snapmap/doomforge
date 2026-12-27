@@ -24,7 +24,7 @@ Doomforge and Snapmap+ Studio are completely independent applications that share
 Requires 64-bit Windows 10/11 and **Visual Studio 2022 Build Tools** (Desktop development with C++):
 
 ```powershell
-git clone --recurse-submodules https://github.com/doom-snapmap/doomforge.git
+git clone https://github.com/doom-snapmap/doomforge.git
 cd doomforge
 
 # Incremental MSVC x64 build -> build\doomforge.exe

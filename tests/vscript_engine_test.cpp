@@ -106,7 +106,7 @@ static void test_catalog()
     CHECK(doc != nullptr && df_json_bool(doc, "ok", 0) == 1, "catalog JSON parsed with ok=true");
 
     CHECK(strcmp(df_json_str(doc, "source", ""), "third_party") == 0,
-          "catalog loaded from third_party/snapmap-plus");
+          "catalog loaded from third_party/snapmap_format");
     CHECK(df_json_i64(doc, "engine_api_files", 0) == 49, "parsed all 49 sdk/api JSON files");
     CHECK(df_json_i64(doc, "engine_api_nodes", 0) >= 784, "loaded >= 784 engine Lua API nodes");
     CHECK(df_json_i64(doc, "sdk_kits", 0) == 18, "loaded all 18 SDK kits from kit_types.json");

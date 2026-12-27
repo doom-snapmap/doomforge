@@ -1,0 +1,34 @@
+{
+  "source": "api/entity/script_api_entity_combat.c",
+  "doc": "Damage from a declaration or an individual hit.",
+  "api": [
+    {
+      "name": "damage", "form": "method", "on": "entity", "c": "l_damage",
+      "args": [
+        { "name": "damage", "type": "string", "doc": "name of a damage decl" },
+        { "name": "attacker", "type": "entity", "optional": true, "doc": "default the world" },
+        { "name": "from", "type": "vec3|entity", "optional": true, "doc": "where the damage comes from, which sets its direction; default the attacker, or just above the target" }
+      ],
+      "returns": [
+        { "type": "boolean", "name": "landed", "doc": "true when the entity's health fell (or, for an entity without health, when the damage ran)" }
+      ],
+      "realm": "server", "teardown": "none",
+      "covers": ["entity.idEntity.slot118_DamageFromDecl", "entity.idEntity.slot130_Damage", "ai.idAI2.slot130_Damage", "ai.capability.death_and_damage"],
+      "probe": { "fixture": "arena_ai", "lua": "e=assert(entity.all('ai')[1]); h=e:health(); ok=e:damage(native('damage/player/coop/loadout/combat_shotgun_mp_base'),player.all()[1])", "expect": "ok and (not e:alive() or e:health()<h)", "frames": 3 },
+      "doc": "Deals damage from a damage decl to this entity, credited to the attacker."
+    },
+    {
+      "name": "damage_hit", "form": "method", "on": "entity", "c": "l_damage_hit",
+      "args": [
+        { "name": "options", "type": "table", "doc": "{ amount = number, archetype = string, damage = string, attacker = entity, inflictor = entity, dir = vec3, from = vec3|entity, point = vec3, gore = string|boolean, impulse = number, falter = boolean|number, scale = number, force_gib = boolean }" }
+      ],
+      "returns": [
+        { "type": "boolean", "name": "landed", "doc": "true when the entity's health fell (or, for an entity without health, when the damage ran)" }
+      ],
+      "realm": "server", "teardown": "none",
+      "covers": ["entity.idEntity.slot130_Damage", "ai.idAI2.slot130_Damage"],
+      "probe": { "fixture": "arena_ai", "lua": "e=assert(entity.all('ai')[1]); h=e:health(); ok=e:damage_hit({amount=1,archetype='shotgun',gore=false})", "expect": "ok and e:health()<h", "frames": 3 },
+      "doc": "Applies weapon-agnostic damage mapped to a stock damage archetype and optional gore, impulse and falter overrides to this entity without mutating any decl."
+    }
+  ]
+}

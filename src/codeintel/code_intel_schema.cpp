@@ -1830,6 +1830,10 @@ static std::string locate_sdk_src_dir()
         return buf;
     }
     std::vector<std::string> starts;
+    n = GetEnvironmentVariableA("DOOMFORGE_ROOT", buf, (DWORD)sizeof(buf));
+    if (n > 0 && n < sizeof(buf)) {
+        starts.push_back(buf);
+    }
     n = GetModuleFileNameA(NULL, buf, (DWORD)sizeof(buf));
     if (n > 0 && n < sizeof(buf)) {
         std::string p = buf;
@@ -1840,7 +1844,7 @@ static std::string locate_sdk_src_dir()
     if (n > 0 && n < sizeof(buf)) starts.push_back(buf);
     for (std::string dir : starts) {
         for (int up = 0; up < 8 && !dir.empty(); up++) {
-            std::string cand = ci_path_join(dir, "third_party\\snapmap-plus\\src");
+            std::string cand = ci_path_join(dir, "third_party\\snapmap_format\\src");
             if (df_cli_file_exists(ci_path_join(cand, "sdk\\api\\schema.json").c_str())) return cand;
             size_t sl = dir.find_last_of("\\/");
             if (sl == std::string::npos || sl < 3) break;

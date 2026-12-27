@@ -58,7 +58,7 @@ Get-ChildItem -LiteralPath $uiWebSrc -Recurse -File | Where-Object {
     }
     Copy-Item -LiteralPath $_.FullName -Destination $dstFile -Force
 }
-Copy-Item -LiteralPath (Join-Path $here "third_party\snapmap-plus\src\ui\webview\studio.css") `
+Copy-Item -LiteralPath (Join-Path $here "third_party\snapmap_format\src\ui\webview\studio.css") `
     -Destination (Join-Path $uiSharedDst "studio.css") -Force
 
 # 2. Pure-Python Blender 4.2-5.3+ Extension ZIP (explicit forward slashes, zero __pycache__/.pyc)

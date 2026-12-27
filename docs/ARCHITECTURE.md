@@ -10,7 +10,7 @@ Doomforge (`doomforge.exe`) is a single-binary Win32 C/C++20 application combini
 doomforge/
 +-- build.ps1, package.ps1           # Incremental MSVC x64 build & portable dist/ packager
 +-- third_party/
-|   +-- snapmap-plus/                # Pinned Git submodule -> authoritative libsnapmap_core C sources
+|   +-- snapmap_format/              # Vendored pure Format-2/SDK/Lua/Zstd/studio.css slice
 |   +-- cgltf/, ufbx/                # Single-file MIT glTF 2.0/GLB & FBX 7.x readers
 |   +-- stb/, tinyexr/, bc7enc_rdo/  # Image/audio readers, TrueType SDF, SIMD BC1-BC7 encoders
 |   \-- idjxr/                       # BSD-2 JPEG XR / DOOM 2016 HDP virtual-texture codec
@@ -31,7 +31,7 @@ doomforge/
 
 ### Zero-Drift Runtime Sharing (`libsnapmap_core`)
 
-Doomforge never forks or re-implements Snapmap+'s runtime rules. `build.ps1` compiles Rule-46 packaging (`modbundle`, `SH_MB_RULES = 46`), Graphics & Entity SDK compilers (`sdk*`, `modlook`, `modprog`), content-addressed unit slicing (`modunit`), 7-mode serving parity (`modserve` with `-DSH_MODSERVE_PURE`), format-3 `.rawmap` carriers (`map_carrier`, `modmanifest`), 12-counter SnapMap budget math (`budget_table` with `-DSH_BUDGET_TABLE_PURE`), cheat/realm tables (`cheatkeep`), stock archive readers (`archive_index`, `modstock`), and embedded **Lua 5.4.9** directly from `third_party/snapmap-plus`.
+Doomforge never forks or re-implements Snapmap+'s runtime rules. `build.ps1` compiles Rule-46 packaging (`modbundle`, `SH_MB_RULES = 46`), Graphics & Entity SDK compilers (`sdk*`, `modlook`, `modprog`), content-addressed unit slicing (`modunit`), 7-mode serving parity (`modserve` with `-DSH_MODSERVE_PURE`), format-3 `.rawmap` carriers (`map_carrier`, `modmanifest`), 12-counter SnapMap budget math (`budget_table` with `-DSH_BUDGET_TABLE_PURE`), cheat/realm tables (`cheatkeep`), stock archive readers (`archive_index`, `modstock`), and embedded **Lua 5.4.9** directly from the vendored `third_party/snapmap_format` slice (synced via `tools/sync_format_sdk.ps1`).
 
 If a mod builds and passes `doomforge audit`, it is guaranteed byte-and-rule compatible with the in-game `xinput1_4.dll` runtime.
 

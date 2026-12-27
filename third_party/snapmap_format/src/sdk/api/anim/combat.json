@@ -1,0 +1,46 @@
+{
+  "source": "api/render/script_api_render_combat.c",
+  "doc": "World transforms of model tags and joints and control of wound effects.",
+  "api": [
+    {
+      "name": "stop_gore_fx", "form": "method", "on": "entity", "c": "l_stop_gore_fx",
+      "args": [],
+      "returns": [{ "type": "boolean", "name": "ok" }],
+      "realm": "server", "teardown": "none",
+      "covers": ["anim.idGoreComponent.wounds"],
+      "needs": ["CombatFxStopAll"],
+      "probe": { "fixture": "arena_ai", "lua": "d=assert(first('ai')); r=d:stop_gore_fx()", "expect": "r==true", "frames": 3 },
+      "doc": "Immediately stops the effects on this body's gore graph while preserving wounds and the body's death fade."
+    },
+    {
+      "name": "tag", "form": "method", "on": "entity", "c": "l_tag",
+      "args": [
+        { "name": "name", "type": "string", "doc": "a tag of a demon's model, else a joint name" }
+      ],
+      "returns": [
+        { "type": "vec3|nil", "name": "position", "doc": "world position; nil when the entity has no such tag or joint" },
+        { "type": "vec3|nil", "name": "forward", "doc": "the direction the tag or joint faces" }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["anim.idAnimatedEntity.joint_transform_space", "ai.idAI2.slot347_GetMuzzleTransform", "entity.idEntity.slot260_GetJointCount", "entity.idEntity.slot264_HasTag"],
+      "probe": { "fixture": "arena_ai", "lua": "d=assert(first('ai')); j=d:joints()[1]; p,f=d:tag(j.name)", "expect": "type(p.x)=='number' and type(f.z)=='number' and d:tag(j.name)~=nil", "frames": 3 },
+      "doc": "Answers the world position and facing of a model tag or joint of this entity."
+    },
+    {
+      "name": "tag_frame", "form": "method", "on": "entity", "c": "l_tag_frame",
+      "args": [
+        { "name": "name", "type": "string", "doc": "a model tag name" }
+      ],
+      "returns": [
+        { "type": "vec3|nil", "name": "origin", "doc": "nil when the entity has no such tag" },
+        { "type": "vec3", "name": "forward" },
+        { "type": "vec3", "name": "left" },
+        { "type": "vec3", "name": "up" }
+      ],
+      "realm": "server", "client_callable": true, "teardown": "none",
+      "covers": ["anim.idAnimatedEntity.joint_transform_space", "ai.idAI2.slot347_GetMuzzleTransform"],
+      "probe": { "fixture": "arena_ai", "lua": "d=assert(first('ai')); for _,x in ipairs({'muzzle','laser_source_1','head','origin'}) do if d:tag_frame(x) then tag=x; break end end; missing=d:tag_frame('__probe_missing__')", "expect": "missing==nil and (function() if not tag then return d:tag_frame('__probe_missing__')==nil end; local o,x,y,z=d:tag_frame(tag); return o.x==d:tag(tag).x and type(x.y+y.z+z.x)=='number' end)()", "frames": 3 },
+      "doc": "Answers the world position and the full forward, left and up axes of a demon's model tag."
+    }
+  ]
+}

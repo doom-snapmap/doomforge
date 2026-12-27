@@ -373,7 +373,7 @@ static void test_schema_100_percent_coverage(df_code_intel_ctx_t *ctx)
     const dfci::GlobalSchema &gs = dfci::global_schema();
     CHECK(gs.render_parms.size() >= 140, "material grammar carries 140+ DOOM 2016 renderParms");
 
-    /* Verify standalone embedded fallback (when third_party/snapmap-plus is absent at runtime) */
+    /* Verify standalone embedded fallback (when third_party/snapmap_format is absent at runtime) */
     {
         dfci::GlobalSchema standalone;
         dfci::build_lua_schema_into(standalone, false);
