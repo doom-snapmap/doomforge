@@ -154,12 +154,15 @@ static void execute_single_pass(df_core_ctx_t *core, const char *mod_dir,
         rep->layers_executed = 5;
     }
 
-    /* Layer 6: 2-Peer Host/Client Co-op Chaos + Wire 0x32 + cheatkeep.h Guard */
+    /* Layer 6: Static Co-op Contract (even on decl-only mods!) + 2-Peer Chaos Simulation */
     if (max_layer >= 6) {
-        if (opts && opts->check_coop && has_lua_scripts(&ctx)) {
-            df_sim_opts_t coop_opts = { 90, 2, 10, 15, 0xDFC00902u };
-            df_sim_report_t coop_rep;
-            df_sim_mod(core, mod_dir, &coop_opts, &coop_rep, pass_diags);
+        if (opts && opts->check_coop) {
+            df_audit_run_layer6_static(&ctx);
+            if (has_lua_scripts(&ctx)) {
+                df_sim_opts_t coop_opts = { 90, 2, 10, 15, 0xDFC00902u };
+                df_sim_report_t coop_rep;
+                df_sim_mod(core, mod_dir, &coop_opts, &coop_rep, pass_diags);
+            }
         }
         rep->layers_executed = 6;
     }

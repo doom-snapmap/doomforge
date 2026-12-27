@@ -274,8 +274,11 @@
       };
     }
 
+    var showSpreadPreview = false;
+
     function pushWeaponOverlay() {
       var preview = computeSpreadAndRecoilSamples();
+      if (!showSpreadPreview) return preview;
       var vp = window.DoomforgeViewport;
       if (vp && typeof vp.setComposerOverlay === 'function') {
         vp.setComposerOverlay('weapon', preview);

@@ -315,7 +315,12 @@ var DfTimeline = (function () {
       undo: [],
       redo: [],
       pendingInit: null,
-      addMenuOpen: false
+      addMenuOpen: false,
+      subjectPath: '',
+      subjectMd6Decl: '',
+      subjectClips: [],
+      subjectJoints: [],
+      subjectRequested: false
     };
     var drag = null;
 
@@ -379,8 +384,9 @@ var DfTimeline = (function () {
       if (!S.doc) return;
       var nf = S.doc.num_frames || 60;
       var f = clamp(Math.round(S.playhead), 0, Math.max(0, nf - 1));
+      var ap = S.doc.anim_path || S.doc.anim || '';
       if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setPreviewFrame === 'function') {
-        try { window.DoomforgeViewport.setPreviewFrame(f, nf); } catch (e) {}
+        try { window.DoomforgeViewport.setPreviewFrame(f, nf, ap); } catch (e) {}
       }
     }
 
@@ -470,6 +476,14 @@ var DfTimeline = (function () {
       if (S.doc && (S.unsaved || !S.relPath)) {
         h += '<option value="__current__">' + esc(baseName(S.relPath) || S.doc.name || 'untitled') + (S.dirty ? ' *' : ' (starter)') + '</option>';
       }
+      if (S.subjectClips && S.subjectClips.length) {
+        h += '<optgroup label="Animation Clips">';
+        S.subjectClips.forEach(function (c, idx) {
+          var evCnt = (c.events && c.events.length) ? (' (' + c.events.length + ' ev)') : '';
+          h += '<option value="clip:' + idx + '">' + esc(c.alias) + ' [' + (c.numFrames || 0) + 'f]' + evCnt + '</option>';
+        });
+        h += '</optgroup>';
+      }
       if (S.docs.length) {
         h += '<optgroup label="Mod Timelines">';
         S.docs.forEach(function (rel) {
@@ -479,6 +493,9 @@ var DfTimeline = (function () {
         });
         h += '</optgroup>';
       }
+      if (!S.doc && !S.subjectClips.length && !S.docs.length) {
+        h += '<option value="__none__" selected>Select a clip or template...</option>';
+      }
       h += '<optgroup label="Starter Templates">';
       TEMPLATES.forEach(function (t) {
         h += '<option value="tpl:' + t.id + '">New: ' + esc(t.label) + '</option>';
@@ -487,6 +504,51 @@ var DfTimeline = (function () {
       sel.innerHTML = h;
       if (!S.unsaved && S.relPath && S.docs.indexOf(S.relPath) >= 0) sel.value = S.relPath;
       else sel.selectedIndex = 0;
+    }
+
+    function loadClipFromSubject(clip) {
+      if (!clip) return;
+      var nf = Math.max(4, parseInt(clip.numFrames, 10) || 60);
+      var fps = parseInt(clip.fps, 10) === 30 ? 30 : 60;
+      var slug = slugify(clip.alias || 'clip');
+      var tracks = [
+        { id: 'sound', kind: 'sound', events: [] },
+        { id: 'fx', kind: 'fx', events: [] },
+        { id: 'hit_window', kind: 'hit_window', events: [] },
+        { id: 'weapon_sync', kind: 'weapon_sync', events: [] },
+        { id: 'renderparm_curve', kind: 'renderparm_curve', parm: 'emissiveScale', keys: [] }
+      ];
+      var seq = 1;
+      (clip.events || []).forEach(function (ev) {
+        var cmd = String(ev.cmd || 'ae_default');
+        var arg = String(ev.arg || cmd);
+        var f = clampSafeFrame(ev.frame || 0, nf);
+        if (cmd === 'ae_sound' || cmd === 'ae_playSound') {
+          tracks[0].events.push({ id: 'ev' + (seq++), frame: f, value: arg, params: {} });
+        } else if (cmd === 'ae_startFX' || cmd === 'ae_stopFX' || cmd === 'ae_fx') {
+          tracks[1].events.push({ id: 'ev' + (seq++), frame: f, value: arg, params: {} });
+        } else if (cmd === 'ae_meleeAttack' || cmd === 'ae_meleeStart') {
+          tracks[2].events.push({ id: 'ev' + (seq++), frame: f, end_frame: clamp(f + 6, f, safeMaxFrame(nf)), value: arg, params: {} });
+        } else if (cmd === 'ae_goreEnableByName') {
+          tracks[3].events.push({ id: 'ev' + (seq++), frame: f, value: arg, sub_kind: 'gore_vis', params: {} });
+        } else {
+          var disp = arg ? (cmd + ' ' + arg) : cmd;
+          tracks[3].events.push({ id: 'ev' + (seq++), frame: f, value: disp, sub_kind: 'weapon_sync', params: {} });
+        }
+      });
+      var doc = {
+        format: 'doomforge.timeline/1',
+        name: slug,
+        template: 'clip',
+        fps: fps,
+        num_frames: nf,
+        anim: clip.alias || slug,
+        anim_path: clip.animPath || '',
+        target_decl: S.subjectMd6Decl || '',
+        tracks: tracks
+      };
+      loadLocalDoc(doc, '.studio/timelines/' + slug + '.timeline.json', true);
+      notifyViewportFrame();
     }
 
     function renderToolbar() {
@@ -650,8 +712,40 @@ var DfTimeline = (function () {
     }
 
     function renderAll() {
-      if (!els.root || !S.doc) return;
+      if (!els.root) return;
       renderDocSelect();
+      if (!S.doc) {
+        if (els.frameReadout) els.frameReadout.textContent = 'No clip';
+        if (els.btnPlay) els.btnPlay.disabled = true;
+        if (els.btnApply) els.btnApply.disabled = true;
+        if (els.btnAdd) els.btnAdd.disabled = true;
+        if (els.rulerLane) els.rulerLane.innerHTML = '';
+        if (els.tracksHost) {
+          var eh = '<div class="list-empty" style="padding:20px 18px;text-align:left;display:flex;flex-direction:column;gap:10px;">' +
+            '<div style="color:var(--text);font-weight:600;">Select an animation clip to inspect or author frame events</div>' +
+            '<div style="color:var(--muted);font-size:12px;max-width:640px;">Real DOOM 2016 timelines bind directly to a rig\'s .bmd6anim clips and emit frame-clamped ae_* events into its .md6.decl (never overwriting unrelated clips).</div>';
+          if (S.subjectClips && S.subjectClips.length) {
+            eh += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">';
+            S.subjectClips.slice(0, 24).forEach(function (c, idx) {
+              eh += '<button type="button" class="btn st-btn small" data-dft-clip="' + idx + '">' +
+                esc(c.alias) + ' <span class="mono" style="opacity:0.7;">' + (c.numFrames || 0) + 'f</span></button>';
+            });
+            eh += '</div>';
+          } else {
+            eh += '<div style="color:var(--muted);font-size:11.5px;">Open an actor, weapon, .md6.decl, or .bmd6anim file in Explorer to list its clips, or pick a template from the dropdown above.</div>';
+          }
+          eh += '</div>';
+          els.tracksHost.innerHTML = eh;
+        }
+        if (els.strip) {
+          els.strip.innerHTML = '<span class="vs-strip-muted">' +
+            (S.subjectMd6Decl ? ('Target rig: <span class="mono">' + esc(S.subjectMd6Decl) + '</span>') : 'No timeline open') +
+            '</span>';
+        }
+        return;
+      }
+      if (els.btnPlay) els.btnPlay.disabled = false;
+      if (els.btnAdd) els.btnAdd.disabled = false;
       renderToolbar();
       renderRuler();
       renderTracks();
@@ -1129,6 +1223,14 @@ var DfTimeline = (function () {
     /* ---------------- Host Messages ---------------- */
     function onHostMessage(msg) {
       if (!msg || !msg.kind) return false;
+      if (msg.kind === 'timelineSubjectInfo') {
+        S.subjectPath = String(msg.subjectPath || '');
+        S.subjectMd6Decl = String(msg.targetMd6Decl || '');
+        S.subjectClips = Array.isArray(msg.clips) ? msg.clips : [];
+        S.subjectJoints = Array.isArray(msg.joints) ? msg.joints : [];
+        renderAll();
+        return true;
+      }
       if (msg.kind === 'vscriptDocsList') {
         S.docs = (msg.timelines || []).map(String).sort();
         if (S.relPath && !S.unsaved && S.docs.indexOf(S.relPath) < 0) S.docs.push(S.relPath);
@@ -1188,17 +1290,8 @@ var DfTimeline = (function () {
     }
 
     function ensureStarter() {
-      if (S.doc) return;
-      var targetDecl = '';
-      if (host.getDeclFiles) {
-        var decls = host.getDeclFiles();
-        var openRel = host.getOpenRelPath ? host.getOpenRelPath() : '';
-        if (/\.decl$/i.test(openRel)) targetDecl = openRel;
-        else if (decls.length) targetDecl = decls[0];
-      }
-      loadLocalDoc(buildStarterTemplate('weapon-reload', 'weapon_reload', targetDecl), '.studio/timelines/weapon_reload.timeline.json', true);
-      S.dirty = false;
-      S.playhead = 12;
+      /* Never fabricate a synthetic 60-frame Plasma Rifle starter timeline.
+       * Show an honest empty state until the user opens or creates a real clip timeline. */
     }
 
     function activate() {
@@ -1207,9 +1300,14 @@ var DfTimeline = (function () {
         S.docsRequested = true;
         host.post({ cmd: 'vscriptListDocs' });
       }
-      ensureStarter();
+      var openRel = host.getOpenRelPath ? host.getOpenRelPath() : '';
+      if (!S.subjectRequested || openRel !== S.subjectPath) {
+        S.subjectRequested = true;
+        S.subjectPath = openRel;
+        host.post({ cmd: 'timelineInspectSubject', relPath: openRel });
+      }
       renderAll();
-      notifyViewportFrame();
+      if (S.doc) notifyViewportFrame();
       pushInspector();
     }
 
@@ -1217,12 +1315,20 @@ var DfTimeline = (function () {
       S.active = false;
       setPlaying(false);
       closeAddMenu();
+      if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setPreviewFrame === 'function') {
+        try { window.DoomforgeViewport.setPreviewFrame(0, 0, ''); } catch (e) {}
+      }
     }
 
     function onProjectOpened() {
       setPlaying(false);
       S.docs = [];
       S.docsRequested = false;
+      S.subjectRequested = false;
+      S.subjectPath = '';
+      S.subjectMd6Decl = '';
+      S.subjectClips = [];
+      S.subjectJoints = [];
       S.autoOpened = false;
       S.doc = null;
       S.relPath = '';
@@ -1257,13 +1363,26 @@ var DfTimeline = (function () {
 
       els.docSelect.addEventListener('change', function () {
         var v = els.docSelect.value;
-        if (!v || v === '__current__') return;
+        if (!v || v === '__current__' || v === '__none__') return;
+        if (v.indexOf('clip:') === 0) {
+          var ci = parseInt(v.slice(5), 10);
+          if (ci >= 0 && ci < S.subjectClips.length) loadClipFromSubject(S.subjectClips[ci]);
+          return;
+        }
         if (v.indexOf('tpl:') === 0) {
           createFromTemplate(v.slice(4));
           return;
         }
         host.post({ cmd: 'vscriptLoadDoc', relPath: v });
       });
+      if (els.tracksHost) {
+        els.tracksHost.addEventListener('click', function (e) {
+          var cb = e.target.closest('[data-dft-clip]');
+          if (!cb) return;
+          var ci = parseInt(cb.getAttribute('data-dft-clip'), 10);
+          if (ci >= 0 && ci < S.subjectClips.length) loadClipFromSubject(S.subjectClips[ci]);
+        });
+      }
 
       els.btnPlay.addEventListener('click', function () { setPlaying(!S.playing); });
       els.fpsSelect.addEventListener('change', function () {

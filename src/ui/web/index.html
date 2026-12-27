@@ -352,6 +352,20 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             <option value="9">Hit Zones</option>
           </select>
           <span class="df-tool-sep" aria-hidden="true"></span>
+          <div class="df-vp-ov-wrap" style="position:relative;display:inline-flex;">
+            <button type="button" class="df-tool-select" id="btnVpOverlays" aria-haspopup="true" aria-expanded="false" title="Show or hide contextual viewport guides and preview overlays">Overlays</button>
+            <div class="menu-popup df-vp-ov-menu" id="vpOverlayMenu" hidden style="min-width:268px;top:calc(100% + 4px);left:0;">
+              <label class="df-vp-ov-row" title="Show ground plane grid and X/Y/Z orientation axes"><input type="checkbox" id="ovChkGrid" checked><span><strong>Ground Grid &amp; Axes</strong><small>Reference floor spacing in game units</small></span></label>
+              <label class="df-vp-ov-row" title="Draw the subject's axis-aligned bounding box"><input type="checkbox" id="ovChkBounds"><span><strong>Bounding Box</strong><small>Outer collision and framing extents</small></span></label>
+              <label class="df-vp-ov-row" title="Overlay triangle topology edges over lit shading"><input type="checkbox" id="ovChkWire"><span><strong>Wireframe</strong><small>Inspect mesh density and triangle flow</small></span></label>
+              <label class="df-vp-ov-row" title="Show skeleton attachment sockets and joint triads"><input type="checkbox" id="ovChkSockets"><span><strong>Bone Sockets</strong><small>Muzzle, hand, FX, and sync attach points</small></span></label>
+              <label class="df-vp-ov-row" title="Show headshots, weakpoints, and armor hit spheres"><input type="checkbox" id="ovChkHits"><span><strong>Hit &amp; Weakpoint Zones</strong><small>Color-coded damage and pop spheres</small></span></label>
+              <div class="df-vp-ov-foot" id="vpOverlayFoot" hidden>
+                <span id="vpOverlayActiveDesc">No tool preview overlay active.</span>
+                <button type="button" class="btn st-btn small" id="btnVpClearOverlay">Clear Preview</button>
+              </div>
+            </div>
+          </div>
           <button type="button" class="df-icon-btn active" id="btnVpGrid" aria-pressed="true" title="Ground grid and axes" aria-label="Toggle grid"><svg class="ui-icon"><use href="#icon-grid"></use></svg></button>
           <button type="button" class="df-icon-btn" id="btnVpBounds" aria-pressed="false" title="Selection bounds" aria-label="Toggle bounds"><svg class="ui-icon"><use href="#icon-box"></use></svg></button>
           <button type="button" class="df-icon-btn" id="btnVpWire" aria-pressed="false" title="Wireframe overlay" aria-label="Toggle wireframe"><svg class="ui-icon"><use href="#icon-shapes"></use></svg></button>
@@ -369,6 +383,10 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="df-vp-footer" id="viewportFooter">
           <span id="vpStatPass">Lit PBR</span>
           <span id="vpStatSource">Preview</span>
+          <button type="button" class="df-vp-ov-pill" id="vpActiveOverlayPill" hidden title="Click to clear active tool preview overlay">
+            <span id="vpActiveOverlayLabel"></span>
+            <span aria-hidden="true">&times;</span>
+          </button>
           <span class="df-vp-footer-spacer"></span>
           <span id="vpStatTris"></span>
           <span id="vpStatSurfaces"></span>
@@ -1100,6 +1118,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <script src="/wb/wb_worlddoc.js"></script>
 <script src="/wb/wb_hud_bswf.js"></script>
 <script src="/wb/wb_frontier.js"></script>
+<script src="/wb/wb_coop_sim.js"></script>
 
 <!-- Doomforge Studio Shell Modules -->
 <script src="/ide_viewport.js"></script>

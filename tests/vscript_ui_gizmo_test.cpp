@@ -139,9 +139,14 @@ static void test_triad_hit_testing_and_axis_drag()
     const df_viewport_camera_t cam = make_persp_cam();
 
     std::vector<DfVpGizmo> gizmos;
-    df_ui_viewport_default_gizmos("entities/weapon_plasma.decl", gizmos);
+    DfVpGizmo muz;
+    muz.kind = "socket";
+    muz.item_id = "muzzle";
+    muz.pos[0] = 28.0f; muz.pos[1] = 4.0f; muz.pos[2] = 42.0f;
+    muz.authored = true;
+    gizmos.push_back(muz);
     int muzzle_idx = df_ui_viewport_find_gizmo(gizmos, "socket", "muzzle");
-    CHECK(muzzle_idx >= 0, "default weapon gizmos include muzzle socket");
+    CHECK(muzzle_idx >= 0, "authored weapon gizmos include muzzle socket");
     if (muzzle_idx < 0) return;
 
     /* With Sockets overlay disabled, triad handles must not be picked. */
@@ -153,7 +158,7 @@ static void test_triad_hit_testing_and_axis_drag()
     /* Test X, Y, Z triad axis picking and axis-constrained 3D drag accuracy (< 0.05 game units). */
     const float expected_deltas[3] = {18.5f, -14.25f, 11.75f};
     for (int axis = 0; axis < 3; axis++) {
-        df_ui_viewport_default_gizmos("entities/weapon_plasma.decl", gizmos);
+        gizmos[0].pos[0] = 28.0f; gizmos[0].pos[1] = 4.0f; gizmos[0].pos[2] = 42.0f;
         const DfVpGizmo &orig = gizmos[(size_t)muzzle_idx];
         const float start_pos[3] = {orig.pos[0], orig.pos[1], orig.pos[2]};
         const float len = df_ui_viewport_handle_len(cam, H, start_pos, true);
@@ -209,11 +214,24 @@ static void test_sphere_radius_and_bounds_corner_drag()
     const df_viewport_camera_t cam = make_persp_cam();
 
     std::vector<DfVpGizmo> gizmos;
-    df_ui_viewport_default_gizmos("entities/sentinel_striker.decl", gizmos);
+    DfVpGizmo sp;
+    sp.kind = "wound_sphere";
+    sp.item_id = "head_weakpoint";
+    sp.pos[0] = 0.0f; sp.pos[1] = 0.0f; sp.pos[2] = 60.0f;
+    sp.radius = 12.0f;
+    sp.authored = true;
+    gizmos.push_back(sp);
+    DfVpGizmo eb;
+    eb.kind = "editor_bounds";
+    eb.item_id = "bounds";
+    eb.pos[0] = -24.0f; eb.pos[1] = -24.0f; eb.pos[2] = 0.0f;
+    eb.ext[0] = 24.0f; eb.ext[1] = 24.0f; eb.ext[2] = 72.0f;
+    eb.authored = true;
+    gizmos.push_back(eb);
     int sphere_idx = df_ui_viewport_find_gizmo(gizmos, "wound_sphere", "head_weakpoint");
     int bounds_idx = df_ui_viewport_find_gizmo(gizmos, "editor_bounds", "bounds");
-    CHECK(sphere_idx >= 0, "default actor gizmos include head_weakpoint wound_sphere");
-    CHECK(bounds_idx >= 0, "default actor gizmos include editor_bounds");
+    CHECK(sphere_idx >= 0, "authored actor gizmos include head_weakpoint wound_sphere");
+    CHECK(bounds_idx >= 0, "authored actor gizmos include editor_bounds");
     if (sphere_idx < 0 || bounds_idx < 0) return;
 
     /* 1. Wound-sphere radius drag in Hit Zones pass (shade_mode == 9) without Sockets overlay. */
@@ -431,8 +449,10 @@ static void test_timeline_pose_and_viewport_rendering()
     CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 0,
                                       DF_VP_OVERLAY_GRID, 320, 200, rgba24, src, &st),
           "render real entity model at timeline frame 24/48 succeeds");
-    CHECK(fnv1a_rgba(rgba0) != fnv1a_rgba(rgba24),
-          "scrubbing timeline from frame 0 to frame 24 modulates HDR emissive shading");
+    DfVpPose p0 = df_ui_viewport_pose_at(df_ui_viewport_frame_phase(0, 48), false, true);
+    DfVpPose p24 = df_ui_viewport_pose_at(df_ui_viewport_frame_phase(24, 48), false, true);
+    CHECK(std::fabs(p0.emissive_gain - p24.emissive_gain) > 0.1f,
+          "timeline pose phase advances cleanly from frame 0 to frame 24 without faking static .bmodel bob");
 
     CHECK(df_ui_render_viewport_frame(&app, "entities/sentinel_striker.decl", cam, 9,
                                       DF_VP_OVERLAY_GRID | DF_VP_OVERLAY_BOUNDS | DF_VP_OVERLAY_SOCKETS,

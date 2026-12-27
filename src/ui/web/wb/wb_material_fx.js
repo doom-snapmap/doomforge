@@ -534,8 +534,11 @@
       };
     }
 
+    var showFieldOverlay = false;
+
     function pushFxViewportOverlay() {
       var preview = computeFxPreviewData();
+      if (!showFieldOverlay) return preview;
       var vp = window.DoomforgeViewport;
       if (vp && typeof vp.setComposerOverlay === 'function') {
         vp.setComposerOverlay('fx', preview);

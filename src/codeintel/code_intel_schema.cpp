@@ -2644,7 +2644,6 @@ void build_lua_schema_into(GlobalSchema &out, bool allow_disk)
         load_lua_from_embedded(out);
     }
 
-    inject_phase8_playable_and_frontier_kits(out);
     finalize_lua_handle_inheritance_and_polymorphic_methods(out);
 }
 

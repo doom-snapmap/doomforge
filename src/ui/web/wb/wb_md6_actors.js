@@ -8,6 +8,7 @@
   window.DfWorkbenches = window.DfWorkbenches || {};
 
   var STAGE_TABS = [
+    { id: 'contract', label: 'Contract',  icon: 'sliders' },
     { id: 'composer', label: 'Composer',  icon: 'skull' },
     { id: 'rig',      label: 'Rig',       icon: 'bone' },
     { id: 'sockets',  label: 'Sockets',   icon: 'target' },
@@ -192,7 +193,7 @@
     if (rawInit === 'choreographer' || rawInit === 'sync') rawInit = 'choreo';
     else if (rawInit === 'possession' || rawInit === 'playable_demon') rawInit = 'playable';
     var initTab = (rawInit && STAGE_TABS.some(function (t) { return t.id === rawInit; }))
-      ? rawInit : 'composer';
+      ? rawInit : 'contract';
 
     var starter = buildEnemyTemplate('kitbash_shield_knight');
     var defaultBoneMap = {};
@@ -201,6 +202,14 @@
     var state = {
       actorName: 'sentinel_demon',
       actors: [],
+      contractEnemies: [],
+      contractRelPath: '',
+      contractFields: {},
+      contractOrigFields: {},
+      contractDirty: {},
+      contractFilter: '',
+      contractModOnly: false,
+      showBallisticPreview: false,
       activeTab: initTab,
       templateId: 'kitbash_shield_knight',
       comp: starter,
@@ -209,8 +218,47 @@
       busy: false,
       inspect: null,
       recipe: null,
-      lastStatus: 'Compose demon chassis, socketed weakpoints, and 3D projectile arcs, or inspect MD6 rig stages.'
+      lastStatus: 'Select a mod actor to tune all 7 domains (including Glory Kill highlights & co-op 3P parity).'
     };
+
+    if (api && typeof api.onHostMessage === 'function') {
+      api.onHostMessage(function (msg) {
+        if (!msg || !msg.kind) return;
+        if (msg.kind === 'enemyInspectListResult' && msg.ok) {
+          state.contractEnemies = Array.isArray(msg.enemies) ? msg.enemies : [];
+          if (state.contractEnemies.length > 0) {
+            var curOpen = (api.getOpenFile && api.getOpenFile()) || '';
+            var matchOpen = state.contractEnemies.find(function (e) { return e.relPath.toLowerCase() === curOpen.toLowerCase(); });
+            var pick = matchOpen || state.contractEnemies.find(function (e) { return e.relPath === state.contractRelPath; }) || state.contractEnemies[0];
+            if (pick && pick.relPath !== state.contractRelPath) {
+              state.contractRelPath = pick.relPath;
+              state.actorName = pick.slug || pick.declName;
+              if (api.post) api.post({ cmd: 'enemyInspectLoad', relPath: pick.relPath });
+            }
+          }
+          if (state.activeTab === 'contract') render();
+        } else if (msg.kind === 'enemyInspectLoadResult' && msg.ok) {
+          state.contractRelPath = msg.relPath || state.contractRelPath;
+          state.contractFields = Object.assign({}, msg.fields || {});
+          state.contractOrigFields = Object.assign({}, msg.fields || {});
+          state.contractDirty = {};
+          state.lastStatus = 'Loaded ' + state.contractRelPath;
+          if (state.activeTab === 'contract') render();
+        } else if (msg.kind === 'enemyInspectSaveResult') {
+          if (msg.ok) {
+            state.contractOrigFields = Object.assign({}, state.contractFields);
+            state.contractDirty = {};
+            state.lastStatus = 'Saved ' + (msg.relPath || state.contractRelPath) + ' (CST comment-preserving).';
+            if (api.toast) api.toast('Saved enemy contract.', 'ok');
+            if (api.requestViewportRefresh) api.requestViewportRefresh();
+          } else {
+            state.lastStatus = msg.error || 'Could not save enemy contract.';
+            if (api.toast) api.toast(state.lastStatus, 'err');
+          }
+          if (state.activeTab === 'contract') render();
+        }
+      });
+    }
 
     function computeTrajectoryArcs() {
       var p = state.comp.proj;
@@ -258,6 +306,7 @@
 
     function pushEnemyViewportOverlay() {
       var preview = computeTrajectoryArcs();
+      if (!state.showBallisticPreview) return preview;
       var vp = window.DoomforgeViewport;
       if (vp && typeof vp.setComposerOverlay === 'function') {
         vp.setComposerOverlay('enemy', preview);
@@ -555,7 +604,10 @@
     }
 
     function refreshActorState() {
-      if (api && api.post) api.post({ cmd: 'composerList', domain: 'enemy' });
+      if (api && api.post) {
+        api.post({ cmd: 'composerList', domain: 'enemy' });
+        api.post({ cmd: 'enemyInspectList' });
+      }
       if (!api || !api.callWorkbench || !api.getModDir || !api.getModDir()) {
         render();
         return Promise.resolve();
@@ -725,6 +777,106 @@
       ].join('\n');
     }
 
+    var CONTRACT_DOMAINS = [
+      { id: 'id', title: '1. Identity, Inheritance & Toybox', rows: [
+        { k: 'inherit', label: 'Base Stock / Parent Entity', kind: 'text', rtti: 'inherit' },
+        { k: 'displayName', label: 'Display Name', kind: 'text', rtti: 'edit.displayName' },
+        { k: 'model', label: 'Render Model (.md6)', kind: 'text', rtti: 'edit.renderModelInfo.model' },
+        { k: 'scale', label: 'World Scale', kind: 'number', step: '0.05', rtti: 'edit.renderModelInfo.scale' }
+      ]},
+      { id: 'vitals', title: '2. Vitals, Armor & Hit Zones', rows: [
+        { k: 'maxHealth', label: 'Base / Max Health', kind: 'number', step: '25', rtti: 'edit.actorEditable.entityDamageComponent.maxHealth' },
+        { k: 'entityDamage', label: 'Damage Multipliers Decl', kind: 'text', rtti: 'edit.actorEditable.entityDamageComponent.entityDamage' }
+      ]},
+      { id: 'gk', title: '3. Stagger, Glory Kill Highlights & Sync Finishes', rows: [
+        { k: 'gkOutlineEnabled', label: 'Glory Kill Outline Highlight', kind: 'toggle', rtti: 'edit.outlineModel.declOutline', hint: 'outlines/actoroutlines_coop when on' },
+        { k: 'gkPulseEnabled', label: 'Glory Kill Skin Pulse & Prompt', kind: 'toggle', rtti: 'edit.syncNoVisuals', hint: 'Toggles skin pulse & prompt' },
+        { k: 'staggerEnabled', label: 'Stagger State Enabled', kind: 'toggle', rtti: 'edit.staggerEnabled' },
+        { k: 'onlyDieFromGK', label: 'Only Die From Glory Kill', kind: 'toggle', rtti: 'edit.onlyDieFromGK' },
+        { k: 'syncDeathHealthRatio', label: 'Stagger Health Ratio', kind: 'number', step: '0.02', rtti: 'edit.syncDeathHealthRatio' },
+        { k: 'chainsawMSToOverheat', label: 'Chainsaw Resistance (ms)', kind: 'number', step: '50', rtti: 'edit.chainsawMSToOverheat' }
+      ]},
+      { id: 'gore', title: '4. Living Gore & Gibs', rows: [
+        { k: 'goreGraph', label: 'Gore Graph Decl', kind: 'text', rtti: 'edit.goreComponent.goreGraph' }
+      ]},
+      { id: 'loco', title: '5. Locomotion, Navigation & IK', rows: [
+        { k: 'aasType', label: 'AAS Navigation Hull', kind: 'select', opts: ['aas_monster48', 'aas_monster96', 'aas_monster128'], rtti: 'edit.aiConstants.aasType' },
+        { k: 'walkSpeed', label: 'Walk Speed (u/s)', kind: 'number', step: '10', rtti: 'edit.aiConstants.walkSpeed' },
+        { k: 'runSpeed', label: 'Run Speed (u/s)', kind: 'number', step: '10', rtti: 'edit.aiConstants.runSpeed' },
+        { k: 'turnRate', label: 'Turn Rate (deg/s)', kind: 'number', step: '15', rtti: 'edit.aiConstants.turnRate' },
+        { k: 'flightEnabled', label: '3D Flight Navigation', kind: 'toggle', rtti: 'edit.aiConstants.flightEnabled' },
+        { k: 'walkIKEnabled', label: 'Ground Foot IK', kind: 'toggle', rtti: 'edit.walkIK.enabled' }
+      ]},
+      { id: 'wpn', title: '6. Weapons, Melee & Co-op 3P Parity', rows: [
+        { k: 'startingInventory', label: 'Starting Inventory', kind: 'text', rtti: 'edit.startingInventory' },
+        { k: '__ballistic', label: 'Show Ballistic Preview (Viewport)', kind: 'local_toggle' }
+      ]},
+      { id: 'brain', title: '7. Lua AI Brain & Boss Phases', rows: [
+        { k: 'aggroRadius', label: 'Aggro Radius (units)', kind: 'number', step: '50', rtti: 'edit.aiConstants.aggroRadius' }
+      ]}
+    ];
+
+    function renderContractTab() {
+      var list = state.contractEnemies || [];
+      var filt = (state.contractFilter || '').toLowerCase();
+      var modOnly = !!state.contractModOnly;
+      var dirtyCnt = Object.keys(state.contractDirty || {}).length;
+
+      var selOpts = list.length
+        ? list.map(function (e) {
+            return '<option value="' + esc(e.relPath) + '"' + (e.relPath === state.contractRelPath ? ' selected' : '') + '>' +
+              esc(e.displayName || e.slug) + ' (' + esc(e.slug) + ')</option>';
+          }).join('')
+        : '<option value="">No mod actors found</option>';
+
+      var sectionsHtml = '';
+      if (!state.contractRelPath) {
+        sectionsHtml = '<div class="list-empty" style="padding:18px;">No actor declarations found in this mod yet. Use the Composer tab to create a new custom enemy.</div>';
+      } else {
+        CONTRACT_DOMAINS.forEach(function (dom) {
+          var rowHtml = '';
+          dom.rows.forEach(function (r) {
+            if (filt && (r.label + ' ' + r.k + ' ' + (r.rtti || '')).toLowerCase().indexOf(filt) < 0) return;
+            var isMod = !!state.contractDirty[r.k];
+            if (modOnly && !isMod) return;
+            var cur = (r.k === '__ballistic') ? !!state.showBallisticPreview : state.contractFields[r.k];
+            var ctl = '';
+            if (r.kind === 'toggle' || r.kind === 'local_toggle') {
+              ctl = '<label class="ti-toggle" style="margin-left:auto;">' +
+                '<input type="checkbox" class="ti-toggle-input" data-ct-key="' + esc(r.k) + '"' + (cur ? ' checked' : '') + '>' +
+                '<span class="ti-toggle-track"></span></label>';
+            } else if (r.kind === 'select') {
+              ctl = '<select data-ct-key="' + esc(r.k) + '" style="width:100%;height:24px;">' +
+                r.opts.map(function (ov) { return '<option value="' + esc(ov) + '"' + (String(cur || '') === ov ? ' selected' : '') + '>' + esc(ov) + '</option>'; }).join('') +
+                '</select>';
+            } else {
+              ctl = '<input type="' + (r.kind === 'number' ? 'number' : 'text') + '"' +
+                (r.step ? (' step="' + r.step + '"') : '') +
+                ' class="mono" style="width:100%;height:24px;" data-ct-key="' + esc(r.k) + '" value="' + esc(cur == null ? '' : cur) + '">';
+            }
+            rowHtml += '<div class="df-pg-row' + (isMod ? ' modified' : '') + '" style="display:grid;grid-template-columns:38% 62%;align-items:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--border);">' +
+              '<label class="df-pg-label" title="' + esc(r.rtti || '') + '" style="font-size:11.5px;color:var(--text);">' + esc(r.label) + '</label>' +
+              '<div style="display:flex;align-items:center;min-width:0;">' + ctl + '</div></div>';
+          });
+          if (rowHtml) {
+            sectionsHtml += '<div class="df-pg-cat-head" style="padding:5px 8px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);background:var(--chrome);border-bottom:1px solid var(--border);">' + esc(dom.title) + '</div>' + rowHtml;
+          }
+        });
+      }
+
+      return [
+        '<div class="p7-pad-body" id="wbmd6-contract-pane" style="padding:0;">',
+        '  <div class="p7-toolbar" style="border-bottom:1px solid var(--border);">',
+        '    <select id="wbmd6-enemy-sel" class="df-tool-select" style="flex:1 1 180px;" title="Select actor declaration in active mod">' + selOpts + '</select>',
+        '    <input type="text" id="wbmd6-ct-filter" placeholder="Filter properties..." value="' + esc(state.contractFilter) + '" style="width:140px;height:24px;padding:0 6px;">',
+        '    <label class="df-check" style="font-size:11px;"><input type="checkbox" id="wbmd6-ct-modonly"' + (modOnly ? ' checked' : '') + '><span>Modified</span></label>',
+        '    <button type="button" class="btn st-btn small primary" id="wbmd6-ct-save"' + (dirtyCnt ? '' : ' disabled') + '>Save Contract' + (dirtyCnt ? (' (' + dirtyCnt + ')') : '') + '</button>',
+        '  </div>',
+        '  <div style="flex:1 1 auto;overflow-y:auto;">' + sectionsHtml + '</div>',
+        '</div>'
+      ].join('\n');
+    }
+
     function render() {
       if (!el.isConnected) return;
       var rec = state.recipe || {};
@@ -749,6 +901,7 @@
       var isP8Sub = (state.activeTab === 'choreo' || state.activeTab === 'playable');
       var bodyHtml = '';
       if (isP8Sub) bodyHtml = '<div id="wbmd6-p8-host"></div>';
+      else if (state.activeTab === 'contract') bodyHtml = renderContractTab();
       else if (state.activeTab === 'composer') bodyHtml = renderComposerTab();
       else if (state.activeTab === 'rig') bodyHtml = renderRigTab(rec, insp);
       else if (state.activeTab === 'sockets') bodyHtml = renderSocketsTab(rec);
@@ -873,10 +1026,100 @@
 
       Array.prototype.forEach.call(el.querySelectorAll('[data-tab]'), function (btn) {
         btn.addEventListener('click', function () {
-          state.activeTab = btn.getAttribute('data-tab') || 'composer';
+          state.activeTab = btn.getAttribute('data-tab') || 'contract';
           render();
         });
       });
+
+      /* 7-Domain Custom Enemy Contract tab bindings */
+      var enemySel = q('#wbmd6-enemy-sel');
+      if (enemySel) {
+        enemySel.addEventListener('change', function () {
+          var rel = enemySel.value;
+          if (!rel) return;
+          state.contractRelPath = rel;
+          var hit = (state.contractEnemies || []).find(function (e) { return e.relPath === rel; });
+          if (hit) state.actorName = hit.slug || state.actorName;
+          if (api && api.post) api.post({ cmd: 'enemyInspectLoad', relPath: rel });
+          if (api && api.openFile) api.openFile(rel);
+        });
+      }
+      var ctFilter = q('#wbmd6-ct-filter');
+      if (ctFilter) {
+        ctFilter.addEventListener('input', function () {
+          state.contractFilter = ctFilter.value || '';
+          var selStart = ctFilter.selectionStart;
+          render();
+          var nf = el.querySelector('#wbmd6-ct-filter');
+          if (nf) { nf.focus(); try { nf.setSelectionRange(selStart, selStart); } catch (e) {} }
+        });
+      }
+      var ctMod = q('#wbmd6-ct-modonly');
+      if (ctMod) {
+        ctMod.addEventListener('change', function () {
+          state.contractModOnly = !!ctMod.checked;
+          render();
+        });
+      }
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ct-key]'), function (inp) {
+        inp.addEventListener('change', function () {
+          var k = inp.getAttribute('data-ct-key');
+          if (k === '__ballistic') {
+            state.showBallisticPreview = !!inp.checked;
+            var vp = window.DoomforgeViewport;
+            if (state.showBallisticPreview) pushEnemyViewportOverlay();
+            else if (vp && typeof vp.setComposerOverlay === 'function') vp.setComposerOverlay('none', null);
+            return;
+          }
+          var v = (inp.type === 'checkbox') ? !!inp.checked : inp.value;
+          state.contractFields[k] = v;
+          if (String(v) !== String(state.contractOrigFields[k])) state.contractDirty[k] = true;
+          else delete state.contractDirty[k];
+          var sb = el.querySelector('#wbmd6-ct-save');
+          var cnt = Object.keys(state.contractDirty).length;
+          if (sb) { sb.disabled = cnt === 0; sb.textContent = 'Save Contract' + (cnt ? (' (' + cnt + ')') : ''); }
+          var row = inp.closest('.df-pg-row');
+          if (row) row.classList.toggle('modified', !!state.contractDirty[k]);
+        });
+      });
+      var ctSave = q('#wbmd6-ct-save');
+      if (ctSave) {
+        ctSave.addEventListener('click', function () {
+          if (!state.contractRelPath) return;
+          var patches = {};
+          var rttiMap = {
+            inherit: 'inherit',
+            displayName: 'edit.displayName',
+            model: 'edit.renderModelInfo.model',
+            scale: 'edit.renderModelInfo.scale',
+            maxHealth: 'edit.actorEditable.entityDamageComponent.maxHealth',
+            entityDamage: 'edit.actorEditable.entityDamageComponent.entityDamage',
+            staggerEnabled: 'edit.staggerEnabled',
+            onlyDieFromGK: 'edit.onlyDieFromGK',
+            syncDeathHealthRatio: 'edit.syncDeathHealthRatio',
+            chainsawMSToOverheat: 'edit.chainsawMSToOverheat',
+            goreGraph: 'edit.goreComponent.goreGraph',
+            aasType: 'edit.aiConstants.aasType',
+            walkSpeed: 'edit.aiConstants.walkSpeed',
+            runSpeed: 'edit.aiConstants.runSpeed',
+            turnRate: 'edit.aiConstants.turnRate',
+            flightEnabled: 'edit.aiConstants.flightEnabled',
+            walkIKEnabled: 'edit.walkIK.enabled',
+            startingInventory: 'edit.startingInventory',
+            aggroRadius: 'edit.aiConstants.aggroRadius'
+          };
+          Object.keys(state.contractDirty).forEach(function (k) {
+            if (k === 'gkOutlineEnabled') {
+              patches['edit.outlineModel.declOutline'] = state.contractFields[k] ? 'outlines/actoroutlines_coop' : '';
+            } else if (k === 'gkPulseEnabled') {
+              patches['edit.syncNoVisuals'] = !state.contractFields[k];
+            } else if (rttiMap[k]) {
+              patches[rttiMap[k]] = state.contractFields[k];
+            }
+          });
+          if (api && api.post) api.post({ cmd: 'enemyInspectSave', relPath: state.contractRelPath, patches: patches });
+        });
+      }
 
       /* Composer tab events */
       Array.prototype.forEach.call(el.querySelectorAll('[data-cmode]'), function (btn) {

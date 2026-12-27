@@ -14,6 +14,7 @@
 #include "../mounts/df_mounts.h"
 #include "../vscript/df_vscript.h"
 #include "../composer/df_composer.h"
+#include "../cook/model/df_model_ext.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -1580,6 +1581,36 @@ static void append_str_array(DfJWriter &jw, const std::vector<std::string> &item
         jw.str(items[i]);
     }
     jw.ch(']');
+}
+
+static void collect_mod_files_rel_rec(const std::string &abs_dir, const std::string &rel_pfx,
+                                      std::vector<std::string> &out)
+{
+    if (out.size() >= 4000) return;
+    std::wstring pat = df_ui_widen(abs_dir + "\\*");
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        std::string name = df_ui_narrow(fd.cFileName);
+        if (name == ".git" || name == ".local" || name == ".cache") continue;
+        std::string child_abs = abs_dir + "\\" + name;
+        std::string child_rel = rel_pfx.empty() ? name : (rel_pfx + "/" + name);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            collect_mod_files_rel_rec(child_abs, child_rel, out);
+        } else {
+            out.push_back(child_rel);
+        }
+    } while (FindNextFileW(h, &fd) && out.size() < 4000);
+    FindClose(h);
+}
+
+static void collect_mod_files_rel(const std::string &mod_dir, std::vector<std::string> &out)
+{
+    out.clear();
+    if (mod_dir.empty()) return;
+    collect_mod_files_rel_rec(mod_dir, "", out);
 }
 
 static void post_project_tree(DfUiApp *app)
@@ -3843,13 +3874,334 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
     }
 
     /* 14. Interactive 3D Viewport Spatial Gizmo Manipulation & Timeline Frame Scrubbing */
+    if (cmd == "timelineInspectSubject") {
+        std::string req_rel = msg.str("relPath", app->open_rel_path.c_str());
+        std::string rel_norm, dummy_abs;
+        if (!req_rel.empty() && !jail_mod_path(app, req_rel, rel_norm, dummy_abs)) {
+            df_ui_normalize_rel_path(req_rel, rel_norm);
+        }
+
+        auto lower_copy = [](std::string s) {
+            for (char &c : s) c = (char)tolower((unsigned char)c);
+            for (char &c : s) if (c == '\\') c = '/';
+            return s;
+        };
+        auto stem_of = [](const std::string &p) {
+            size_t sl = p.find_last_of("/\\");
+            std::string b = (sl == std::string::npos) ? p : p.substr(sl + 1);
+            size_t dt = b.rfind('.');
+            return (dt == std::string::npos) ? b : b.substr(0, dt);
+        };
+        auto norm_stock_key = [&](std::string s) {
+            s = lower_copy(s);
+            while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '"')) s.erase(s.begin());
+            while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '"')) s.pop_back();
+            if (s.compare(0, 16, "generated/decls/") == 0) s = s.substr(16);
+            if (s.compare(0, 7, "md6def/") == 0) s = s.substr(7);
+            if (s.compare(0, 10, "entitydef/") == 0) s = s.substr(10);
+            if (s.compare(0, 7, "weapon/") == 0) s = s.substr(7);
+            if (s.compare(0, 9, "entities/") == 0) s = s.substr(9);
+            if (s.compare(0, 16, "cooked/anim/md6/") == 0) s = s.substr(16);
+            if (s.compare(0, 19, "generated/anim/md6/") == 0) s = s.substr(19);
+            if (ends_with_ci(s, ".md6.decl")) s = s.substr(0, s.size() - 9);
+            else if (ends_with_ci(s, ".decl")) s = s.substr(0, s.size() - 5);
+            else if (ends_with_ci(s, ".bmd6anim")) s = s.substr(0, s.size() - 9);
+            else if (ends_with_ci(s, ".bmd6model")) s = s.substr(0, s.size() - 10);
+            else if (ends_with_ci(s, ".md6")) s = s.substr(0, s.size() - 4);
+            return s;
+        };
+        auto extract_val = [](const std::string &txt, const char *k) -> std::string {
+            std::string nd = k;
+            size_t pos = 0;
+            while ((pos = txt.find(nd, pos)) != std::string::npos) {
+                size_t p = pos + nd.size();
+                while (p < txt.size() && (txt[p] == ' ' || txt[p] == '\t')) p++;
+                if (p < txt.size() && txt[p] == '=') {
+                    p++;
+                    while (p < txt.size() && (txt[p] == ' ' || txt[p] == '\t')) p++;
+                }
+                if (p < txt.size() && txt[p] == '"') {
+                    p++;
+                    size_t end = txt.find('"', p);
+                    if (end != std::string::npos) return txt.substr(p, end - p);
+                }
+                pos += nd.size();
+            }
+            return "";
+        };
+
+        std::string target_md6_rel;
+        std::string md6_text;
+        std::string md6_ref_for_stock;
+
+        if (!app->active_mod_dir.empty()) {
+            std::vector<std::string> mod_all;
+            collect_mod_files_rel(app->active_mod_dir, mod_all);
+
+            auto read_mod_or_stock_decl = [&](const std::string &ref, std::string &out_txt, std::string &out_mod_rel) -> bool {
+                out_mod_rel.clear();
+                std::string k = norm_stock_key(ref);
+                std::string lref = lower_copy(ref);
+                for (const std::string &mf : mod_all) {
+                    std::string lmf = lower_copy(mf);
+                    if (lmf == lref || (ends_with_ci(lmf, ".decl") && norm_stock_key(mf) == k)) {
+                        if (df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, mf), out_txt)) {
+                            out_mod_rel = mf;
+                            return true;
+                        }
+                    }
+                }
+                if (app->core.initialized) {
+                    std::string cands[4] = {
+                        "generated/decls/md6def/" + k + ".md6.decl",
+                        "generated/decls/entitydef/" + k + ".decl",
+                        "generated/decls/weapon/" + k + ".decl",
+                        k + ".decl"
+                    };
+                    for (int i = 0; i < 4; i++) {
+                        unsigned char *buf = nullptr;
+                        size_t len = 0;
+                        if (df_core_stock_read(&app->core, cands[i].c_str(), &buf, &len) && buf && len > 0) {
+                            out_txt.assign(reinterpret_cast<const char *>(buf), len);
+                            free(buf);
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+
+            /* Follow entityDef/weapon -> md6Def */
+            std::string cur_txt, cur_mod_rel;
+            if (!rel_norm.empty()) {
+                if (ends_with_ci(rel_norm, ".md6.decl")) {
+                    target_md6_rel = rel_norm;
+                    df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, rel_norm), md6_text);
+                } else if (read_mod_or_stock_decl(rel_norm, cur_txt, cur_mod_rel)) {
+                    for (int hop = 0; hop < 8 && md6_text.empty(); hop++) {
+                        if (cur_txt.find("events {") != std::string::npos || cur_txt.find("mesh \"") != std::string::npos ||
+                            cur_txt.find("anims {") != std::string::npos || cur_txt.find("animations {") != std::string::npos) {
+                            md6_text = cur_txt;
+                            target_md6_rel = cur_mod_rel;
+                            break;
+                        }
+                        const char *mkeys[4] = { "renderModelInfo.model", "handsMD6", "thirdPersonMD6", "md6Def" };
+                        std::string mref;
+                        for (int ki = 0; ki < 4 && mref.empty(); ki++) mref = extract_val(cur_txt, mkeys[ki]);
+                        if (!mref.empty()) {
+                            md6_ref_for_stock = mref;
+                            if (read_mod_or_stock_decl(mref, cur_txt, cur_mod_rel)) {
+                                if (cur_txt.find("events {") != std::string::npos || cur_txt.find("anims {") != std::string::npos ||
+                                    cur_txt.find("mesh \"") != std::string::npos || !cur_mod_rel.empty()) {
+                                    md6_text = cur_txt;
+                                    target_md6_rel = cur_mod_rel;
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                        std::string inh = extract_val(cur_txt, "inherit");
+                        if (inh.empty() || !read_mod_or_stock_decl(inh, cur_txt, cur_mod_rel)) break;
+                    }
+                }
+            }
+
+            /* Fallback: pick first .md6.decl in mod if still unresolved */
+            if (target_md6_rel.empty() && md6_text.empty()) {
+                for (const std::string &mf : mod_all) {
+                    if (ends_with_ci(mf, ".md6.decl")) {
+                        target_md6_rel = mf;
+                        df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, mf), md6_text);
+                        break;
+                    }
+                }
+            }
+
+            struct ClipEv { int frame; std::string cmd; std::string arg; };
+            struct ClipRow { std::string alias; std::string anim_path; int num_frames; int fps; std::string source; std::vector<ClipEv> events; };
+            std::vector<ClipRow> clips;
+            std::map<std::string, size_t> seen_clips;
+
+            auto probe_anim_info = [&](const std::string &ap, int &out_nf, int &out_fps) {
+                out_nf = 0; out_fps = 60;
+                std::vector<uint8_t> raw;
+                bool ok = false;
+                if (!ap.empty() && df_ui_read_file(df_ui_join_path(app->active_mod_dir, ap), raw)) {
+                    ok = true;
+                } else if (!ap.empty() && app->core.initialized) {
+                    std::string k = norm_stock_key(ap);
+                    std::string cands[3] = { ap, "cooked/anim/md6/" + k + ".bmd6anim", "generated/anim/md6/" + k + ".bmd6anim" };
+                    for (int i = 0; i < 3; i++) {
+                        unsigned char *buf = nullptr;
+                        size_t len = 0;
+                        if (df_core_stock_read(&app->core, cands[i].c_str(), &buf, &len) && buf) {
+                            raw.assign(buf, buf + len);
+                            free(buf);
+                            ok = true;
+                            break;
+                        }
+                    }
+                }
+                if (ok && !raw.empty()) {
+                    df_md6anim_info_t info{};
+                    df_diag_list_t ign{}; df_diag_list_init(&ign);
+                    if (df_md6anim_inspect(raw.data(), raw.size(), &info, &ign)) {
+                        if (info.num_frames > 0) out_nf = (int)info.num_frames;
+                        if (info.frame_rate > 0) out_fps = (int)info.frame_rate;
+                    }
+                    df_diag_list_free(&ign);
+                }
+            };
+
+            /* 1. Direct .bmd6anim files inside mod folder */
+            for (const std::string &mf : mod_all) {
+                if (!ends_with_ci(mf, ".bmd6anim")) continue;
+                ClipRow cr;
+                cr.alias = stem_of(mf);
+                cr.anim_path = mf;
+                cr.source = "mod";
+                probe_anim_info(mf, cr.num_frames, cr.fps);
+                if (cr.num_frames <= 0) cr.num_frames = 30;
+                seen_clips[lower_copy(mf)] = clips.size();
+                clips.push_back(std::move(cr));
+            }
+
+            /* 2. Parse anim aliases & existing `events { anim "..." { event "ae_*" { frame N ... } } }` from md6_text */
+            if (!md6_text.empty()) {
+                size_t pos = 0;
+                while ((pos = md6_text.find("anim \"", pos)) != std::string::npos && clips.size() < 200) {
+                    size_t qs = pos + 6;
+                    size_t qe = md6_text.find('"', qs);
+                    if (qe == std::string::npos) break;
+                    std::string ap = md6_text.substr(qs, qe - qs);
+                    pos = qe + 1;
+                    if (!ends_with_ci(ap, ".bmd6anim") && ap.find('/') == std::string::npos) continue;
+
+                    std::string low_ap = lower_copy(ap);
+                    size_t idx = 0;
+                    auto it = seen_clips.find(low_ap);
+                    if (it != seen_clips.end()) {
+                        idx = it->second;
+                    } else {
+                        ClipRow cr;
+                        cr.alias = stem_of(ap);
+                        cr.anim_path = ap;
+                        cr.source = target_md6_rel.empty() ? "stock" : "md6";
+                        probe_anim_info(ap, cr.num_frames, cr.fps);
+                        if (cr.num_frames <= 0) cr.num_frames = 60;
+                        idx = clips.size();
+                        seen_clips[low_ap] = idx;
+                        clips.push_back(std::move(cr));
+                    }
+
+                    /* Scan block for `event "ae_*" { frame N ... }` */
+                    size_t bpos = pos;
+                    while (bpos < md6_text.size() && (md6_text[bpos] == ' ' || md6_text[bpos] == '\t' || md6_text[bpos] == '\r' || md6_text[bpos] == '\n')) bpos++;
+                    if (bpos < md6_text.size() && md6_text[bpos] == '{') {
+                        int depth = 1;
+                        bool in_q = false;
+                        size_t i = bpos + 1;
+                        for (; i < md6_text.size() && depth > 0; i++) {
+                            char c = md6_text[i];
+                            if (c == '"' && (i == 0 || md6_text[i - 1] != '\\')) in_q = !in_q;
+                            else if (!in_q) {
+                                if (c == '{') depth++;
+                                else if (c == '}') depth--;
+                            }
+                        }
+                        std::string ablk = md6_text.substr(bpos + 1, (i > bpos + 1) ? (i - bpos - 2) : 0);
+                        size_t ep = 0;
+                        while ((ep = ablk.find("event \"", ep)) != std::string::npos && clips[idx].events.size() < 128) {
+                            size_t eqs = ep + 7;
+                            size_t eqe = ablk.find('"', eqs);
+                            if (eqe == std::string::npos) break;
+                            std::string ecmd = ablk.substr(eqs, eqe - eqs);
+                            size_t ebo = ablk.find('{', eqe);
+                            if (ebo == std::string::npos) { ep = eqe + 1; continue; }
+                            size_t ebc = ablk.find('}', ebo);
+                            if (ebc == std::string::npos) { ep = ebo + 1; continue; }
+                            std::string ebody = ablk.substr(ebo + 1, ebc - ebo - 1);
+                            int eframe = 0;
+                            size_t fp = ebody.find("frame ");
+                            if (fp != std::string::npos) eframe = atoi(ebody.c_str() + fp + 6);
+                            std::string earg = extract_val(ebody, "sound");
+                            if (earg.empty()) earg = extract_val(ebody, "fx");
+                            if (earg.empty()) earg = extract_val(ebody, "attack");
+                            if (earg.empty()) earg = extract_val(ebody, "name");
+                            if (earg.empty()) earg = extract_val(ebody, "parm");
+                            clips[idx].events.push_back({ eframe, ecmd, earg });
+                            ep = ebc + 1;
+                        }
+                    }
+                }
+            }
+
+            /* 3. Skeleton joint names from first matching .bmd6skl */
+            std::vector<std::string> joints;
+            for (const std::string &mf : mod_all) {
+                if (!ends_with_ci(mf, ".bmd6skl")) continue;
+                std::vector<uint8_t> sraw;
+                if (df_ui_read_file(df_ui_join_path(app->active_mod_dir, mf), sraw)) {
+                    df_md6skl_parsed_t skl{};
+                    df_diag_list_t ign{}; df_diag_list_init(&ign);
+                    if (df_md6skl_parse(sraw.data(), sraw.size(), &skl, &ign)) {
+                        for (uint32_t j = 0; j < skl.num_joints && joints.size() < 256; j++) {
+                            if (skl.joints[j].name[0]) joints.push_back(skl.joints[j].name);
+                        }
+                        df_md6skl_free(&skl);
+                    }
+                    df_diag_list_free(&ign);
+                    break;
+                }
+            }
+
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"timelineSubjectInfo\",\"ok\":true,\"subjectPath\":");
+            jw.str(rel_norm);
+            jw.raw(",\"targetMd6Decl\":");
+            jw.str(target_md6_rel);
+            jw.raw(",\"clips\":[");
+            for (size_t i = 0; i < clips.size(); i++) {
+                if (i > 0) jw.ch(',');
+                const auto &c = clips[i];
+                jw.raw("{\"alias\":"); jw.str(c.alias);
+                jw.raw(",\"animPath\":"); jw.str(c.anim_path);
+                jw.raw(",\"numFrames\":"); jw.i64(c.num_frames);
+                jw.raw(",\"fps\":"); jw.i64(c.fps);
+                jw.raw(",\"source\":"); jw.str(c.source);
+                jw.raw(",\"events\":[");
+                for (size_t ei = 0; ei < c.events.size(); ei++) {
+                    if (ei > 0) jw.ch(',');
+                    jw.raw("{\"frame\":"); jw.i64(c.events[ei].frame);
+                    jw.raw(",\"cmd\":"); jw.str(c.events[ei].cmd);
+                    jw.raw(",\"arg\":"); jw.str(c.events[ei].arg);
+                    jw.ch('}');
+                }
+                jw.raw("]}");
+            }
+            jw.raw("],\"joints\":[");
+            for (size_t i = 0; i < joints.size(); i++) {
+                if (i > 0) jw.ch(',');
+                jw.str(joints[i]);
+            }
+            jw.raw("]}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        df_ui_post_json(app, "{\"kind\":\"timelineSubjectInfo\",\"ok\":false,\"subjectPath\":\"\",\"targetMd6Decl\":\"\",\"clips\":[],\"joints\":[]}");
+        return;
+    }
+
     if (cmd == "viewportSetFrame") {
         int frame = msg.integer("frame", 0);
         int total = msg.integer("totalFrames", 0);
-        df_ui_viewport_set_frame(app, frame, total);
+        std::string anim_path = msg.str("animPath", "");
+        df_ui_viewport_set_frame(app, frame, total, anim_path.c_str());
         DfJWriter jw;
         jw.raw("{\"kind\":\"viewportFrameSet\",\"frame\":"); jw.i64(app->vp_frame);
         jw.raw(",\"totalFrames\":"); jw.i64(app->vp_total_frames);
+        jw.raw(",\"animPath\":"); jw.str(app->vp_anim_path);
         jw.raw(",\"phase\":"); jw.f64(df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames));
         jw.ch('}');
         df_ui_post_json(app, jw.buf);
@@ -4448,6 +4800,496 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
                 send_file_loaded(app, map_rel);
             }
         }
+        return;
+    }
+
+    /* Custom Enemy 7-Domain Bidirectional Contract RPCs */
+    if (cmd == "enemyInspectList") {
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"enemyInspectListResult\",\"ok\":true,\"enemies\":[");
+        int count = 0;
+        if (!app->active_mod_dir.empty()) {
+            std::vector<std::string> files;
+            collect_mod_files_rel(app->active_mod_dir, files);
+            auto lower_str = [](std::string s) {
+                for (char &c : s) c = (char)tolower((unsigned char)c);
+                return s;
+            };
+            auto grab_q = [](const std::string &txt, const char *k) -> std::string {
+                std::string nd = k;
+                size_t p = 0;
+                while ((p = txt.find(nd, p)) != std::string::npos) {
+                    size_t q = p + nd.size();
+                    while (q < txt.size() && (txt[q] == ' ' || txt[q] == '\t')) q++;
+                    if (q < txt.size() && txt[q] == '=') {
+                        q++;
+                        while (q < txt.size() && (txt[q] == ' ' || txt[q] == '\t')) q++;
+                    }
+                    if (q < txt.size() && txt[q] == '"') {
+                        q++;
+                        size_t e = txt.find('"', q);
+                        if (e != std::string::npos) return txt.substr(q, e - q);
+                    }
+                    p += nd.size();
+                }
+                return "";
+            };
+            for (const std::string &rel : files) {
+                if (!ends_with_ci(rel, ".decl")) continue;
+                std::string low = lower_str(rel);
+                if (low.find("entities/") != 0 && low.find("decls/entitydef/") != 0) continue;
+                if (low.find("entities/weapons/") == 0 || low.find("weaponent") != std::string::npos) continue;
+                std::string txt;
+                if (!df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, rel), txt)) continue;
+                bool is_actor = (low.find("/ai/") != std::string::npos ||
+                                 low.find("demon") != std::string::npos ||
+                                 low.find("monster") != std::string::npos ||
+                                 low.find("boss") != std::string::npos ||
+                                 low.find("guard") != std::string::npos ||
+                                 low.find("mastermind") != std::string::npos ||
+                                 txt.find("actorEditable") != std::string::npos ||
+                                 txt.find("startingInventory") != std::string::npos ||
+                                 txt.find("goreComponent") != std::string::npos ||
+                                 txt.find("aiConstants") != std::string::npos ||
+                                 txt.find("type \"enemy\"") != std::string::npos ||
+                                 txt.find("type enemy") != std::string::npos);
+                if (!is_actor) continue;
+                std::string decl_name = rel;
+                if (ends_with_ci(decl_name, ".decl")) decl_name = decl_name.substr(0, decl_name.size() - 5);
+                size_t sl = decl_name.find_last_of('/');
+                std::string slug = (sl == std::string::npos) ? decl_name : decl_name.substr(sl + 1);
+                std::string disp = grab_q(txt, "displayName");
+                if (disp.empty()) disp = grab_q(txt, "name");
+                if (disp.empty()) disp = slug;
+                std::string inh = grab_q(txt, "inherit");
+                std::string model = grab_q(txt, "renderModelInfo.model");
+                if (model.empty()) model = grab_q(txt, "model");
+                bool has_tune = df_ui_file_exists(df_ui_join_path(app->active_mod_dir, "scripts/lib/" + slug + "_tuning.lua"));
+                if (count > 0) jw.ch(',');
+                jw.raw("{\"relPath\":"); jw.str(rel);
+                jw.raw(",\"declName\":"); jw.str(decl_name);
+                jw.raw(",\"slug\":"); jw.str(slug);
+                jw.raw(",\"displayName\":"); jw.str(disp);
+                jw.raw(",\"inherit\":"); jw.str(inh);
+                jw.raw(",\"model\":"); jw.str(model);
+                jw.raw(",\"hasTuningLua\":"); jw.boolean(has_tune);
+                jw.ch('}');
+                count++;
+                if (count >= 120) break;
+            }
+        }
+        jw.raw("]}");
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "enemyInspectLoad") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string rel_norm, abs_path;
+        if (req_rel.empty() || !jail_mod_path(app, req_rel, rel_norm, abs_path) || !df_ui_file_exists(abs_path)) {
+            df_ui_post_json(app, "{\"kind\":\"enemyInspectLoadResult\",\"ok\":false,\"error\":\"Actor declaration not found\"}");
+            return;
+        }
+        std::string txt;
+        df_ui_read_text_file(abs_path, txt);
+        df_cst_doc_t *cdoc = nullptr;
+        df_diag_list_t ign{}; df_diag_list_init(&ign);
+        df_cst_parse_as(txt.c_str(), DF_CST_FMT_DECL, &cdoc, &ign);
+
+        auto get_k = [&](const char *kp, const char *def_v) -> std::string {
+            if (cdoc) {
+                char *v = df_cst_get_value(cdoc, kp);
+                if (v) { std::string s(v); free(v); return s; }
+            }
+            return std::string(def_v ? def_v : "");
+        };
+
+        std::string decl_outline = get_k("edit.outlineModel.declOutline", "");
+        if (decl_outline.empty()) {
+            /* Default stock demons inherit outlines/actoroutlines_coop unless explicitly cleared */
+            decl_outline = (txt.find("declOutline = \"\"") != std::string::npos || txt.find("declOutline \"\"") != std::string::npos)
+                ? "" : "outlines/actoroutlines_coop";
+        }
+        bool gk_outline_enabled = !decl_outline.empty();
+        bool gk_pulse_enabled = (txt.find("syncNoVisuals = true") == std::string::npos);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"enemyInspectLoadResult\",\"ok\":true,\"relPath\":"); jw.str(rel_norm);
+        jw.raw(",\"fields\":{");
+        jw.key("inherit"); jw.str(get_k("inherit", "")); jw.ch(',');
+        jw.key("displayName"); jw.str(get_k("edit.displayName", get_k("name", "").c_str())); jw.ch(',');
+        jw.key("model"); jw.str(get_k("edit.renderModelInfo.model", get_k("renderModelInfo.model", "").c_str())); jw.ch(',');
+        jw.key("scale"); jw.str(get_k("edit.renderModelInfo.scale", "1.0")); jw.ch(',');
+        jw.key("maxHealth"); jw.str(get_k("edit.actorEditable.entityDamageComponent.maxHealth", get_k("health", "1000").c_str())); jw.ch(',');
+        jw.key("entityDamage"); jw.str(get_k("edit.actorEditable.entityDamageComponent.entityDamage", "")); jw.ch(',');
+        jw.key("declOutline"); jw.str(decl_outline); jw.ch(',');
+        jw.key("gkOutlineEnabled"); jw.boolean(gk_outline_enabled); jw.ch(',');
+        jw.key("gkPulseEnabled"); jw.boolean(gk_pulse_enabled); jw.ch(',');
+        jw.key("staggerEnabled"); jw.boolean(get_k("edit.staggerEnabled", "true") != "false"); jw.ch(',');
+        jw.key("syncDeathHealthRatio"); jw.str(get_k("edit.syncDeathHealthRatio", "0.25")); jw.ch(',');
+        jw.key("onlyDieFromGK"); jw.boolean(get_k("edit.onlyDieFromGK", "false") == "true"); jw.ch(',');
+        jw.key("chainsawMSToOverheat"); jw.str(get_k("edit.chainsawMSToOverheat", "500")); jw.ch(',');
+        jw.key("goreGraph"); jw.str(get_k("edit.goreComponent.goreGraph", "")); jw.ch(',');
+        jw.key("walkIKEnabled"); jw.boolean(get_k("edit.walkIK.enabled", "true") != "false"); jw.ch(',');
+        jw.key("aasType"); jw.str(get_k("edit.aiConstants.aasType", "aas_monster48")); jw.ch(',');
+        jw.key("walkSpeed"); jw.str(get_k("edit.aiConstants.walkSpeed", "180")); jw.ch(',');
+        jw.key("runSpeed"); jw.str(get_k("edit.aiConstants.runSpeed", "340")); jw.ch(',');
+        jw.key("turnRate"); jw.str(get_k("edit.aiConstants.turnRate", "360")); jw.ch(',');
+        jw.key("flightEnabled"); jw.boolean(get_k("edit.aiConstants.flightEnabled", "false") == "true"); jw.ch(',');
+        jw.key("aggroRadius"); jw.str(get_k("edit.aiConstants.aggroRadius", "1200")); jw.ch(',');
+        jw.key("startingInventory"); jw.str(get_k("edit.startingInventory", ""));
+        jw.raw("}}");
+        if (cdoc) df_cst_free(cdoc);
+        df_diag_list_free(&ign);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "enemyInspectSave") {
+        std::string req_rel = msg.str("relPath", "");
+        std::string rel_norm, abs_path;
+        if (req_rel.empty() || !jail_mod_path(app, req_rel, rel_norm, abs_path) || !df_ui_file_exists(abs_path)) {
+            df_ui_post_json(app, "{\"kind\":\"enemyInspectSaveResult\",\"ok\":false,\"error\":\"Actor declaration not found\"}");
+            return;
+        }
+        std::string txt;
+        df_ui_read_text_file(abs_path, txt);
+        df_cst_doc_t *cdoc = nullptr;
+        df_diag_list_t diags{}; df_diag_list_init(&diags);
+        if (!df_cst_parse_as(txt.c_str(), DF_CST_FMT_DECL, &cdoc, &diags) || !cdoc) {
+            df_diag_list_free(&diags);
+            df_ui_post_json(app, "{\"kind\":\"enemyInspectSaveResult\",\"ok\":false,\"error\":\"Could not parse actor declaration CST\"}");
+            return;
+        }
+
+        const DfJVal *patches = msg.get("patches");
+        if (patches && patches->type == DfJType::Object) {
+            for (const auto &kv : patches->obj) {
+                if (kv.first.empty()) continue;
+                std::string sval;
+                if (kv.second.type == DfJType::Bool) sval = kv.second.bval ? "true" : "false";
+                else if (kv.second.type == DfJType::Number) {
+                    char nb[64];
+                    snprintf(nb, sizeof(nb), "%g", kv.second.nval);
+                    sval = nb;
+                } else {
+                    sval = kv.second.sval;
+                }
+                df_cst_set_value(cdoc, kv.first.c_str(), sval.c_str(), &diags);
+            }
+        }
+        size_t slen = 0;
+        char *ser = df_cst_serialize(cdoc, &slen);
+        bool wrote = false;
+        if (ser && slen > 0) {
+            wrote = df_ui_write_file_atomic(abs_path, ser, slen);
+            free(ser);
+        }
+        df_cst_free(cdoc);
+        df_diag_list_free(&diags);
+
+        if (wrote) {
+            if (same_rel_ci(app->open_rel_path, rel_norm)) send_file_loaded(app, rel_norm);
+        }
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"enemyInspectSaveResult\",\"ok\":"); jw.boolean(wrote);
+        jw.raw(",\"relPath\":"); jw.str(rel_norm);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    /* Interactive 2D Tactical Arena & 2-Peer Co-op Simulator RPCs */
+    auto send_sim_snapshot = [&](const char *kind_name) {
+        auto &S = app->sim_session;
+        DfJWriter jw;
+        jw.raw("{\"kind\":"); jw.str_c(kind_name);
+        jw.raw(",\"ok\":true,\"active\":"); jw.boolean(S.active);
+        jw.raw(",\"tick\":"); jw.i64(S.tick);
+        jw.raw(",\"timeS\":"); jw.f64(S.time_s);
+        jw.raw(",\"actorDecl\":"); jw.str(S.actor_decl);
+        jw.raw(",\"parityOk\":"); jw.boolean(S.parity_ok);
+        jw.raw(",\"wire\":{\"sent\":"); jw.i64(S.sent);
+        jw.raw(",\"dropped\":"); jw.i64(S.dropped);
+        jw.raw(",\"reordered\":"); jw.i64(S.reordered);
+        jw.raw(",\"bytesThisWindow\":"); jw.i64(S.window_bytes);
+        jw.raw(",\"maxWindowBytes\":"); jw.i64(S.max_window_bytes);
+        jw.raw(",\"maxMsgBytes\":"); jw.i64(S.max_msg_bytes);
+        jw.raw(",\"lossPct\":"); jw.i64(S.loss_pct);
+        jw.raw("},\"entities\":[");
+        for (size_t i = 0; i < S.ents.size(); i++) {
+            if (i > 0) jw.ch(',');
+            const auto &e = S.ents[i];
+            jw.raw("{\"id\":"); jw.i64(e.id);
+            jw.raw(",\"sid\":"); jw.u64(e.sid);
+            jw.raw(",\"isPlayer\":"); jw.boolean(e.is_player);
+            jw.raw(",\"slot\":"); jw.i64(e.slot);
+            jw.raw(",\"cls\":"); jw.str(e.cls);
+            jw.raw(",\"def\":"); jw.str(e.def);
+            jw.raw(",\"x\":"); jw.f64(e.x);
+            jw.raw(",\"y\":"); jw.f64(e.y);
+            jw.raw(",\"z\":"); jw.f64(e.z);
+            jw.raw(",\"yaw\":"); jw.f64(e.yaw);
+            jw.raw(",\"hp\":"); jw.f64(e.hp);
+            jw.raw(",\"maxHp\":"); jw.f64(e.max_hp);
+            jw.raw(",\"anim\":"); jw.str(e.anim);
+            jw.raw(",\"staggered\":"); jw.boolean(e.staggered);
+            jw.raw(",\"gkHighlight\":"); jw.boolean(e.gk_highlight);
+            jw.raw(",\"targetId\":"); jw.i64(e.target_id);
+            jw.raw(",\"modelOk\":"); jw.boolean(e.model_ok);
+            jw.ch('}');
+        }
+        jw.raw("],\"projectiles\":[");
+        for (size_t i = 0; i < S.projs.size(); i++) {
+            if (i > 0) jw.ch(',');
+            jw.raw("{\"x\":"); jw.f64(S.projs[i].x);
+            jw.raw(",\"y\":"); jw.f64(S.projs[i].y);
+            jw.ch('}');
+        }
+        jw.raw("],\"diagnostics\":[");
+        for (size_t i = 0; i < S.diags.size(); i++) {
+            if (i > 0) jw.ch(',');
+            jw.str(S.diags[i]);
+        }
+        jw.raw("]}");
+        df_ui_post_json(app, jw.buf);
+    };
+
+    auto step_sim_ticks = [&](int n_ticks) {
+        auto &S = app->sim_session;
+        if (!S.active) return;
+        const float dt = 1.0f / 60.0f;
+        for (int t = 0; t < n_ticks; t++) {
+            S.tick++;
+            S.time_s += dt;
+            if ((S.tick % 60) == 0) S.window_bytes = std::max(0, S.window_bytes - 1200);
+
+            /* Advance projectiles */
+            for (size_t pi = 0; pi < S.projs.size(); ) {
+                S.projs[pi].x += S.projs[pi].vx * dt;
+                S.projs[pi].y += S.projs[pi].vy * dt;
+                S.projs[pi].life--;
+                if (S.projs[pi].life <= 0) S.projs.erase(S.projs.begin() + pi);
+                else pi++;
+            }
+
+            /* Update demon kinematic pursuit & attacks */
+            for (auto &d : S.ents) {
+                if (d.is_player || d.hp <= 0.0f) continue;
+                if (d.staggered) {
+                    d.anim = "stagger_loop";
+                    continue;
+                }
+                int best_p = -1;
+                float best_d2 = 1.0e18f;
+                for (size_t j = 0; j < S.ents.size(); j++) {
+                    if (!S.ents[j].is_player) continue;
+                    float dx = S.ents[j].x - d.x;
+                    float dy = S.ents[j].y - d.y;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 < best_d2) { best_d2 = d2; best_p = (int)j; }
+                }
+                if (best_p >= 0) {
+                    d.target_id = S.ents[best_p].id;
+                    float dx = S.ents[best_p].x - d.x;
+                    float dy = S.ents[best_p].y - d.y;
+                    float dist = std::sqrt(dx * dx + dy * dy);
+                    d.yaw = std::atan2(dy, dx) * (180.0f / 3.14159265f);
+                    if (dist > 150.0f) {
+                        d.anim = "run";
+                        d.x += (dx / dist) * d.move_speed * dt;
+                        d.y += (dy / dist) * d.move_speed * dt;
+                    } else {
+                        d.anim = "attack_ranged";
+                        if ((S.tick % 45) == 0 && S.projs.size() < 24) {
+                            S.projs.push_back({ d.x, d.y, (dx / std::max(1.0f, dist)) * 380.0f, (dy / std::max(1.0f, dist)) * 380.0f, 90 });
+                            S.sent++;
+                            S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 84);
+                        }
+                    }
+                    /* Simulated 0x32 snapshot replication */
+                    if ((S.tick % 6) == 0) {
+                        S.rng = S.rng * 1664525u + 1013904223u;
+                        int roll = (int)((S.rng >> 16) % 100u);
+                        if (roll < S.loss_pct) S.dropped++;
+                        else if (roll < S.loss_pct + S.reorder_pct) { S.reordered++; S.sent++; }
+                        else { S.sent++; S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 56); }
+                    }
+                }
+            }
+        }
+    };
+
+    if (cmd == "simSessionStart") {
+        auto &S = app->sim_session;
+        S = DfUiApp::SimSession();
+        S.active = true;
+        S.loss_pct = std::clamp(msg.integer("lossPct", 0), 0, 50);
+        S.reorder_pct = std::clamp(msg.integer("reorderPct", 0), 0, 50);
+        S.actor_decl = msg.str("actorDecl", "entities/custom_enemy.decl");
+
+        DfUiApp::SimActorEnt p1;
+        p1.id = 1; p1.sid = 0x01000001u; p1.is_player = true; p1.slot = 0;
+        p1.cls = "idPlayer"; p1.def = "player/host_p1";
+        p1.x = -260.0f; p1.y = 40.0f; p1.hp = 100.0f; p1.max_hp = 100.0f; p1.anim = "idle";
+        S.ents.push_back(p1);
+
+        int peers = std::clamp(msg.integer("peers", 2), 1, 4);
+        if (peers >= 2) {
+            DfUiApp::SimActorEnt p2;
+            p2.id = 2; p2.sid = 0x01000002u; p2.is_player = true; p2.slot = 1;
+            p2.cls = "idPlayer"; p2.def = "player/guest_p2";
+            p2.x = -200.0f; p2.y = -180.0f; p2.hp = 100.0f; p2.max_hp = 100.0f; p2.anim = "idle";
+            S.ents.push_back(p2);
+        }
+
+        DfUiApp::SimActorEnt d1;
+        d1.id = 3; d1.sid = 0x01000010u; d1.is_player = false; d1.slot = -1;
+        d1.cls = "idAI2"; d1.def = S.actor_decl;
+        d1.x = 240.0f; d1.y = 20.0f; d1.yaw = 180.0f;
+        d1.hp = 1000.0f; d1.max_hp = 1000.0f; d1.anim = "idle";
+        d1.stagger_ratio = 0.25f; d1.gk_highlight = true; d1.target_id = 1;
+
+        /* Seed demon vitals, locomotion, stagger & Glory Kill highlight from the real actor .decl */
+        if (!app->active_mod_dir.empty() && !S.actor_decl.empty()) {
+            std::string arel, aabs, atxt;
+            if (jail_mod_path(app, S.actor_decl, arel, aabs) && df_ui_read_text_file(aabs, atxt)) {
+                df_cst_doc_t *cdoc = nullptr;
+                df_diag_list_t ign{}; df_diag_list_init(&ign);
+                if (df_cst_parse_as(atxt.c_str(), DF_CST_FMT_DECL, &cdoc, &ign) && cdoc) {
+                    auto gk = [&](const char *kp) -> std::string {
+                        char *v = df_cst_get_value(cdoc, kp);
+                        if (!v) return "";
+                        std::string s(v); free(v); return s;
+                    };
+                    std::string mhp = gk("edit.actorEditable.entityDamageComponent.maxHealth");
+                    if (mhp.empty()) mhp = gk("health");
+                    if (!mhp.empty() && atof(mhp.c_str()) > 0.0) {
+                        d1.max_hp = d1.hp = (float)atof(mhp.c_str());
+                    }
+                    std::string rspd = gk("edit.aiConstants.runSpeed");
+                    if (!rspd.empty() && atof(rspd.c_str()) > 10.0) {
+                        d1.move_speed = (float)atof(rspd.c_str()) * 0.45f;
+                    }
+                    std::string sdr = gk("edit.syncDeathHealthRatio");
+                    if (!sdr.empty() && atof(sdr.c_str()) > 0.0) {
+                        d1.stagger_ratio = std::clamp((float)atof(sdr.c_str()), 0.05f, 0.9f);
+                    }
+                    std::string outl = gk("edit.outlineModel.declOutline");
+                    if (atxt.find("declOutline = \"\"") != std::string::npos ||
+                        atxt.find("declOutline \"\"") != std::string::npos ||
+                        atxt.find("syncNoVisuals = true") != std::string::npos) {
+                        d1.gk_highlight = false;
+                    } else if (!outl.empty()) {
+                        d1.gk_highlight = true;
+                    }
+                    df_cst_free(cdoc);
+                }
+                df_diag_list_free(&ign);
+            }
+        }
+
+        /* Check live Layer 6 co-op model parity on the active mod (check_coop=1, check_all_installed=0!) */
+        S.parity_ok = true;
+        if (!app->active_mod_dir.empty()) {
+            df_audit_opts_t ao = { 1, 0, 0, 6 };
+            df_audit_report_t ar{};
+            df_diag_list_t ad{}; df_diag_list_init(&ad);
+            df_audit_mod(&app->core, app->active_mod_dir.c_str(), &ao, &ar, &ad);
+            for (size_t di = 0; di < ad.count; di++) {
+                if (ad.items[di].layer == 6 && ad.items[di].severity == DF_SEV_ERROR) {
+                    S.parity_ok = false;
+                    d1.model_ok = false;
+                    if (S.diags.size() < 8) S.diags.push_back(std::string(ad.items[di].code ? ad.items[di].code : "L6") + ": " + (ad.items[di].message ? ad.items[di].message : ""));
+                }
+            }
+            df_diag_list_free(&ad);
+        }
+        S.ents.push_back(d1);
+        S.sent = 3;
+        S.window_bytes = 280;
+        send_sim_snapshot("simSessionSnapshot");
+        return;
+    }
+
+    if (cmd == "simSessionStep") {
+        if (msg.get("lossPct")) app->sim_session.loss_pct = std::clamp(msg.integer("lossPct", 0), 0, 50);
+        int ticks = std::clamp(msg.integer("ticks", 15), 1, 300);
+        step_sim_ticks(ticks);
+        send_sim_snapshot("simSessionSnapshot");
+        return;
+    }
+
+    if (cmd == "simSessionMovePlayer") {
+        int slot = msg.integer("slot", 1);
+        float nx = (float)msg.number("x", 0.0);
+        float ny = (float)msg.number("y", 0.0);
+        for (auto &e : app->sim_session.ents) {
+            if (e.is_player && e.slot == slot) {
+                e.x = std::clamp(nx, -480.0f, 480.0f);
+                e.y = std::clamp(ny, -320.0f, 320.0f);
+            }
+        }
+        send_sim_snapshot("simSessionSnapshot");
+        return;
+    }
+
+    if (cmd == "simSessionInject") {
+        auto &S = app->sim_session;
+        std::string act = msg.str("action", "damage");
+        if (act == "damage") {
+            float amt = (float)msg.number("amount", 250.0);
+            for (auto &e : S.ents) {
+                if (!e.is_player) {
+                    e.hp = std::max(0.0f, e.hp - amt);
+                    if (e.hp > 0.0f && (e.hp / std::max(1.0f, e.max_hp)) <= e.stagger_ratio) {
+                        e.staggered = true;
+                        e.anim = "stagger_loop";
+                    } else if (e.hp <= 0.0f) {
+                        e.anim = "death";
+                        e.staggered = false;
+                    }
+                    S.sent++;
+                    S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 64);
+                }
+            }
+        } else if (act == "force_stagger") {
+            for (auto &e : S.ents) {
+                if (!e.is_player && e.hp > 0.0f) {
+                    e.hp = std::min(e.hp, e.max_hp * 0.2f);
+                    e.staggered = true;
+                    e.anim = "stagger_loop";
+                    S.sent++;
+                    S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 48);
+                }
+            }
+        } else if (act == "glory_kill") {
+            for (auto &e : S.ents) {
+                if (!e.is_player && e.hp > 0.0f) {
+                    e.hp = 0.0f;
+                    e.staggered = false;
+                    e.anim = "sync_glory_kill";
+                    S.sent += 2;
+                    S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 128);
+                }
+            }
+        } else if (act == "late_join_guest") {
+            S.sent += 4;
+            S.window_bytes = std::min(S.max_window_bytes, S.window_bytes + 320);
+            S.diags.push_back(S.parity_ok
+                ? "Late-join Guest P2 snapshot synced: render model & spawnId verified."
+                : "Late-join Guest P2 DESYNC: missing model-bearing weaponEntityDef on networked AI.");
+        } else if (act == "loss_toggle") {
+            S.loss_pct = (S.loss_pct > 0) ? 0 : 15;
+            S.reorder_pct = (S.loss_pct > 0) ? 15 : 0;
+        }
+        send_sim_snapshot("simSessionSnapshot");
+        return;
+    }
+
+    if (cmd == "simSessionStop") {
+        app->sim_session.active = false;
+        send_sim_snapshot("simSessionSnapshot");
         return;
     }
 

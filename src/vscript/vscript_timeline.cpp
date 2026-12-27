@@ -200,20 +200,72 @@ static bool is_md6_decl_path(const std::string &rel)
            starts_with(l, "meshes/");
 }
 
-/* Read big-endian numFrames at offset 0x10 of a cooked .bmd6anim if present in mod_dir */
-static int probe_bmd6anim_frames(const std::string &mod_dir, const std::string &anim_path)
+/* Read big-endian numFrames at offset 0x10 of a cooked .bmd6anim if present in mod_dir
+ * or retail DOOM 2016 stock archives via df_core_stock_read. */
+static int probe_bmd6anim_frames(df_core_ctx_t *core, const std::string &mod_dir, const std::string &anim_path)
 {
-    if (mod_dir.empty() || anim_path.empty()) return 0;
-    unsigned char *bytes = nullptr;
-    size_t len = 0;
-    std::string full = path_join(mod_dir, anim_path);
-    if (!df_cli_read_file(full.c_str(), &bytes, &len) || !bytes) return 0;
-    int nf = 0;
-    if (len >= 0x20 && bytes[0] == 'M' && bytes[1] == 'A') {
-        nf = ((int)bytes[0x10] << 8) | (int)bytes[0x11];
+    if (anim_path.empty()) return 0;
+    auto inspect_bytes = [](const unsigned char *bytes, size_t len) -> int {
+        if (!bytes || len < 0x20) return 0;
+        if (bytes[0] == 'M' && bytes[1] == 'A') {
+            return ((int)bytes[0x10] << 8) | (int)bytes[0x11];
+        }
+        return 0;
+    };
+    if (!mod_dir.empty()) {
+        unsigned char *bytes = nullptr;
+        size_t len = 0;
+        std::string full = path_join(mod_dir, anim_path);
+        if (df_cli_read_file(full.c_str(), &bytes, &len) && bytes) {
+            int nf = inspect_bytes(bytes, len);
+            free(bytes);
+            if (nf > 0) return nf;
+        }
     }
-    free(bytes);
-    return nf;
+    if (core) {
+        std::string key = lower(to_forward(trim(anim_path)));
+        if (starts_with(key, "cooked/anim/md6/")) key = key.substr(16);
+        else if (starts_with(key, "generated/anim/md6/")) key = key.substr(19);
+        else if (starts_with(key, "animations/")) key = key.substr(11);
+        if (ends_with_ci(key, ".bmd6anim")) key = key.substr(0, key.size() - 9);
+        std::string cands[3] = {
+            to_forward(trim(anim_path)),
+            "cooked/anim/md6/" + key + ".bmd6anim",
+            "generated/anim/md6/" + key + ".bmd6anim"
+        };
+        for (int i = 0; i < 3; i++) {
+            if (cands[i].empty()) continue;
+            unsigned char *sbuf = nullptr;
+            size_t slen = 0;
+            if (df_core_stock_read(core, cands[i].c_str(), &sbuf, &slen) && sbuf) {
+                int nf = inspect_bytes(sbuf, slen);
+                free(sbuf);
+                if (nf > 0) return nf;
+            }
+        }
+    }
+    return 0;
+}
+
+static std::string extract_quoted_field(const std::string &txt, const char *key_name)
+{
+    std::string needle = key_name;
+    size_t pos = 0;
+    while ((pos = txt.find(needle, pos)) != std::string::npos) {
+        size_t p = pos + needle.size();
+        while (p < txt.size() && (txt[p] == ' ' || txt[p] == '\t')) p++;
+        if (p < txt.size() && txt[p] == '=') {
+            p++;
+            while (p < txt.size() && (txt[p] == ' ' || txt[p] == '\t')) p++;
+        }
+        if (p < txt.size() && txt[p] == '"') {
+            p++;
+            size_t end = txt.find('"', p);
+            if (end != std::string::npos) return txt.substr(p, end - p);
+        }
+        pos += needle.size();
+    }
+    return "";
 }
 
 /* Non-destructively splice `new_frame_lines` into an md6Def text buffer, preserving
@@ -225,32 +277,73 @@ static std::string patch_md6_text(const std::string &src, const std::string &ani
     std::string eol = (src.find("\r\n") != std::string::npos) ? "\r\n" : "\n";
     std::string eff_path = anim_path.empty() ? ("animations/" + anim_alias + ".bmd6anim") : anim_path;
 
-    auto render_frame_lines = [&](const std::string &indent) -> std::string {
+    auto doom2016_cmd = [](const std::string &c) -> std::string {
+        if (c == "ae_sound" || c == "ae_startFX" || c == "ae_stopFX" ||
+            c == "ae_aIPullTrigger" || c == "ae_launchProjectile" ||
+            c == "ae_meleeAttack" || c == "ae_goreEnableByName" ||
+            c == "ae_showMesh" || c == "ae_hideMesh" || c == "ae_default") {
+            return c;
+        }
+        if (c == "sound" || c == "ae_playSound") return "ae_sound";
+        if (c == "fx" || c == "ae_fx") return "ae_startFX";
+        if (c == "hit_window" || c == "ae_meleeStart" || c == "ae_melee") return "ae_meleeAttack";
+        if (c == "gore_vis" || c == "ae_gore") return "ae_goreEnableByName";
+        return "ae_default";
+    };
+
+    auto render_event_blocks = [&](const std::string &indent) -> std::string {
         std::string blk;
-        for (const auto &m : markers) {
-            blk += indent + "frame " + std::to_string(m.frame) + " " + m.cmd + " " + json_str(m.arg) + eol;
+        for (size_t idx = 0; idx < markers.size(); idx++) {
+            const auto &m = markers[idx];
+            std::string cmd = doom2016_cmd(m.cmd);
+            blk += indent + "event " + json_str(cmd) + " {" + eol;
+            blk += indent + "\tframe " + std::to_string(m.frame) + eol;
+            blk += indent + "\trow " + std::to_string((int)(idx % 8)) + eol;
+            blk += indent + "\tlocked 0" + eol;
+            if (cmd == "ae_sound") {
+                blk += indent + "\tsound " + json_str(m.arg) + eol;
+            } else if (cmd == "ae_startFX" || cmd == "ae_stopFX") {
+                blk += indent + "\tfx " + json_str(m.arg) + eol;
+            } else if (cmd == "ae_goreEnableByName") {
+                blk += indent + "\tname " + json_str(m.arg) + eol;
+            } else if (cmd == "ae_meleeAttack") {
+                blk += indent + "\tattack " + json_str(m.arg) + eol;
+            } else {
+                blk += indent + "\tparm " + json_str(m.arg) + eol;
+            }
+            blk += indent + "}" + eol;
         }
         return blk;
     };
 
+    std::string clip_key = eff_path;
     if (trim(src).empty()) {
         std::string o = "{" + eol;
-        o += "\tanim " + json_str(anim_alias) + " " + json_str(eff_path) + " {" + eol;
-        o += render_frame_lines("\t\t");
+        o += "\tevents {" + eol;
+        o += "\t\tanim " + json_str(clip_key) + " {" + eol;
+        o += render_event_blocks("\t\t\t");
+        o += "\t\t}" + eol;
         o += "\t}" + eol;
         o += "}" + eol;
         return o;
     }
 
-    /* Locate `anim "<anim_alias>" ... {` block if it already exists in `src` */
-    std::string needle = "anim \"" + anim_alias + "\"";
-    size_t anim_pos = src.find(needle);
-    if (anim_pos != std::string::npos) {
-        size_t brace_open = src.find('{', anim_pos);
-        if (brace_open != std::string::npos) {
+    /* Non-destructively replace ONLY this clip's `anim "<clip>" { ... }` block inside `events { ... }` */
+    std::string events_blk_head = "\tevents {";
+    size_t ev_pos = src.find("events {");
+    if (ev_pos == std::string::npos) ev_pos = src.find("events{");
+    if (ev_pos != std::string::npos) {
+        size_t ev_open = src.find('{', ev_pos);
+        /* Try matching clip_key or anim_alias inside events { ... } */
+        std::string needles[2] = { "anim \"" + clip_key + "\"", "anim \"" + anim_alias + "\"" };
+        for (int ni = 0; ni < 2; ni++) {
+            size_t ap = src.find(needles[ni], ev_open);
+            if (ap == std::string::npos) continue;
+            size_t bo = src.find('{', ap);
+            if (bo == std::string::npos) continue;
             int depth = 1;
             bool in_q = false;
-            size_t i = brace_open + 1;
+            size_t i = bo + 1;
             for (; i < src.size() && depth > 0; i++) {
                 char c = src[i];
                 if (c == '"' && (i == 0 || src[i - 1] != '\\')) in_q = !in_q;
@@ -263,52 +356,26 @@ static std::string patch_md6_text(const std::string &src, const std::string &ani
                 }
             }
             if (i < src.size() && src[i] == '}') {
-                std::string inner = src.substr(brace_open + 1, i - (brace_open + 1));
-                /* Keep all comment lines and non-`frame ` lines inside the anim block! */
-                std::string kept;
-                std::string indent = "\t\t";
-                size_t p = 0;
-                while (p < inner.size()) {
-                    size_t nl = inner.find('\n', p);
-                    size_t end = (nl == std::string::npos) ? inner.size() : (nl + 1);
-                    std::string ln = inner.substr(p, end - p);
-                    std::string t = trim(ln);
-                    bool is_frame_stmt = starts_with(t, "frame ") || starts_with(t, "frame\t");
-                    if (!is_frame_stmt) {
-                        kept += ln;
-                    } else {
-                        size_t ws = 0;
-                        while (ws < ln.size() && (ln[ws] == ' ' || ln[ws] == '\t')) ws++;
-                        if (ws > 0) indent = ln.substr(0, ws);
-                    }
-                    p = end;
-                }
-                /* Trim trailing horizontal whitespace on `kept` right before closing brace */
-                size_t tail_ws = kept.size();
-                while (tail_ws > 0 && (kept[tail_ws - 1] == ' ' || kept[tail_ws - 1] == '\t')) tail_ws--;
-                std::string close_indent = kept.substr(tail_ws);
-                if (close_indent.empty()) close_indent = "\t";
-                std::string prefix_kept = kept.substr(0, tail_ws);
-                if (prefix_kept.empty() || prefix_kept.back() != '\n') prefix_kept += eol;
-
-                return src.substr(0, brace_open + 1) + prefix_kept +
-                       render_frame_lines(indent) + close_indent + src.substr(i);
+                return src.substr(0, bo + 1) + eol + render_event_blocks("\t\t\t") + "\t\t" + src.substr(i);
             }
         }
+        /* Insert new anim block right after `events {` */
+        std::string anim_blk = eol + "\t\tanim " + json_str(clip_key) + " {" + eol +
+                               render_event_blocks("\t\t\t") + "\t\t}";
+        return src.substr(0, ev_open + 1) + anim_blk + src.substr(ev_open + 1);
     }
 
-    /* `anim "<anim_alias>"` block is not present yet: insert right before outer closing '}' */
     size_t last_brace = src.rfind('}');
-    std::string anim_blk = "\tanim " + json_str(anim_alias) + " " + json_str(eff_path) + " {" + eol +
-                           render_frame_lines("\t\t") + "\t}" + eol;
+    std::string full_ev = "\tevents {" + eol + "\t\tanim " + json_str(clip_key) + " {" + eol +
+                          render_event_blocks("\t\t\t") + "\t\t}" + eol + "\t}" + eol;
     if (last_brace != std::string::npos) {
         size_t ins = last_brace;
         while (ins > 0 && (src[ins - 1] == ' ' || src[ins - 1] == '\t')) ins--;
         std::string pre = src.substr(0, ins);
         if (!pre.empty() && pre.back() != '\n') pre += eol;
-        return pre + anim_blk + src.substr(ins);
+        return pre + full_ev + src.substr(ins);
     }
-    return src + eol + anim_blk;
+    return src + eol + full_ev;
 }
 
 /* Patch standard CST-structured decls (`effects/*.decl` idDeclFX or `weapons/*.decl` / `entities/*.decl`)
@@ -361,7 +428,6 @@ static std::string patch_structured_decl_cst(const std::string &src, bool is_fx,
 bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std::string &doc_rel,
                       const df_jval_t *doc, df_vscript_compile_report_t *rep, df_diag_list_t *diags)
 {
-    (void)core;
     std::string slug = ident(jstr(doc, "name", file_stem(doc_rel)));
     int fps = (int)jnum(doc, "fps", 30.0);
     if (fps <= 0) fps = 30;
@@ -388,7 +454,7 @@ bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std
     if (anim_alias.empty()) anim_alias = slug;
     std::string anim_path = to_forward(trim(jstr(doc, "anim_path")));
 
-    int disk_anim_nf = probe_bmd6anim_frames(mod_dir, anim_path);
+    int disk_anim_nf = probe_bmd6anim_frames(core, mod_dir, anim_path);
     int eff_nf = (disk_anim_nf > 0 && disk_anim_nf < num_frames) ? disk_anim_nf : num_frames;
     int max_safe = eff_nf >= 2 ? (eff_nf - 2) : 0;
 
@@ -426,29 +492,39 @@ bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std
             int cf = clamp_frame(raw_f, max_safe, clamped_count);
             std::string val = trim(jstr(ev, "value", jstr(ev, "arg", "event")));
             const df_jval_t *ep = jget(ev, "params");
-            std::string joint = trim(jstr(ev, "joint", jstr(ep, "joint")));
+            std::string joint = trim(jstr(ev, "joint", jstr(ep, "joint", jstr(ep, "socket"))));
 
             if (tkind == "sound") {
                 markers.push_back({ cf, "ae_sound", val.empty() ? "snd_cue" : val, tkind });
             } else if (tkind == "fx") {
                 std::string arg = (!joint.empty() && !val.empty()) ? (val + "@" + joint) : (val.empty() ? "fx_cue" : val);
-                markers.push_back({ cf, "ae_fx", arg, tkind });
+                markers.push_back({ cf, "ae_startFX", arg, tkind });
             } else if (tkind == "hit_window") {
                 std::string tag = val.empty() ? "melee_hit" : val;
-                markers.push_back({ cf, "ae_meleeStart", tag, tkind });
+                markers.push_back({ cf, "ae_meleeAttack", tag, tkind });
                 if (jhas(ev, "end_frame") || jhas(ev, "endFrame")) {
                     int raw_ef = (int)jnum(ev, "end_frame", jnum(ev, "endFrame", (double)cf));
                     int cef = clamp_frame(raw_ef, max_safe, clamped_count);
                     if (cef < cf) cef = cf;
-                    markers.push_back({ cef, "ae_meleeEnd", tag, tkind });
+                    markers.push_back({ cef, "ae_default", "melee_window_end:" + tag, tkind });
                 }
             } else if (tkind == "gore_vis") {
-                markers.push_back({ cf, "ae_goreVis", val.empty() ? "wound_stage" : val, tkind });
+                markers.push_back({ cf, "ae_goreEnableByName", val.empty() ? "wound_stage" : val, tkind });
             } else if (tkind == "weapon_sync") {
-                markers.push_back({ cf, "ae_weaponSync", val.empty() ? "sync_step" : val, tkind });
+                std::string v = val.empty() ? "sync_step" : val;
+                if (starts_with(v, "ae_")) {
+                    size_t sp = v.find(' ');
+                    if (sp != std::string::npos) {
+                        markers.push_back({ cf, v.substr(0, sp), trim(v.substr(sp + 1)), tkind });
+                    } else {
+                        markers.push_back({ cf, v, "", tkind });
+                    }
+                } else {
+                    markers.push_back({ cf, "ae_default", v, tkind });
+                }
             } else if (tkind == "renderparm_curve") {
                 double cv = jnum(ev, "value", 1.0);
-                markers.push_back({ cf, "ae_renderParm", parm_name + "=" + fmt_num(cv), tkind });
+                markers.push_back({ cf, "ae_default", "renderParm:" + parm_name + "=" + fmt_num(cv), tkind });
             }
         }
 
@@ -459,7 +535,7 @@ bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std
                 int raw_f = (int)jnum(kv, "frame", 0.0);
                 int cf = clamp_frame(raw_f, max_safe, clamped_count);
                 double cv = jnum(kv, "value", 0.0);
-                markers.push_back({ cf, "ae_renderParm", parm_name + "=" + fmt_num(cv), tkind });
+                markers.push_back({ cf, "ae_default", "renderParm:" + parm_name + "=" + fmt_num(cv), tkind });
             }
         }
     }
@@ -478,14 +554,54 @@ bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std
     bool use_md6 = is_md6_decl_path(target_rel);
     bool use_fx = !use_md6 && is_fx_decl_path(target_rel);
 
-    /* Also inspect disk target_decl if it already contains `anim "` or `mesh "` -> treat as md6Def */
-    {
-        std::string existing;
-        if (read_text(path_join(mod_dir, target_rel), existing)) {
-            if (existing.find("anim \"") != std::string::npos || existing.find("mesh \"") != std::string::npos) {
-                use_md6 = true;
-                use_fx = false;
+    std::string existing;
+    bool target_exists = read_text(path_join(mod_dir, target_rel), existing);
+    if (target_exists && !use_md6) {
+        if (existing.find("events {") != std::string::npos ||
+            existing.find("anim \"") != std::string::npos ||
+            existing.find("mesh \"") != std::string::npos) {
+            use_md6 = true;
+            use_fx = false;
+        }
+    }
+
+    /* DOOM 2016 idEntityDef / idDeclWeapon have NO edit.timeline RTTI field.
+     * Redirect entities/*.decl and weapons/*.decl to a mod-owned .md6.decl rig when referenced;
+     * otherwise emit an explicit diagnostic instead of inventing fake fields. */
+    if (!use_md6 && !use_fx) {
+        std::string low_t = lower(target_rel);
+        bool is_ent_or_wpn = starts_with(low_t, "entities/") || starts_with(low_t, "weapons/") ||
+                             starts_with(low_t, "decls/entitydef/") || starts_with(low_t, "decls/weapon/");
+        if (is_ent_or_wpn && target_exists) {
+            const char *mkeys[3] = { "renderModelInfo.model", "thirdPersonMD6", "handsMD6" };
+            std::string redirected;
+            for (int ki = 0; ki < 3 && redirected.empty(); ki++) {
+                std::string mref = to_forward(trim(extract_quoted_field(existing, mkeys[ki])));
+                if (mref.empty()) continue;
+                std::string cands[4] = {
+                    mref,
+                    mref + ".decl",
+                    mref + ".md6.decl",
+                    "meshes/" + mref + ".md6.decl"
+                };
+                for (int ci = 0; ci < 4; ci++) {
+                    std::string tmp;
+                    if (read_text(path_join(mod_dir, cands[ci]), tmp)) {
+                        redirected = cands[ci];
+                        break;
+                    }
+                }
             }
+            if (!redirected.empty()) {
+                target_rel = redirected;
+                use_md6 = true;
+            }
+        }
+        if (!use_md6 && !use_fx) {
+            diag(diags, DF_SEV_ERROR, "VS_TIMELINE_TARGET_NOT_MD6_OR_FX", doc_rel, 1,
+                 "DOOM 2016 frame events live on an idDeclMD6 (.md6.decl) rig or idDeclFX (effects/*.decl), not '" +
+                 target_rel + "'. Select the mod's .md6.decl rig (or an effects/*.decl FX file) as target_decl.");
+            return false;
         }
     }
 
@@ -493,7 +609,7 @@ bool compile_timeline(df_core_ctx_t *core, const std::string &mod_dir, const std
         mod_dir, target_rel,
         [&](const std::string &base) {
             if (use_md6) return patch_md6_text(base, anim_alias, anim_path, markers);
-            return patch_structured_decl_cst(base, use_fx, fps, eff_nf, anim_alias, markers);
+            return patch_structured_decl_cst(base, true, fps, eff_nf, anim_alias, markers);
         },
         "vscript-timeline", diags);
 

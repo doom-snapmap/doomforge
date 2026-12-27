@@ -16,6 +16,7 @@
 #include "../cook/model/df_model_ext.h"
 #include "../cook/image/df_image_ext.h"
 #include "../cook/world/world_internal.h"
+#include "../render/stock_vt_cache.h"
 
 #include <algorithm>
 #include <cctype>
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 
 namespace {
 
@@ -2184,6 +2186,7 @@ struct VpMat {
     float alpha_cutoff = 0.5f;
     bool twosided = false;
     bool is_emissive = false;
+    bool is_gui_2d = false;
     int albedo_tex = -1;
     int emissive_tex = -1;
 };
@@ -2239,6 +2242,8 @@ struct RealStageScene {
     std::vector<VpColVert> xray_lines;
     std::vector<VpColVert> wire_lines;
     std::vector<VpPointVert> points;
+    std::map<std::string, Vec3> posed_joints;
+    std::string active_anim_override;
 };
 
 static inline uint16_t vp_be16(const uint8_t *p)
@@ -2302,52 +2307,7 @@ static std::string vp_stem(const std::string &path)
 
 static std::string vp_norm_key(const std::string &raw)
 {
-    std::string s = vp_lower_slash(raw);
-    while (!s.empty() && (s.front() == '"' || s.front() == '\'' || s.front() == ' ' || s.front() == '\t' || s.front() == '/')) s.erase(s.begin());
-    while (!s.empty() && (s.back() == '"' || s.back() == '\'' || s.back() == ' ' || s.back() == '\t' || s.back() == ';')) s.pop_back();
-
-    static const char *const kPrefixes[] = {
-        "assets/generated/image/", "generated/image/",
-        "assets/generated/decls/material/", "generated/decls/material/", "decls/material/",
-        "assets/generated/decls/md6def/", "generated/decls/md6def/", "decls/md6def/",
-        "assets/generated/decls/entitydef/", "generated/decls/entitydef/", "decls/entitydef/",
-        "assets/generated/model/md6/", "native/generated/model/md6/", "generated/model/md6/",
-        "assets/generated/model/", "generated/model/",
-        "assets/generated/skeleton/md6/", "native/generated/skeleton/md6/", "generated/skeleton/md6/",
-        "assets/generated/anim/md6/", "native/cooked/anim/md6/", "generated/anim/md6/",
-        ".studio/sources/models/", "materials/", "images/", "meshes/", "models/", "animations/", "md6/"
-    };
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (const char *pre : kPrefixes) {
-            size_t pl = std::strlen(pre);
-            if (s.compare(0, pl, pre) == 0) {
-                s.erase(0, pl);
-                changed = true;
-                break;
-            }
-        }
-        if (s.compare(0, 5, "mods/") == 0) {
-            size_t sl = s.find('/', 5);
-            if (sl != std::string::npos) {
-                s.erase(0, sl + 1);
-                changed = true;
-            }
-        }
-    }
-    size_t dot = s.find_last_of('.');
-    if (dot != std::string::npos) {
-        std::string ext = s.substr(dot);
-        if (ext == ".bimage" || ext == ".png" || ext == ".tga" || ext == ".jpg" || ext == ".bmp" ||
-            ext == ".decl" || ext == ".bmodel" || ext == ".bmd6model" || ext == ".bmd6skl" ||
-            ext == ".bmd6anim" || ext == ".md6mesh" || ext == ".md6skl" || ext == ".md6" ||
-            ext == ".dmodel" || ext == ".pmodel" || ext == ".obj" || ext == ".glb" ||
-            ext == ".gltf" || ext == ".fbx") {
-            s.erase(dot);
-        }
-    }
-    return s;
+    return df_stock_vt::norm_stock_key(raw);
 }
 
 struct VpModFile {
@@ -2782,12 +2742,28 @@ struct VpSceneBuilder {
                 return (int)out.textures.size() - 1;
             }
         }
+        /* Offline stock .vmtr + _vmtr_sq1..16.mega2 virtual-texture crop fallback */
+        if (app && app->core.has_doom_install && app->core.doom_root[0]) {
+            uint32_t vw = 0, vh = 0;
+            std::vector<uint8_t> va, ve;
+            if (df_stock_vt::decode_material_rgba8(app->core.doom_root, key, 512u, false, vw, vh, va, ve) &&
+                vw > 0 && vh > 0 && !va.empty()) {
+                VpTex td;
+                td.key = key;
+                td.w = vw;
+                td.h = vh;
+                td.rgba = std::move(va);
+                out.textures.push_back(std::move(td));
+                return (int)out.textures.size() - 1;
+            }
+        }
         return -1;
     }
 
     VpMat parse_material_decl_text(const std::string &name_key, const std::string &txt) {
         VpMat m;
         m.name = name_key;
+        m.is_gui_2d = df_stock_vt::is_gui_2d_material(name_key, txt);
         if (vp_contains_ci(txt, "twosided") || vp_contains_ci(txt, "two_sided") || vp_contains_ci(txt, "nosided")) {
             m.twosided = true;
         }
@@ -2890,6 +2866,33 @@ struct VpSceneBuilder {
         }
         if (m.is_emissive && !saw_color2 && m.emissive[0] <= 0.0f && m.emissive[1] <= 0.0f && m.emissive[2] <= 0.0f) {
             m.emissive[0] = 1.2f; m.emissive[1] = 0.55f; m.emissive[2] = 0.16f;
+        }
+        if (m.albedo_tex < 0 && !m.is_gui_2d && app && app->core.has_doom_install && app->core.doom_root[0]) {
+            bool want_em = m.is_emissive || vp_contains_ci(txt, "bloommaskscale");
+            uint32_t vw = 0, vh = 0;
+            std::vector<uint8_t> va, ve;
+            if (df_stock_vt::decode_material_rgba8(app->core.doom_root, name_key, 512u, want_em, vw, vh, va, ve) &&
+                vw > 0 && vh > 0 && !va.empty()) {
+                VpTex td;
+                td.key = name_key;
+                td.w = vw;
+                td.h = vh;
+                td.rgba = std::move(va);
+                m.albedo_tex = (int)out.textures.size();
+                m.albedo[0] = m.albedo[1] = m.albedo[2] = 1.0f;
+                out.textures.push_back(std::move(td));
+                if (!ve.empty()) {
+                    VpTex ed;
+                    ed.key = name_key + "__em";
+                    ed.w = vw;
+                    ed.h = vh;
+                    ed.rgba = std::move(ve);
+                    m.emissive_tex = (int)out.textures.size();
+                    m.is_emissive = true;
+                    if (!saw_color2) { m.emissive[0] = m.emissive[1] = m.emissive[2] = 1.6f; }
+                    out.textures.push_back(std::move(ed));
+                }
+            }
         }
         return m;
     }
@@ -3103,19 +3106,56 @@ struct VpSceneBuilder {
             uint8_t has_r[256]{};
             uint8_t has_t[256]{};
 
-            if (app && app->vp_total_frames > 0) {
-                for (const VpModFile &af : mod_files) {
-                    if (!vp_ends_ci(af.low_rel, ".bmd6anim")) continue;
-                    std::vector<uint8_t> araw;
+            bool want_anim = (app && (app->vp_total_frames > 0 || !app->vp_anim_path.empty())) || !out.active_anim_override.empty();
+            if (want_anim) {
+                std::string req_anim = !out.active_anim_override.empty() ? out.active_anim_override : (app ? app->vp_anim_path : std::string());
+                std::vector<uint8_t> araw;
+                bool got_anim = false;
+                if (!req_anim.empty()) {
+                    static const char *const kAnimExts[] = {".bmd6anim"};
+                    VpModFile af;
+                    if (find_mod_file(req_anim, kAnimExts, 1, af) && df_ui_read_file(af.abs, araw)) {
+                        got_anim = true;
+                    } else if (df_ui_file_exists(req_anim) && df_ui_read_file(req_anim, araw)) {
+                        got_anim = true;
+                    } else {
+                        std::string akey = vp_norm_key(req_anim);
+                        std::vector<std::string> acands = {
+                            req_anim,
+                            "cooked/anim/md6/" + akey + ".bmd6anim",
+                            "generated/anim/md6/" + akey + ".bmd6anim",
+                            "md6/" + akey + ".bmd6anim",
+                            akey + ".bmd6anim"
+                        };
+                        got_anim = read_stock_bytes(req_anim, acands, araw);
+                    }
+                }
+                if (got_anim && !araw.empty()) {
                     df_md6anim_info_t ainfo{};
-                    if (df_ui_read_file(af.abs, araw) && df_md6anim_inspect(araw.data(), araw.size(), &ainfo, &ign) &&
-                        ainfo.num_frames > 0) {
-                        float ph = df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames);
-                        uint32_t f = std::min<uint32_t>((uint32_t)(ph * (float)ainfo.num_frames), ainfo.num_frames - 1u);
+                    if (df_md6anim_inspect(araw.data(), araw.size(), &ainfo, &ign) && ainfo.num_frames > 0) {
+                        uint32_t f = 0;
+                        if (app && app->vp_total_frames > 0) {
+                            float ph = df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames);
+                            f = std::min<uint32_t>((uint32_t)(ph * (float)ainfo.num_frames + 0.5f), ainfo.num_frames - 1u);
+                        }
                         if (df_md6anim_decode_frame(araw.data(), araw.size(), f, nj, anim_q, anim_t, has_r, has_t, &ign)) {
                             out_used_skeletal_anim = true;
                         }
-                        break;
+                    }
+                } else if (req_anim.empty()) {
+                    for (const VpModFile &af : mod_files) {
+                        if (!vp_ends_ci(af.low_rel, ".bmd6anim")) continue;
+                        std::vector<uint8_t> fraw;
+                        df_md6anim_info_t ainfo{};
+                        if (df_ui_read_file(af.abs, fraw) && df_md6anim_inspect(fraw.data(), fraw.size(), &ainfo, &ign) &&
+                            ainfo.num_frames > 0) {
+                            float ph = df_ui_viewport_frame_phase(app->vp_frame, app->vp_total_frames);
+                            uint32_t f = std::min<uint32_t>((uint32_t)(ph * (float)ainfo.num_frames + 0.5f), ainfo.num_frames - 1u);
+                            if (df_md6anim_decode_frame(fraw.data(), fraw.size(), f, nj, anim_q, anim_t, has_r, has_t, &ign)) {
+                                out_used_skeletal_anim = true;
+                            }
+                            break;
+                        }
                     }
                 }
             }
@@ -3137,6 +3177,11 @@ struct VpSceneBuilder {
                     vp_mat4_mul16(&world_m[(size_t)sj.parent * 16u], loc, wj);
                 } else {
                     std::memcpy(wj, loc, sizeof(loc));
+                }
+                if (sj.name[0]) {
+                    std::string jlow = sj.name;
+                    for (char &ch : jlow) ch = (char)tolower((unsigned char)ch);
+                    out.posed_joints[jlow] = {wj[3], wj[7], wj[11]};
                 }
                 float inv_b[16];
                 std::memcpy(inv_b, sj.inv_bind, 12 * sizeof(float));
@@ -3590,10 +3635,14 @@ struct VpSceneBuilder {
             std::string key = vp_norm_key(model_ref);
             std::vector<uint8_t> sbytes;
             std::vector<std::string> bmd6_cands = {
+                "generated/basemodel/md6/" + key + ".bmd6model",
                 "generated/model/md6/" + key + ".bmd6model",
                 key + ".bmd6model"
             };
             std::vector<std::string> bm_cands = {
+                "cooked/model/models/" + key + ".bmodel",
+                "cooked/model/" + key + ".bmodel",
+                "generated/model/models/" + key + ".bmodel",
                 "generated/model/" + key + ".bmodel",
                 key + ".bmodel"
             };
@@ -3614,28 +3663,8 @@ struct VpSceneBuilder {
 
         if (!loaded) return false;
 
-        /* Apply timeline preview articulation on static un-animated models when timeline scrub is active */
-        if (app && app->vp_total_frames > 0 && !used_skeletal_anim) {
-            DfVpPose pose = resolve_pose(app, 0.0f, is_weapon_hint);
-            out.emissive_gain = pose.emissive_gain;
-            float dx = is_weapon_hint ? (-pose.recoil) : (pose.arm_swing * 0.25f);
-            float dz = pose.bob;
-            if (std::fabs(dx) > 1e-4f || std::fabs(dz) > 1e-4f) {
-                bounds_valid = false;
-                for (VpBatch &b : out.batches) {
-                    if (b.pass_role != 0) continue;
-                    for (VpVert &v : b.verts) {
-                        v.px += dx;
-                        v.pz += dz;
-                        expand_pt({v.px, v.py, v.pz});
-                    }
-                }
-                for (VpColVert &wl : out.wire_lines) {
-                    wl.x += dx;
-                    wl.z += dz;
-                }
-            }
-        }
+        /* Only real skeletal .bmd6anim playback moves rigged meshes; never apply fake sine-wave bob. */
+        (void)is_weapon_hint;
 
         out_display_label = used_rel;
         return true;
@@ -3714,9 +3743,13 @@ struct VpSceneBuilder {
         std::string key = vp_norm_key(decl_ref);
         std::vector<uint8_t> sb;
         std::vector<std::string> cands = {
-            "generated/decls/entitydef/" + key + ".decl",
+            "generated/decls/md6def/" + key + ".md6.decl",
             "generated/decls/md6def/" + key + ".decl",
+            "generated/decls/entitydef/" + key + ".decl",
             "generated/decls/material/" + key + ".decl",
+            "generated/decls/snapeditorentitydef/" + key + ".decl",
+            "generated/decls/weapon/" + key + ".decl",
+            key + ".md6.decl",
             key + ".decl"
         };
         if (read_stock_bytes(decl_ref, cands, sb)) {
@@ -3758,9 +3791,17 @@ struct VpSceneBuilder {
             if (key == "inherit" && out_inherit.empty()) {
                 out_inherit = val;
             } else if (key == "model" || key == "mesh" || key == "viewmodel" || key == "worldmodel" ||
-                       key == "rendermodel" || key == "fxmodel" ||
-                       vp_ends_ci(key, ".model") || vp_ends_ci(key, ".mesh")) {
+                       key == "rendermodel" || key == "rendermodelname" || key == "fxmodel" ||
+                       key == "thirdpersonmd6" || key == "handmodelmd6" ||
+                       vp_ends_ci(key, ".model") || vp_ends_ci(key, ".mesh") ||
+                       vp_ends_ci(key, ".rendermodelname") || vp_ends_ci(key, ".thirdpersonmd6") ||
+                       vp_ends_ci(key, ".handmodelmd6")) {
                 out_models.push_back(val);
+            } else if (key == "entitydef" || vp_ends_ci(key, ".entitydef") ||
+                       key.compare(0, 5, "item[") == 0) {
+                if (val.find("entities/") != std::string::npos || val.find("ai/demon/") != std::string::npos) {
+                    out_models.push_back(val);
+                }
             }
         }
     }
@@ -4229,6 +4270,28 @@ static void load_real_stage_scene(DfUiApp *app, const std::string &target_asset,
         /* Cold launch or non-3D text/script/audio/UI document -> clean empty 3D stage (0 tris) */
         out.source_kind = "empty_stage";
         out.status_label = "Empty stage";
+    } else if (vp_ends_ci(low, ".bmd6anim")) {
+        /* Direct .bmd6anim click: find matching mod .bmd6model (same folder prefix or first rig) and pose it */
+        out.active_anim_override = raw_target;
+        std::string best_mesh;
+        std::string anim_dir = raw_target;
+        size_t sl = anim_dir.find_last_of('/');
+        anim_dir = (sl == std::string::npos) ? "" : anim_dir.substr(0, sl);
+        for (const VpModFile &f : bld.mod_files) {
+            if (!vp_ends_ci(f.low_rel, ".bmd6model")) continue;
+            if (best_mesh.empty()) best_mesh = f.rel;
+            if (!anim_dir.empty() && f.low_rel.find(vp_lower_slash(anim_dir)) != std::string::npos) {
+                best_mesh = f.rel;
+                break;
+            }
+        }
+        std::string lbl;
+        if (!best_mesh.empty() && bld.load_any_model_ref(best_mesh, lbl, false)) {
+            out.status_label = raw_target + " (" + best_mesh + ")";
+        } else {
+            out.source_kind = "empty_stage";
+            out.status_label = "No matching .bmd6model for animation";
+        }
     } else if (vp_ends_ci(low, ".bmodel") || vp_ends_ci(low, ".bmd6model") || vp_ends_ci(low, ".md6mesh") ||
                vp_ends_ci(low, ".dmodel") || vp_ends_ci(low, ".pmodel") || vp_ends_ci(low, ".obj") ||
                vp_ends_ci(low, ".glb") || vp_ends_ci(low, ".gltf") || vp_ends_ci(low, ".fbx")) {
@@ -4278,42 +4341,73 @@ static void load_real_stage_scene(DfUiApp *app, const std::string &target_asset,
                                  !vp_contains_ci(dtxt, "type enemy") && !vp_contains_ci(dtxt, "type weapon") &&
                                  !vp_contains_ci(dtxt, "type prop")));
             if (is_mat_decl) {
-                VpMat m = bld.parse_material_decl_text(vp_norm_key(raw_target), dtxt);
+                VpMat m = bld.parse_material_decl_text(resolved_low.empty() ? vp_norm_key(raw_target) : resolved_low, dtxt);
                 bld.materials.push_back(m);
-                bld.build_material_sphere(m, "Material shader sphere");
+                if (m.is_gui_2d && m.albedo_tex >= 0) {
+                    bld.build_texture_swatch(m.albedo_tex, raw_target);
+                } else {
+                    bld.build_material_sphere(m, "Material shader sphere");
+                }
             } else {
                 bool is_weap = (resolved_low.compare(0, 8, "weapons/") == 0 || vp_contains_ci(resolved_low, "weapon") ||
                                 vp_contains_ci(dtxt, "type weapon"));
                 bool loaded_decl_model = false;
-                std::string cur_txt = dtxt;
-                for (int hop = 0; hop < 3 && !loaded_decl_model; hop++) {
+
+                /* Reverse-lookup editor/templates/ when viewing a placeablesnapaiencounter wrapper */
+                std::string start_txt = dtxt;
+                if (vp_contains_ci(resolved_low, "placeablesnapaiencounter/")) {
+                    std::string needle = vp_norm_key(resolved_low);
+                    for (const VpModFile &tf : bld.mod_files) {
+                        if (tf.low_rel.compare(0, 17, "editor/templates/") != 0 || !vp_ends_ci(tf.low_rel, ".decl")) continue;
+                        std::string ttxt;
+                        if (df_ui_read_text_file(tf.abs, ttxt) && vp_contains_ci(ttxt, needle.c_str())) {
+                            start_txt = ttxt;
+                            break;
+                        }
+                    }
+                }
+
+                auto try_md6_chain = [&](const std::string &ref, int depth, auto &self) -> bool {
+                    if (depth > 6) return false;
+                    std::string lbl;
+                    if (bld.load_any_model_ref(ref, lbl, is_weap)) {
+                        out.status_label = lbl.empty() ? ref : lbl;
+                        return true;
+                    }
+                    std::string md6_txt, md6_low;
+                    if (!bld.read_decl_text(ref, md6_txt, md6_low)) return false;
+                    std::vector<std::string> sub_refs;
+                    std::string sub_inh;
+                    VpSceneBuilder::extract_decl_model_refs(md6_txt, sub_refs, sub_inh);
+                    for (const std::string &smr : sub_refs) {
+                        if (bld.load_any_model_ref(smr, lbl, is_weap)) {
+                            out.status_label = lbl.empty() ? smr : lbl;
+                            return true;
+                        }
+                        if (smr != ref && self(smr, depth + 1, self)) return true;
+                    }
+                    if (!sub_inh.empty() && sub_inh != ref) {
+                        return self(sub_inh, depth + 1, self);
+                    }
+                    return false;
+                };
+
+                std::set<std::string> visited_decls;
+                std::string cur_txt = start_txt;
+                for (int hop = 0; hop < 12 && !loaded_decl_model; hop++) {
                     std::vector<std::string> mrefs;
                     std::string inh;
                     VpSceneBuilder::extract_decl_model_refs(cur_txt, mrefs, inh);
                     for (const std::string &mr : mrefs) {
-                        std::string lbl;
-                        if (bld.load_any_model_ref(mr, lbl, is_weap)) {
-                            out.status_label = lbl.empty() ? mr : lbl;
+                        if (try_md6_chain(mr, 0, try_md6_chain)) {
                             loaded_decl_model = true;
                             break;
                         }
-                        /* Follow .md6 / md6Def declaration -> mesh reference */
-                        std::string md6_txt, md6_low;
-                        if (bld.read_decl_text(mr, md6_txt, md6_low)) {
-                            std::vector<std::string> sub_refs;
-                            std::string sub_inh;
-                            VpSceneBuilder::extract_decl_model_refs(md6_txt, sub_refs, sub_inh);
-                            for (const std::string &smr : sub_refs) {
-                                if (bld.load_any_model_ref(smr, lbl, is_weap)) {
-                                    out.status_label = lbl.empty() ? smr : lbl;
-                                    loaded_decl_model = true;
-                                    break;
-                                }
-                            }
-                            if (loaded_decl_model) break;
-                        }
                     }
                     if (!loaded_decl_model && !inh.empty()) {
+                        std::string inh_key = vp_norm_key(inh);
+                        if (visited_decls.count(inh_key)) break;
+                        visited_decls.insert(inh_key);
                         std::string next_low;
                         if (!bld.read_decl_text(inh, cur_txt, next_low)) break;
                     } else {
@@ -4347,7 +4441,9 @@ static void load_real_stage_scene(DfUiApp *app, const std::string &target_asset,
         }
     }
 
-    bld.append_composer_overlays();
+    if (out.visual_tris > 0 || (app && !app->vp_composer.domain.empty() && app->vp_composer.domain != "none")) {
+        bld.append_composer_overlays();
+    }
 
     int prim_batches = 0;
     for (const VpBatch &b : out.batches) {
@@ -4753,11 +4849,22 @@ bool df_ui_export_viewport_scene(DfUiApp *app,
         for (size_t i = 0; i < app->vp_gizmos.size(); i++) {
             if (i > 0) jw.ch(',');
             const DfVpGizmo &g = app->vp_gizmos[i];
+            float gx = g.pos[0], gy = g.pos[1], gz = g.pos[2];
+            if ((g.kind == "socket" || g.kind == "wound_sphere") && !scene.posed_joints.empty()) {
+                std::string klow = g.item_id;
+                for (char &ch : klow) ch = (char)tolower((unsigned char)ch);
+                auto it = scene.posed_joints.find(klow);
+                if (it != scene.posed_joints.end()) {
+                    gx = it->second.x;
+                    gy = it->second.y;
+                    gz = it->second.z;
+                }
+            }
             jw.ch('{');
             jw.key("kind"); jw.str(g.kind); jw.ch(',');
             jw.key("id"); jw.str(g.item_id); jw.ch(',');
             jw.key("pos"); jw.ch('[');
-            jw.f64(g.pos[0]); jw.ch(','); jw.f64(g.pos[1]); jw.ch(','); jw.f64(g.pos[2]);
+            jw.f64(gx); jw.ch(','); jw.f64(gy); jw.ch(','); jw.f64(gz);
             jw.raw("],");
             jw.key("ext"); jw.ch('[');
             jw.f64(g.ext[0]); jw.ch(','); jw.f64(g.ext[1]); jw.ch(','); jw.f64(g.ext[2]);
@@ -5092,23 +5199,7 @@ void df_ui_viewport_default_gizmos(const std::string &target_asset, std::vector<
         (low.size() > 5 && low.compare(low.size() - 5, 5, ".json") == 0)) {
         return;
     }
-    if (target_asset.find("weapon") != std::string::npos) {
-        push_gizmo(out, "socket", "muzzle", 44.0f, 0.0f, 30.5f);
-        push_gizmo(out, "socket", "fx_hand_r", -11.0f, 0.0f, 16.0f);
-        push_gizmo(out, "weapon_sight", "ads_offset", -1.0f, 0.0f, 41.5f);
-        push_gizmo(out, "editor_bounds", "bounds", -30.0f, -6.5f, 12.0f, 0.0f, 44.0f, 6.5f, 47.0f);
-        return;
-    }
-    if (asset_is_room(target_asset)) {
-        push_gizmo(out, "room_anchor", "door_north", 0.0f, 64.0f, 0.0f);
-        push_gizmo(out, "room_anchor", "door_south", 0.0f, -64.0f, 0.0f);
-        push_gizmo(out, "editor_bounds", "bounds", -64.0f, -64.0f, 0.0f, 0.0f, 64.0f, 64.0f, 96.0f);
-        return;
-    }
-    push_gizmo(out, "socket", "fx_hand_r", 12.0f, -18.5f, 37.5f);
-    push_gizmo(out, "socket", "muzzle", 36.0f, -18.5f, 38.0f);
-    push_gizmo(out, "wound_sphere", "head_weakpoint", 0.5f, 0.0f, 68.5f, 8.0f);
-    push_gizmo(out, "editor_bounds", "bounds", -23.0f, -23.0f, 0.0f, 0.0f, 40.0f, 23.0f, 74.0f);
+    /* Only emit real authored / subject-derived gizmos; never fabricate humanoid boxes. */
 }
 
 bool df_ui_viewport_gizmo_visible(const DfVpGizmo &g, unsigned overlay_flags, int shade_mode)
@@ -5469,12 +5560,18 @@ DfVpPose df_ui_viewport_pose_at(float phase, bool weapon, bool timeline_driven)
     return o;
 }
 
-void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames)
+void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames, const char *anim_path)
 {
     if (!app) return;
     int total = std::clamp(total_frames, 0, 1000000);
     app->vp_total_frames = total;
     app->vp_frame = (total > 0) ? std::clamp(frame, 0, total) : 0;
+    if (anim_path) {
+        if (anim_path[0]) app->vp_anim_path = anim_path;
+        else if (total <= 0) app->vp_anim_path.clear();
+    } else if (total <= 0) {
+        app->vp_anim_path.clear();
+    }
 }
 
 /* -------------------------------------------------------------------------

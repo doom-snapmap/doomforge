@@ -1164,15 +1164,19 @@ var DfIdeViewport = (function () {
           var dEye = Math.hypot(eye[0] - pos[0], eye[1] - pos[1], eye[2] - pos[2]);
           var hLen = Math.max(6.0, Math.min(84.0, dEye * fovScale * 54.0));
 
-          if (kind === 'bounds' && st.overlays.bounds && Array.isArray(gz.bmin) && Array.isArray(gz.bmax)) {
-            pushAabbLines(lines, gz.bmin, gz.bmax, 1.0, isSel ? 0.90 : 0.76, 0.18, 0.96);
-          } else if (kind === 'wound' && (st.debugMode === 9 || st.overlays.sockets)) {
+          var isBounds = (kind === 'bounds' || kind === 'editor_bounds');
+          var isWound = (kind === 'wound' || kind === 'wound_sphere');
+          var bmin = Array.isArray(gz.bmin) ? gz.bmin : (isBounds && Array.isArray(gz.pos) ? gz.pos : null);
+          var bmax = Array.isArray(gz.bmax) ? gz.bmax : (isBounds && Array.isArray(gz.ext) ? gz.ext : null);
+          if (isBounds && st.overlays.bounds && bmin && bmax) {
+            pushAabbLines(lines, bmin, bmax, 1.0, isSel ? 0.90 : 0.76, 0.18, 0.96);
+          } else if (isWound && (st.debugMode === 9 || st.overlays.sockets)) {
             var wr = Math.max(2.0, Number(gz.radius || 8.0));
             var wc = isSel ? [1.0, 0.36, 0.42] : [0.92, 0.26, 0.34];
             pushCircleLines(lines, pos[0], pos[1], pos[2], [1, 0, 0], [0, 1, 0], wr, wc[0], wc[1], wc[2], 0.92, 28);
             pushCircleLines(lines, pos[0], pos[1], pos[2], [1, 0, 0], [0, 0, 1], wr, wc[0], wc[1], wc[2], 0.78, 28);
             pushCircleLines(lines, pos[0], pos[1], pos[2], [0, 1, 0], [0, 0, 1], wr, wc[0], wc[1], wc[2], 0.78, 28);
-          } else if (st.overlays.sockets && kind !== 'bounds' && kind !== 'wound') {
+          } else if (st.overlays.sockets && !isBounds && !isWound) {
             pushLine(lines, pos[0], pos[1], pos[2], pos[0] + hLen, pos[1], pos[2], 0.96, 0.28, 0.30, 0.96);
             pushLine(lines, pos[0], pos[1], pos[2], pos[0], pos[1] + hLen, pos[2], 0.26, 0.86, 0.44, 0.96);
             pushLine(lines, pos[0], pos[1], pos[2], pos[0], pos[1], pos[2] + hLen, 0.30, 0.62, 0.98, 0.96);
@@ -2076,7 +2080,7 @@ var DfIdeViewport = (function () {
       var req = st.queuedPreviewFrame;
       st.queuedPreviewFrame = null;
       st.frameRpcInFlight = true;
-      if (!postHost({ cmd: 'viewportSetFrame', frame: req.frame, totalFrames: req.totalFrames })) {
+      if (!postHost({ cmd: 'viewportSetFrame', frame: req.frame, totalFrames: req.totalFrames, animPath: req.animPath || '' })) {
         st.frameRpcInFlight = false;
         invalidateScene(false).then(function (stats) {
           var list = st.frameWaiters.slice();
@@ -2086,15 +2090,17 @@ var DfIdeViewport = (function () {
       }
     }
 
-    function setPreviewFrame(frame, totalFrames) {
+    function setPreviewFrame(frame, totalFrames, animPath) {
       var total = Math.max(0, parseInt(totalFrames, 10) || 0);
       var f = total > 0 ? Math.max(0, Math.min(total, parseInt(frame, 10) || 0)) : 0;
+      var ap = typeof animPath === 'string' ? animPath : '';
       st.previewFrame = f;
       st.previewTotalFrames = total;
+      st.previewAnimPath = ap;
       updateFooter();
       return new Promise(function (resolve) {
         st.frameWaiters.push(resolve);
-        st.queuedPreviewFrame = { frame: f, totalFrames: total };
+        st.queuedPreviewFrame = { frame: f, totalFrames: total, animPath: ap };
         flushFrameRpc();
       });
     }
@@ -2166,12 +2172,42 @@ var DfIdeViewport = (function () {
       return invalidateScene(false);
     }
 
+    function syncOverlayUi() {
+      var pill = document.getElementById('vpActiveOverlayPill');
+      var lbl = document.getElementById('vpActiveOverlayLabel');
+      var foot = document.getElementById('vpOverlayFoot');
+      var desc = document.getElementById('vpOverlayActiveDesc');
+      var dom = st.composerDomain || '';
+      var labels = {
+        enemy:  { short: 'Overlay: Projectile Arcs', long: 'Orange curves preview ranged projectile arc, burst fan, and splash radius.' },
+        weapon: { short: 'Overlay: Spread Cone',     long: 'Cyan rays preview weapon pellet spread and recoil drift at target range.' },
+        fx:     { short: 'Overlay: Vector Field',    long: 'Arrows preview .fga particle flow velocity and direction.' }
+      };
+      var info = labels[dom] || null;
+      if (pill) pill.hidden = !info;
+      if (lbl && info) lbl.textContent = info.short;
+      if (foot) foot.hidden = !info;
+      if (desc) desc.textContent = info ? info.long : 'No tool preview overlay active.';
+
+      var gChk = document.getElementById('ovChkGrid');
+      var bChk = document.getElementById('ovChkBounds');
+      var wChk = document.getElementById('ovChkWire');
+      var sChk = document.getElementById('ovChkSockets');
+      var hChk = document.getElementById('ovChkHits');
+      if (gChk) gChk.checked = !!st.overlays.grid;
+      if (bChk) bChk.checked = !!st.overlays.bounds;
+      if (wChk) wChk.checked = !!st.overlays.wire;
+      if (sChk) sChk.checked = !!st.overlays.sockets;
+      if (hChk) hChk.checked = (st.debugMode === 9);
+    }
+
     function setComposerOverlay(domain, previewObj) {
       var dom = String(domain || '').toLowerCase();
       st.composerDomain = (dom === 'none') ? '' : dom;
       if (st.composerDomain && st.composerDomain !== 'hud') {
         activateWorldCameraFrame(false);
       }
+      syncOverlayUi();
       postHost({
         cmd: 'viewportSetComposerOverlay',
         domain: st.composerDomain,
@@ -2745,8 +2781,40 @@ var DfIdeViewport = (function () {
       var overlayBtns = { btnVpGrid: 'grid', btnVpBounds: 'bounds', btnVpWire: 'wire', btnVpSockets: 'sockets' };
       Object.keys(overlayBtns).forEach(function (id) {
         var b = byId(id);
-        if (b) b.addEventListener('click', function () { toggleOverlay(overlayBtns[id]); });
+        if (b) b.addEventListener('click', function () { toggleOverlay(overlayBtns[id]); syncOverlayUi(); });
       });
+
+      var ovBtn = byId('btnVpOverlays');
+      var ovMenu = byId('vpOverlayMenu');
+      if (ovBtn && ovMenu) {
+        ovBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var open = ovMenu.hidden;
+          ovMenu.hidden = !open;
+          ovBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) syncOverlayUi();
+        });
+        ovMenu.addEventListener('click', function (ev) { ev.stopPropagation(); });
+        document.addEventListener('click', function () {
+          if (!ovMenu.hidden) { ovMenu.hidden = true; ovBtn.setAttribute('aria-expanded', 'false'); }
+        });
+        var bindOv = function (id, fn) { var el = byId(id); if (el) el.addEventListener('change', fn); };
+        bindOv('ovChkGrid',    function () { toggleOverlay('grid'); syncOverlayUi(); });
+        bindOv('ovChkBounds',  function () { toggleOverlay('bounds'); syncOverlayUi(); });
+        bindOv('ovChkWire',    function () { toggleOverlay('wire'); syncOverlayUi(); });
+        bindOv('ovChkSockets', function () { toggleOverlay('sockets'); syncOverlayUi(); });
+        bindOv('ovChkHits',    function (ev) {
+          setDebugMode(ev.target.checked ? 9 : 0);
+          var ps = byId('viewportPassSelect');
+          if (ps) ps.value = String(ev.target.checked ? 9 : 0);
+          syncOverlayUi();
+        });
+      }
+      var clearOv = function () { setComposerOverlay('none', null); };
+      var clrBtn = byId('btnVpClearOverlay');
+      if (clrBtn) clrBtn.addEventListener('click', clearOv);
+      var ovPill = byId('vpActiveOverlayPill');
+      if (ovPill) ovPill.addEventListener('click', clearOv);
 
       var resetBtn = byId('btnResetCamera');
       if (resetBtn) resetBtn.addEventListener('click', resetCamera);
@@ -2852,8 +2920,8 @@ var DfIdeViewport = (function () {
     create: create,
     PASS_NAMES: PASS_NAMES,
     CAMERA_PRESETS: CAMERA_PRESETS,
-    setPreviewFrame: function (frame, totalFrames) {
-      return activeInstance ? activeInstance.setPreviewFrame(frame, totalFrames) : Promise.resolve(null);
+    setPreviewFrame: function (frame, totalFrames, animPath) {
+      return activeInstance ? activeInstance.setPreviewFrame(frame, totalFrames, animPath) : Promise.resolve(null);
     },
     setWorldTool: function (mode, opts) {
       return activeInstance ? activeInstance.setWorldTool(mode, opts) : Promise.resolve(null);

@@ -6,6 +6,7 @@
  */
 #define _CRT_SECURE_NO_WARNINGS
 #include "render_internal.h"
+#include "stock_vt_cache.h"
 #include "../cook/swf/swf_internal.h"
 extern "C" {
 #include "decl_tree.h"
@@ -285,10 +286,11 @@ int parse_float_tuple(const char *s, float *out, int max_n) {
 }
 
 bool extract_quoted_on_line(const char *s, std::string &out) {
+    const char *nl = std::strchr(s, '\n');
     const char *q1 = std::strchr(s, '"');
-    if (!q1) return false;
+    if (!q1 || (nl && q1 > nl)) return false;
     const char *q2 = std::strchr(q1 + 1, '"');
-    if (!q2) return false;
+    if (!q2 || (nl && q2 > nl)) return false;
     out.assign(q1 + 1, static_cast<size_t>(q2 - (q1 + 1)));
     return true;
 }
@@ -1057,6 +1059,7 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
             MaterialDesc md;
             md.rel_path = fe.rel;
             md.name = normalize_asset_key(fe.rel);
+            if (df_stock_vt::is_gui_2d_material(fe.rel, txt)) continue;
             md.is_grate_or_railing = is_grate_keyword(fe.rel) || is_grate_keyword(txt);
 
             if (has_word_ci(txt, "sky") || contains_ci(txt, "snapskyboxportal")) {
@@ -1407,7 +1410,7 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
 
     auto resolve_material_idx = [&](const char *mat_name) -> int {
         if (!mat_name || !mat_name[0]) {
-            return (scene.materials.size() > 2u) ? 2 : 0;
+            return 0;
         }
         std::string key = normalize_asset_key(mat_name);
         for (size_t i = 2; i < scene.materials.size(); ++i) {
@@ -1417,8 +1420,23 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
         for (size_t i = 2; i < scene.materials.size(); ++i) {
             if (stem_of(scene.materials[i].name) == mstem) return static_cast<int>(i);
         }
-        /* Synthesize a material backed by any matching texture of the same key */
+        /* Synthesize a material backed by any matching texture or stock VMTR tile */
         int tidx = find_texture(mat_name);
+        if (tidx < 0 && core && core->has_doom_install && core->doom_root[0]) {
+            uint32_t vw = 0, vh = 0;
+            std::vector<uint8_t> va, ve;
+            if (df_stock_vt::decode_material_rgba8(core->doom_root, key, 512u, false, vw, vh, va, ve) &&
+                vw > 0 && vh > 0 && !va.empty()) {
+                TextureData td;
+                td.key = key;
+                td.width = vw;
+                td.height = vh;
+                td.rgba = std::move(va);
+                compute_texture_stats(td);
+                tidx = static_cast<int>(scene.textures.size());
+                scene.textures.push_back(std::move(td));
+            }
+        }
         MaterialDesc auto_m;
         auto_m.name = key;
         auto_m.albedo_tex = tidx;
@@ -1799,7 +1817,7 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
                 DrawMesh dm;
                 dm.name = stem_of(fe.rel);
                 dm.source_file = fe.rel;
-                dm.material_idx = (scene.materials.size() > 2u) ? 2 : 0;
+                dm.material_idx = 0;
                 mat4_identity(dm.model_mat);
                 dm.verts.resize(pinfo.vert_count);
                 for (uint32_t v = 0; v < pinfo.vert_count; ++v) {
@@ -1859,6 +1877,141 @@ bool load_scene_package(df_core_ctx_t *core, const char *mod_dir, const char *ta
                     df_scene_free(&dsc);
                 }
                 df_diag_list_free(&ign);
+            }
+        }
+    }
+
+    /* Fallback to DOOM 2016 stock archive .bmd6model / .bmodel referenced by mod decls */
+    if (scene.world_meshes.empty() && core && core->has_doom_install) {
+        auto read_stock_any = [&](const std::vector<std::string> &cands, std::vector<uint8_t> &out_b) -> bool {
+            for (const auto &c : cands) {
+                unsigned char *sb = nullptr;
+                size_t sl = 0;
+                if (df_core_stock_read(core, c.c_str(), &sb, &sl) && sb && sl > 0) {
+                    out_b.assign(sb, sb + sl);
+                    std::free(sb);
+                    return true;
+                }
+                if (sb) std::free(sb);
+            }
+            return false;
+        };
+        auto find_quoted = [](const std::string &text, const char *kw) -> std::string {
+            std::string lt = to_lower_ascii(text);
+            std::string lkw = to_lower_ascii(kw);
+            size_t p = lt.find(lkw);
+            while (p != std::string::npos) {
+                bool ok_l = (p == 0 || !std::isalnum((unsigned char)lt[p - 1]));
+                size_t e = p + lkw.size();
+                bool ok_r = (e >= lt.size() || !std::isalnum((unsigned char)lt[e]));
+                if (ok_l && ok_r) {
+                    std::string q;
+                    if (extract_quoted_on_line(text.c_str() + e, q) && !q.empty()) return q;
+                }
+                p = lt.find(lkw, e);
+            }
+            return "";
+        };
+        auto try_load_stock_md6 = [&](const std::string &ref) -> bool {
+            std::string cur = ref;
+            for (int hop = 0; hop < 8 && !cur.empty(); ++hop) {
+                std::string k = df_stock_vt::norm_stock_key(cur);
+                std::vector<uint8_t> mraw;
+                if (read_stock_any({ "generated/basemodel/md6/" + k + ".bmd6model",
+                                     "generated/model/md6/" + k + ".bmd6model",
+                                     k + ".bmd6model" }, mraw)) {
+                    df_md6mesh_parsed_t mm{};
+                    df_diag_list_t ign{};
+                    df_diag_list_init(&ign);
+                    if (df_md6mesh_parse(mraw.data(), mraw.size(), &mm, &ign)) {
+                        int r_idx = -1;
+                        std::string sk_key = df_stock_vt::norm_stock_key(mm.skeleton_name);
+                        if (!sk_key.empty()) {
+                            std::vector<uint8_t> sraw;
+                            if (read_stock_any({ "generated/skeleton/md6/" + sk_key + ".bmd6skl",
+                                                 sk_key + ".bmd6skl" }, sraw)) {
+                                RigData rig;
+                                rig.name = sk_key;
+                                rig.has_skl = (df_md6skl_parse(sraw.data(), sraw.size(), &rig.skl, &ign) != 0);
+                                if (rig.has_skl) {
+                                    r_idx = static_cast<int>(scene.rigs.size());
+                                    if (scene.primary_rig_idx < 0) scene.primary_rig_idx = r_idx;
+                                    scene.rigs.push_back(std::move(rig));
+                                }
+                            }
+                        }
+                        for (uint32_t m = 0; m < mm.mesh_count; ++m) {
+                            const df_md6mesh_surface_t &sf = mm.meshes[m];
+                            if (sf.num_verts == 0 || sf.num_tris == 0) continue;
+                            DrawMesh dm;
+                            dm.name = sf.name[0] ? sf.name : stem_of(k);
+                            dm.source_file = "stock:" + k + ".bmd6model";
+                            dm.material_idx = resolve_material_idx(sf.material);
+                            dm.skinned = (r_idx >= 0 && scene.rigs[r_idx].has_skl);
+                            dm.rig_idx = r_idx;
+                            mat4_identity(dm.model_mat);
+                            dm.verts.resize(sf.num_verts);
+                            for (uint32_t v = 0; v < sf.num_verts; ++v) {
+                                unpack_drawvert_48(sf.verts_raw + static_cast<size_t>(v) * 48u,
+                                                   true, false, sf.joint_offset, mm.joint_remap,
+                                                   mm.joint_remap_len, nullptr, 0, dm.verts[v]);
+                                dm.local_bounds.expand_pt(dm.verts[v].pos[0], dm.verts[v].pos[1], dm.verts[v].pos[2]);
+                            }
+                            dm.indices.resize(static_cast<size_t>(sf.num_tris) * 3u);
+                            for (uint32_t idx = 0; idx < sf.num_tris * 3u; ++idx) dm.indices[idx] = sf.indices[idx];
+                            scene.visual_bounds.expand_aabb(dm.local_bounds);
+                            scene.world_meshes.push_back(std::move(dm));
+                        }
+                        df_md6mesh_free(&mm);
+                        df_diag_list_free(&ign);
+                        return !scene.world_meshes.empty();
+                    }
+                    df_diag_list_free(&ign);
+                }
+                std::string dtxt;
+                bool got_d = false;
+                for (const auto &fe : files) {
+                    if (!ends_with_ci(fe.rel, ".decl")) continue;
+                    if (df_stock_vt::norm_stock_key(fe.rel) == k) {
+                        got_d = read_text_file(fe.abs, dtxt);
+                        break;
+                    }
+                }
+                if (!got_d) {
+                    std::vector<uint8_t> db;
+                    if (read_stock_any({ "generated/decls/md6def/" + k + ".md6.decl",
+                                         "generated/decls/md6def/" + k + ".decl",
+                                         "generated/decls/entitydef/" + k + ".decl",
+                                         "generated/decls/snapeditorentitydef/" + k + ".decl",
+                                         k + ".md6.decl",
+                                         k + ".decl" }, db)) {
+                        dtxt.assign(reinterpret_cast<const char *>(db.data()), db.size());
+                        got_d = true;
+                    }
+                }
+                if (!got_d) break;
+                std::string next = find_quoted(dtxt, "mesh");
+                if (next.empty()) next = find_quoted(dtxt, "renderModelName");
+                if (next.empty()) next = find_quoted(dtxt, "model");
+                if (next.empty()) next = find_quoted(dtxt, "inherit");
+                if (next == cur) break;
+                cur = next;
+            }
+            return false;
+        };
+
+        for (int pass = 0; pass < 2 && scene.world_meshes.empty(); ++pass) {
+            for (const auto &fe : files) {
+                if (!ends_with_ci(fe.rel, ".decl")) continue;
+                std::string lr = to_lower_ascii(fe.rel);
+                if (lr.compare(0, 7, "meshes/") != 0 &&
+                    lr.compare(0, 17, "editor/templates/") != 0 &&
+                    lr.compare(0, 9, "entities/") != 0) continue;
+                std::string tnorm = df_stock_vt::norm_stock_key(scene.target_name);
+                if (pass == 0 && !tnorm.empty() && !contains_ci(df_stock_vt::norm_stock_key(fe.rel), tnorm.c_str()))
+                    continue;
+                if (pass == 1 && !target_key.empty()) break;
+                if (try_load_stock_md6(fe.rel)) break;
             }
         }
     }

@@ -588,6 +588,9 @@
 
   function openProjectFile(relPath) {
     if (!relPath) return;
+    if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
+      window.DoomforgeViewport.setComposerOverlay('none', null);
+    }
     if (state.activeSubTab === 'visual' &&
         (state.activeDomain === 'scene' ||
          (state.activeDomain === 'world' && !/(\.world\.json|\.map)$/i.test(relPath)))) {
@@ -836,7 +839,28 @@
     }
   }
 
+  function timelineRelevant() {
+    if (state.activeDomain === 'md6' || state.activeDomain === 'weapons') return true;
+    var p = String(state.openRelPath || '').toLowerCase();
+    if (!p) return false;
+    return /\.(bmd6anim|bmd6model|md6\.decl|timeline\.json)$/.test(p) ||
+           p.indexOf('entities/ai/') >= 0 ||
+           p.indexOf('entities/weapons/') >= 0 ||
+           p.indexOf('meshes/') >= 0 ||
+           p.indexOf('decls/fx/') >= 0 ||
+           p.indexOf('effects/') >= 0 ||
+           p.indexOf('syncinteractions/') >= 0;
+  }
+
   function syncEditorHeader() {
+    var tlBtn = byId('subTabTimeline');
+    if (tlBtn) {
+      var showTl = timelineRelevant();
+      tlBtn.hidden = !showTl;
+      if (!showTl && state.activeSubTab === 'timeline') {
+        state.activeSubTab = 'code';
+      }
+    }
     renderBreadcrumb();
     var saveBtn = byId('btnSaveFile');
     if (saveBtn) {
@@ -854,6 +878,10 @@
     if (prev === 'code' && target !== 'code' && codeIntel) codeIntel.dismissOverlays();
     if (prev === 'logic' && target !== 'logic' && vscript) vscript.deactivate();
     if (prev === 'timeline' && target !== 'timeline' && timeline) timeline.deactivate();
+    if (prev === 'visual' && target !== 'visual' && window.DoomforgeViewport &&
+        typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
+      window.DoomforgeViewport.setComposerOverlay('none', null);
+    }
     if ((target === 'code' || target === 'visual') && !preserveVisualInspector) {
       state.visualInspector = null;
       syncInspectorBadge();
@@ -1080,6 +1108,10 @@
     }
     if (forceExpand !== false) setProblemsExpanded(true);
     else syncDockActions();
+    if (next === 'sim' && window.DfCoopSim) {
+      if (typeof window.DfCoopSim.ensureStarted === 'function') window.DfCoopSim.ensureStarted();
+      if (typeof window.DfCoopSim.redraw === 'function') setTimeout(window.DfCoopSim.redraw, 30);
+    }
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -2096,12 +2128,22 @@
       byId('vsModeLogic').click();
 
       subTabTimelineEl.click();
-      await waitFrames(30);
+      await waitFrames(18);
       var paneTlEl = byId('paneTimeline');
       var paneTlR = cssPx(paneTlEl, 'borderTopLeftRadius');
+      var emptyTlSt = timeline ? timeline.getStats() : null;
+      if (!paneTlEl || paneTlEl.hidden || paneTlR !== '0px' || !emptyTlSt || emptyTlSt.tracks !== 0) {
+        throw new Error('Timeline empty-state verification failed: ' + JSON.stringify({ radius: paneTlR, stats: emptyTlSt }));
+      }
+      var dftSel = byId('dftDocSelect');
+      if (dftSel) {
+        dftSel.value = 'tpl:actor-attack';
+        dftSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await waitFrames(30);
       var tlSt = timeline ? timeline.getStats() : null;
-      if (!paneTlEl || paneTlEl.hidden || paneTlR !== '0px' || !tlSt || tlSt.tracks !== 5 || tlSt.safeMaxFrame !== tlSt.numFrames - 2) {
-        throw new Error('Timeline sub-tab verification failed: ' + JSON.stringify({ radius: paneTlR, stats: tlSt }));
+      if (!tlSt || tlSt.tracks !== 5 || tlSt.safeMaxFrame !== tlSt.numFrames - 2) {
+        throw new Error('Timeline template verification failed: ' + JSON.stringify({ radius: paneTlR, stats: tlSt }));
       }
       if (state.hasScreenshotDir) {
         await captureNamedScreenshot(dark ? 'doomforge_phase6_timeline_dark.png' : 'doomforge_phase6_timeline_light.png');
@@ -2913,9 +2955,14 @@
     }
     else if (msg.kind === 'vscriptCatalogResult' || msg.kind === 'vscriptDocsList' ||
              msg.kind === 'vscriptDocLoaded' || msg.kind === 'vscriptCompileResult' ||
-             msg.kind === 'vscriptInspectResult') {
-      if (vscript) vscript.onHostMessage(msg);
+             msg.kind === 'vscriptInspectResult' || msg.kind === 'timelineSubjectInfo') {
+      if (vscript && msg.kind !== 'timelineSubjectInfo') vscript.onHostMessage(msg);
       if (timeline) timeline.onHostMessage(msg);
+    }
+    else if (msg.kind === 'simSessionSnapshot' || msg.kind === 'simResult') {
+      if (window.DfCoopSim && typeof window.DfCoopSim.onHostMessage === 'function') {
+        try { window.DfCoopSim.onHostMessage(msg); } catch (e) {}
+      }
     }
     else if (msg.kind === 'worldeditScene' || msg.kind === 'worldeditSculpted' ||
              msg.kind === 'worldeditExportResult' || msg.kind === 'composerListResult' ||
@@ -3050,8 +3097,16 @@
     byId('menuFileSave').addEventListener('click', function () { closeMenus(); saveOpenFile(); });
     if (byId('menuFileSaveAs')) byId('menuFileSaveAs').addEventListener('click', function () { closeMenus(); modals.openSaveModAsModal(); });
     if (byId('menuFileOpenFolder')) byId('menuFileOpenFolder').addEventListener('click', function () { closeMenus(); post({ cmd: 'openModFolder' }); });
-    byId('menuFileUndo').addEventListener('click', function () { closeMenus(); post({ cmd: 'undo' }); });
-    byId('menuFileRedo').addEventListener('click', function () { closeMenus(); post({ cmd: 'redo' }); });
+    byId('menuFileUndo').addEventListener('click', function () {
+      closeMenus();
+      if (!byId('paneCode').hidden && codeIntel && typeof codeIntel.undo === 'function' && codeIntel.undo()) return;
+      post({ cmd: 'undo' });
+    });
+    byId('menuFileRedo').addEventListener('click', function () {
+      closeMenus();
+      if (!byId('paneCode').hidden && codeIntel && typeof codeIntel.redo === 'function' && codeIntel.redo()) return;
+      post({ cmd: 'redo' });
+    });
 
     /* Tools menu actions */
     byId('menuToolsVerify').addEventListener('click', function () { closeMenus(); post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled }); });
@@ -3127,6 +3182,9 @@
       var t = e.target && e.target.closest ? e.target.closest('[data-dock-tab]') : null;
       if (t) setDockTab(t.getAttribute('data-dock-tab'));
     });
+    if (window.DfCoopSim && typeof window.DfCoopSim.mount === 'function') {
+      window.DfCoopSim.mount(post);
+    }
     byId('btnClearOutput').addEventListener('click', function () { byId('buildOutputLog').innerHTML = ''; });
     if (byId('btnRunOfflineSim')) byId('btnRunOfflineSim').addEventListener('click', runOfflineSim);
     byId('menuViewResetCam').addEventListener('click', function () { closeMenus(); viewport.resetCamera(); });

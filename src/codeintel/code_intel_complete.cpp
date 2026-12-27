@@ -978,6 +978,88 @@ static char *complete_lua(df_code_intel_ctx_t *ctx, const char *buffer_text,
         }
 
         std::string rtype = ci_infer_lua_receiver_type(ctx, bounded, bounded.size(), recv, nullptr, sep);
+        /* Also scan buffer for `local <recv> = require("<kit>")` alias binding */
+        if (rtype.empty() || rtype == "unknown") {
+            size_t rp = 0;
+            std::string req_pat = recv + " = require";
+            size_t hit_r = bounded.find(req_pat);
+            if (hit_r == std::string::npos) {
+                std::string req_pat2 = recv + "=require";
+                hit_r = bounded.find(req_pat2);
+            }
+            if (hit_r != std::string::npos) {
+                rp = bounded.find('(', hit_r);
+                if (rp != std::string::npos && rp < hit_r + 32) {
+                    size_t qs = bounded.find_first_of("\"'", rp + 1);
+                    if (qs != std::string::npos && qs < rp + 8) {
+                        char qc = bounded[qs];
+                        size_t qe = bounded.find(qc, qs + 1);
+                        if (qe != std::string::npos && qe > qs + 1 && qe < qs + 64) {
+                            std::string kname = ci_lower(bounded.substr(qs + 1, qe - qs - 1));
+                            if (gs.lua_kit_by_low.count(kname)) rtype = "kit:" + kname;
+                        }
+                    }
+                }
+            }
+        }
+        /* Lua 5.4 stdlib table completions */
+        if (sep == '.') {
+            auto push_std = [&](const char *fn, const char *sig, const char *doc) {
+                push_candidate(items, seen, tok_prefix, fn, std::string(fn) + "($0)", "function", sig, doc, "SHARED", "LUA", "teal", 135);
+            };
+            if (recv == "math") {
+                push_std("abs", "math.abs(x)", "Returns the absolute value of x.");
+                push_std("ceil", "math.ceil(x)", "Smallest integer >= x.");
+                push_std("floor", "math.floor(x)", "Largest integer <= x.");
+                push_std("min", "math.min(x, ...)", "Returns minimum value.");
+                push_std("max", "math.max(x, ...)", "Returns maximum value.");
+                push_std("clamp", "math.clamp(x, lo, hi)", "Clamps value if provided by runtime.");
+                push_std("sqrt", "math.sqrt(x)", "Square root of x.");
+                push_std("sin", "math.sin(x)", "Sine of x in radians.");
+                push_std("cos", "math.cos(x)", "Cosine of x in radians.");
+                push_std("atan", "math.atan(y, x)", "Arc tangent of y/x in radians.");
+                push_std("rad", "math.rad(x)", "Converts degrees to radians.");
+                push_std("deg", "math.deg(x)", "Converts radians to degrees.");
+                push_std("random", "math.random([m [, n]])", "Pseudo-random number generator.");
+                push_std("huge", "math.huge", "Positive infinity constant.");
+                return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
+            }
+            if (recv == "string") {
+                push_std("format", "string.format(fmt, ...)", "Printf-style string formatting.");
+                push_std("sub", "string.sub(s, i [, j])", "Returns substring s[i..j].");
+                push_std("find", "string.find(s, pattern [, init [, plain]])", "Finds pattern match.");
+                push_std("match", "string.match(s, pattern [, init])", "Extracts pattern captures.");
+                push_std("gmatch", "string.gmatch(s, pattern)", "Iterates pattern captures.");
+                push_std("gsub", "string.gsub(s, pattern, repl [, n])", "Replaces pattern matches.");
+                push_std("lower", "string.lower(s)", "Lowercase copy of s.");
+                push_std("upper", "string.upper(s)", "Uppercase copy of s.");
+                push_std("len", "string.len(s)", "Byte length of s.");
+                push_std("rep", "string.rep(s, n [, sep])", "Repeats string n times.");
+                return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
+            }
+            if (recv == "table") {
+                push_std("insert", "table.insert(list, [pos,] value)", "Inserts element into array.");
+                push_std("remove", "table.remove(list [, pos])", "Removes and returns element.");
+                push_std("sort", "table.sort(list [, comp])", "Sorts list elements in-place.");
+                push_std("concat", "table.concat(list [, sep [, i [, j]]])", "Joins array strings.");
+                push_std("unpack", "table.unpack(list [, i [, j]])", "Returns elements as multiple values.");
+                push_std("move", "table.move(a1, f, e, t [, a2])", "Copies range between tables.");
+                return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
+            }
+            if (recv == "utf8") {
+                push_std("len", "utf8.len(s [, i [, j]])", "Counts UTF-8 codepoints.");
+                push_std("codes", "utf8.codes(s)", "Iterates UTF-8 codepoints.");
+                push_std("char", "utf8.char(...)", "Builds UTF-8 string from codepoints.");
+                return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
+            }
+            if (recv == "coroutine") {
+                push_std("create", "coroutine.create(f)", "Creates a new coroutine.");
+                push_std("resume", "coroutine.resume(co [, val1, ...])", "Resumes coroutine.");
+                push_std("yield", "coroutine.yield(...)", "Suspends running coroutine.");
+                push_std("status", "coroutine.status(co)", "Returns coroutine status string.");
+                return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
+            }
+        }
         auto emit_kind_list = [&](const std::string &kname) {
             std::string kl = ci_lower(kname);
             auto it = gs.lua_kind_members.find(kl);
@@ -1081,6 +1163,52 @@ static char *complete_lua(df_code_intel_ctx_t *ctx, const char *buffer_text,
     };
     for (const char *kw : k_lua_kw) {
         push_candidate(items, seen, tok_prefix, kw, kw, "keyword", "Lua 5.4 keyword", "", "", "", "violet", 70);
+    }
+    /* Lua 5.4 standard library globals */
+    static const char *const k_lua_std[] = {
+        "pairs", "ipairs", "next", "pcall", "xpcall", "select", "tonumber", "tostring",
+        "type", "assert", "error", "rawget", "rawset", "setmetatable", "getmetatable",
+        "math", "string", "table", "utf8", "coroutine"
+    };
+    for (const char *sf : k_lua_std) {
+        push_candidate(items, seen, tok_prefix, sf, sf, "function", "Lua 5.4 stdlib", "", "SHARED", "LUA", "teal", 85);
+    }
+    /* Extract current-buffer local variables and function definitions */
+    if (!bounded.empty()) {
+        size_t pos = 0;
+        while (pos < bounded.size()) {
+            size_t nl = bounded.find('\n', pos);
+            std::string ln = (nl == std::string::npos) ? bounded.substr(pos) : bounded.substr(pos, nl - pos);
+            pos = (nl == std::string::npos) ? bounded.size() : (nl + 1);
+            std::string tl = ci_trim(ln);
+            if (ci_starts_with(tl, "--")) continue;
+            if (ci_starts_with(tl, "local function ")) {
+                size_t p = 15;
+                size_t e = p;
+                while (e < tl.size() && is_lua_ident_ch(tl[e])) e++;
+                if (e > p) {
+                    std::string id = tl.substr(p, e - p);
+                    push_candidate(items, seen, tok_prefix, id, id, "function", "local function", "Declared in this script.", "SHARED", "LOCAL", "gold", 175);
+                }
+            } else if (ci_starts_with(tl, "local ")) {
+                size_t p = 6;
+                while (p < tl.size() && (tl[p] == ' ' || tl[p] == '\t')) p++;
+                size_t e = p;
+                while (e < tl.size() && is_lua_ident_ch(tl[e])) e++;
+                if (e > p) {
+                    std::string id = tl.substr(p, e - p);
+                    push_candidate(items, seen, tok_prefix, id, id, "variable", "local variable", "Declared in this script.", "SHARED", "LOCAL", "blue", 170);
+                }
+            } else if (ci_starts_with(tl, "function ")) {
+                size_t p = 9;
+                size_t e = p;
+                while (e < tl.size() && (is_lua_ident_ch(tl[e]) || tl[e] == '.' || tl[e] == ':')) e++;
+                if (e > p) {
+                    std::string id = tl.substr(p, e - p);
+                    push_candidate(items, seen, tok_prefix, id, id, "function", "script function", "Declared in this script.", "SHARED", "LOCAL", "gold", 165);
+                }
+            }
+        }
     }
     return serialize_completions(tok_prefix, rep_col1, cp.col_1based, items, max_items);
 }
@@ -1409,7 +1537,143 @@ extern "C" char *df_code_intel_bootstrap_json(df_code_intel_ctx_t *ctx)
                        dt.in_shipped_263 ? "true" : "false",
                        dt.in_runtime_254 ? "true" : "false");
     }
-    df_jbuf_raw(&b, "]}");
+    df_jbuf_raw(&b, "]");
+    /* Full Lua API Tables (namespaces + SDK kits) and Handle Methods/Parents
+     * so the editor hydrates hover, signature help, and client-hook lint strictly
+     * from the single C++ GlobalSchema without duplicating API lists in JS. */
+    auto emit_lua_member_arr = [&](const std::vector<size_t> &indices) {
+        std::unordered_set<std::string> seen;
+        bool first = true;
+        df_jbuf_raw(&b, "[");
+        for (size_t idx : indices) {
+            if (idx >= gs.lua_callables.size()) continue;
+            const auto &c = gs.lua_callables[idx];
+            std::string mname = c.name;
+            size_t dot = mname.rfind('.');
+            if (dot != std::string::npos && dot + 1 < mname.size()) mname = mname.substr(dot + 1);
+            if (mname.empty() || !seen.insert(mname).second) continue;
+            if (!first) df_jbuf_raw(&b, ",");
+            first = false;
+            std::string sig = c.signature_label.empty() ? c.full_expr : c.signature_label;
+            std::string realm = c.realm.empty() ? "SHARED" : c.realm;
+            std::string ret;
+            for (size_t ri = 0; ri < c.returns.size(); ri++) {
+                if (ri) ret += ", ";
+                ret += c.returns[ri];
+            }
+            if (ret.empty()) ret = "nil";
+            df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, mname.c_str());
+            df_jbuf_raw(&b, ",\"sig\":"); df_jbuf_str(&b, sig.c_str());
+            df_jbuf_raw(&b, ",\"realm\":"); df_jbuf_str(&b, realm.c_str());
+            df_jbuf_raw(&b, ",\"ret\":"); df_jbuf_str(&b, ret.c_str());
+            df_jbuf_raw(&b, ",\"doc\":"); df_jbuf_str(&b, c.doc.c_str());
+            df_jbuf_raw(&b, ",\"params\":[");
+            for (size_t pi = 0; pi < c.params.size(); pi++) {
+                const auto &p = c.params[pi];
+                if (pi) df_jbuf_raw(&b, ",");
+                std::string ptype = p.type.empty() ? "any" : p.type;
+                std::string plabel = p.name + (p.optional ? "?: " : ": ") + ptype;
+                df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, p.name.c_str());
+                df_jbuf_raw(&b, ",\"label\":"); df_jbuf_str(&b, plabel.c_str());
+                df_jbuf_raw(&b, ",\"doc\":"); df_jbuf_str(&b, p.doc.c_str());
+                df_jbuf_raw(&b, "}");
+            }
+            df_jbuf_raw(&b, "]}");
+        }
+        df_jbuf_raw(&b, "]");
+    };
+
+    struct LuaTblEntry {
+        std::string tone = "blue";
+        std::string icon = "braces";
+        std::string doc;
+        std::vector<size_t> members;
+    };
+    std::map<std::string, LuaTblEntry> api_tables;
+    for (const auto &ns : gs.lua_namespaces) {
+        if (ns.name.empty()) continue;
+        LuaTblEntry &e = api_tables[ns.name];
+        if (!ns.doc.empty()) e.doc = ns.doc;
+        auto it = gs.lua_ns_members.find(dfci::ci_lower(ns.name));
+        if (it != gs.lua_ns_members.end()) {
+            for (size_t idx : it->second) {
+                e.members.push_back(idx);
+                if (idx < gs.lua_callables.size()) {
+                    const auto &c = gs.lua_callables[idx];
+                    if (e.tone == "blue" && !c.tone.empty()) e.tone = c.tone;
+                    if (e.icon == "braces" && !c.icon.empty()) e.icon = c.icon;
+                }
+            }
+        }
+        if (dfci::ci_lower(ns.name) == "on") {
+            for (size_t idx : gs.lua_hooks) e.members.push_back(idx);
+        }
+    }
+    for (const auto &kt : gs.lua_kits) {
+        if (kt.name.empty()) continue;
+        LuaTblEntry &e = api_tables[kt.name];
+        if (!kt.tone.empty()) e.tone = kt.tone;
+        if (!kt.icon.empty()) e.icon = kt.icon;
+        if (!kt.doc.empty()) e.doc = kt.doc;
+        for (size_t idx : kt.root_callables) e.members.push_back(idx);
+    }
+
+    df_jbuf_raw(&b, ",\"luaApiTables\":{");
+    bool first_tbl = true;
+    for (const auto &kv : api_tables) {
+        if (!first_tbl) df_jbuf_raw(&b, ",");
+        first_tbl = false;
+        df_jbuf_str(&b, kv.first.c_str());
+        df_jbuf_raw(&b, ":{\"tone\":"); df_jbuf_str(&b, kv.second.tone.empty() ? "blue" : kv.second.tone.c_str());
+        df_jbuf_raw(&b, ",\"icon\":"); df_jbuf_str(&b, kv.second.icon.empty() ? "braces" : kv.second.icon.c_str());
+        df_jbuf_raw(&b, ",\"doc\":"); df_jbuf_str(&b, kv.second.doc.c_str());
+        df_jbuf_raw(&b, ",\"members\":");
+        emit_lua_member_arr(kv.second.members);
+        df_jbuf_raw(&b, "}");
+    }
+    df_jbuf_raw(&b, "}");
+
+    df_jbuf_raw(&b, ",\"handleParents\":{");
+    bool first_hp = true;
+    for (const auto &kd : gs.lua_kinds) {
+        if (kd.lua_name.empty()) continue;
+        if (!first_hp) df_jbuf_raw(&b, ",");
+        first_hp = false;
+        df_jbuf_str(&b, kd.lua_name.c_str());
+        df_jbuf_raw(&b, ":[");
+        if (kd.chain.empty()) {
+            df_jbuf_str(&b, kd.lua_name.c_str());
+        } else {
+            for (size_t ci = 0; ci < kd.chain.size(); ci++) {
+                if (ci) df_jbuf_raw(&b, ",");
+                auto kit = gs.lua_kind_by_low.find(dfci::ci_lower(kd.chain[ci]));
+                if (kit != gs.lua_kind_by_low.end() && kit->second < gs.lua_kinds.size() &&
+                    !gs.lua_kinds[kit->second].lua_name.empty()) {
+                    df_jbuf_str(&b, gs.lua_kinds[kit->second].lua_name.c_str());
+                } else {
+                    df_jbuf_str(&b, kd.chain[ci].c_str());
+                }
+            }
+        }
+        df_jbuf_raw(&b, "]");
+    }
+    df_jbuf_raw(&b, "}");
+
+    df_jbuf_raw(&b, ",\"handleMethods\":{");
+    bool first_hm = true;
+    for (const auto &kd : gs.lua_kinds) {
+        if (kd.lua_name.empty()) continue;
+        if (!first_hm) df_jbuf_raw(&b, ",");
+        first_hm = false;
+        df_jbuf_str(&b, kd.lua_name.c_str());
+        df_jbuf_raw(&b, ":");
+        auto mit = gs.lua_kind_members.find(dfci::ci_lower(kd.name));
+        if (mit != gs.lua_kind_members.end()) emit_lua_member_arr(mit->second);
+        else df_jbuf_raw(&b, "[]");
+    }
+    df_jbuf_raw(&b, "}");
+
+    df_jbuf_raw(&b, "}");
 
     return b.p ? b.p : dfci::ci_strdup("{\"ok\":false}");
 }

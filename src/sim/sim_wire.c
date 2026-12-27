@@ -298,13 +298,19 @@ int df_sim_wire_enqueue(df_sim_peer_t *sender, uint8_t op, const char *channel,
     }
     /* Wire envelope overhead: "SH\1" (3) + op (1) + salt (1+len) + key (1+len) + opt sid (4) + payload_len */
     size_t wire_bytes = 3u + 1u + 1u + strlen(sender->salt) + 1u + ch_len + (op == 4 ? 4u : 0u) + payload_len;
-    if (wire_bytes > DF_SIM_WIRE_MAX_MSG || payload_len > DF_SIM_WIRE_MAX_MSG) {
+    if (wire_bytes > 1024u || payload_len > 1024u) {
         ring->overflow_faults++;
         sender->faults->desync_faults++;
         df_diag_add(sender->faults->diags, 6, DF_SEV_ERROR, "L6_WIRE_MSG_OVERFLOW",
                     sender->faults->mod_dir, 0,
-                    "Co-op 0x32 wire message exceeds 1,100-byte maximum packet limit.");
+                    "Co-op 0x32 wire message exceeds 1,024-byte maximum packet limit.");
         return 0;
+    }
+    if (ring->bytes_in_window + (int)wire_bytes > 4000) {
+        ring->peak_window_bytes = ring->bytes_in_window + (int)wire_bytes;
+    } else {
+        ring->bytes_in_window += (int)wire_bytes;
+        if (ring->bytes_in_window > ring->peak_window_bytes) ring->peak_window_bytes = ring->bytes_in_window;
     }
     if (ring->count >= DF_SIM_WIRE_RING_CAP) {
         ring->overflow_faults++;

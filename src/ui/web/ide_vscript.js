@@ -507,7 +507,9 @@ var DfVscript = (function () {
       if ((kind === 'action' || kind === 'lua' || kind === 'event') && !hasExecOut) outs.unshift({ id: 'exec_out', name: '', type: 'exec' });
       return {
         id: id, name: n.name || n.title || n.label || id, category: cat, domain: n.domain || cat, kind: kind,
-        realm: String(n.realm || 'shared').toLowerCase(), tone: n.tone || (ct ? ct.tone : 'blue'),
+        realm: String(n.realm || 'shared').toLowerCase(),
+        client_callable: !!n.client_callable,
+        tone: n.tone || (ct ? ct.tone : 'blue'),
         icon: n.icon || (ct ? ct.icon : 'circle-dot'), doc: n.doc || n.description || '', inputs: ins, outputs: outs
       };
     }
@@ -533,6 +535,20 @@ var DfVscript = (function () {
             S.catList.push(n);
           }
         });
+      }
+      if (els.addCat) {
+        var prevCat = els.addCat.value || '';
+        var catRows = Array.isArray(c.categories) && c.categories.length ? c.categories : CATEGORIES.map(function (cc) { return { id: cc.id, label: cc.name }; });
+        var opts = '<option value="">All categories (' + S.catList.length + ')</option>';
+        catRows.forEach(function (cr) {
+          var id = cr.id || cr.category || '';
+          if (!id) return;
+          var lbl = cr.label || cr.name || humanize(id);
+          var cnt = typeof cr.count === 'number' ? (' (' + cr.count + ')') : '';
+          opts += '<option value="' + esc(id) + '">' + esc(lbl + cnt) + '</option>';
+        });
+        els.addCat.innerHTML = opts;
+        els.addCat.value = prevCat;
       }
     }
     function nodeDef(n) {
@@ -1669,24 +1685,26 @@ var DfVscript = (function () {
             if (!ok) return;
           }
           var ct = catTone(d.category);
-          items.push({ kind: 'node', def: d, label: d.name, detail: d.id, icon: d.icon, tone: d.tone, realm: d.realm, score: m.score, idx: m.idx, cat: ct ? ct.name : humanize(d.category) });
+          items.push({ kind: 'node', def: d, label: d.name, detail: d.id, icon: d.icon, tone: d.tone, realm: d.realm, client_callable: !!d.client_callable, score: m.score, idx: m.idx, cat: ct ? ct.name : humanize(d.category) });
         });
       }
       if (q) items.sort(function (a, b) { return b.score - a.score; });
-      items = items.slice(0, 160);
+      var totalMatched = items.length;
+      if (items.length > 2500) items = items.slice(0, 2500);
       S.addPop.items = items;
       S.addPop.sel = 0;
       var h = '', lastCat = null;
       items.forEach(function (it, i) {
         if (!q && it.cat !== lastCat) { h += '<div class="vs-add-group">' + esc(it.cat) + '</div>'; lastCat = it.cat; }
+        var rLbl = (it.realm === 'server' && it.client_callable) ? 'Host (Client Read)' : (it.realm === 'server' ? 'Host' : (REALM_LABEL[it.realm] || it.realm));
         h += '<button type="button" class="vs-add-item" data-add-idx="' + i + '" role="option">' + toneIcon(it.icon, it.tone) +
           '<span class="vs-add-label">' + highlightIdx(it.label, it.idx) + '</span>' +
           '<span class="vs-add-detail">' + esc(it.detail) + '</span>' +
-          (it.realm ? '<span class="vs-realm vs-realm-' + esc(it.realm) + '">' + esc(REALM_LABEL[it.realm] || it.realm) + '</span>' : '') + '</button>';
+          (it.realm ? '<span class="vs-realm vs-realm-' + esc(it.realm) + '">' + esc(rLbl) + '</span>' : '') + '</button>';
       });
       if (!items.length) h = '<div class="vs-add-empty">No matching nodes.</div>';
       list.innerHTML = h;
-      if (els.addCount) els.addCount.textContent = items.length + (S.mode === 'fsm' ? ' presets' : ' of ' + S.catList.length + ' nodes');
+      if (els.addCount) els.addCount.textContent = totalMatched + (S.mode === 'fsm' ? ' presets' : ' of ' + S.catList.length + ' nodes');
       syncAddSel();
     }
     function highlightIdx(text, idx) {

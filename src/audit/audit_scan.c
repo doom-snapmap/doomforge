@@ -554,6 +554,14 @@ static int write_repaired_file(df_audit_ctx_t *ctx, const char *rel_path,
     for (char *p = full; *p; p++) {
         if (*p == '/') *p = '\\';
     }
+    /* Ensure parent directories exist when writing a newly synthesized file (e.g. entities/weapons/). */
+    for (char *p = full + 3; *p; p++) {
+        if (*p == '\\') {
+            *p = '\0';
+            CreateDirectoryA(full, NULL);
+            *p = '\\';
+        }
+    }
     FILE *fp = NULL;
     if (fopen_s(&fp, full, "wb") != 0 || !fp) return 0;
     size_t wrote = len ? fwrite(bytes, 1, len, fp) : 0;
@@ -665,6 +673,46 @@ int df_audit_apply_fixes(df_audit_ctx_t *ctx, const df_diag_list_t *source_diags
                             if (write_repaired_file(ctx, rel, (const unsigned char *)out, len + ins_n)) applied++;
                             free(out);
                         }
+                    }
+                }
+                free(txt);
+            }
+        } else if (strcmp(kind, "synthesize_weapon_entity_def") == 0 &&
+                   d->fix.selector && d->fix.selector[0] &&
+                   d->fix.replacement && d->fix.replacement[0]) {
+            /* 1. Write model-bearing entities/weapons/<slug>_weaponent.decl */
+            char ent_rel[260];
+            snprintf(ent_rel, sizeof(ent_rel), "%s.decl", d->fix.replacement);
+            char ent_txt[1024];
+            int en = snprintf(ent_txt, sizeof(ent_txt),
+                              "{\n\tinherit = \"weapons/weaponent\";\n\tedit = {\n"
+                              "\t\trenderModelInfo = {\n\t\t\tmodel = \"%s\";\n\t\t}\n"
+                              "\t}\n}\n", d->fix.selector);
+            if (en > 0) {
+                write_repaired_file(ctx, ent_rel, (const unsigned char *)ent_txt, (size_t)en);
+            }
+            /* 2. Patch weaponEntityDef into weapon decl */
+            char *txt = NULL;
+            size_t len = 0;
+            if (read_raw_disk(ctx->mod_dir, rel, &txt, &len)) {
+                char patch_line[320];
+                int pn = snprintf(patch_line, sizeof(patch_line), "\t\tweaponEntityDef = \"%s\";\n", d->fix.replacement);
+                const char *edit_blk = strstr(txt, "edit");
+                const char *ins_pos = edit_blk ? strchr(edit_blk, '{') : strchr(txt, '{');
+                if (pn > 0 && ins_pos && !strstr(txt, d->fix.replacement)) {
+                    size_t head_n = (size_t)(ins_pos - txt) + 1;
+                    size_t tail_n = len - head_n;
+                    size_t ins_n = (size_t)pn;
+                    char *out = (char *)malloc(len + ins_n + 4);
+                    if (out) {
+                        memcpy(out, txt, head_n);
+                        out[head_n] = '\n';
+                        memcpy(out + head_n + 1, patch_line, ins_n);
+                        memcpy(out + head_n + 1 + ins_n, txt + head_n, tail_n + 1);
+                        if (write_repaired_file(ctx, rel, (const unsigned char *)out, head_n + 1 + ins_n + tail_n)) {
+                            applied++;
+                        }
+                        free(out);
                     }
                 }
                 free(txt);

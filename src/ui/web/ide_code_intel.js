@@ -296,237 +296,10 @@ window.DoomforgeCodeIntel = (function () {
     return { name: name, sig: sig, realm: realm || 'SHARED', ret: ret || 'nil', doc: doc || '', params: params || [] };
   }
 
-  var LUA_API_TABLES = {
-    on: {
-      tone: 'gold', icon: 'zap', doc: 'Snapmap+ lifecycle, combat, UI, and co-op event hook registration.',
-      members: [
-        M('map_start', 'on.map_start(fn)', 'SERVER', 'nil', 'Fires once on the host when the map finishes loading.', [{ label: 'fn: fun()', doc: 'Host startup callback.' }]),
-        M('tick', 'on.tick(fn)', 'SHARED', 'nil', 'Runs every simulation tick (dt in seconds).', [{ label: 'fn: fun(dt: number)', doc: 'Per-tick callback.' }]),
-        M('client_tick', 'on.client_tick(fn)', 'CLIENT', 'nil', 'Runs every client presentation frame.', [{ label: 'fn: fun(dt: number)', doc: 'Client-only frame callback.' }]),
-        M('hud_draw', 'on.hud_draw(fn)', 'CLIENT', 'nil', 'Client visor HUD and 3D cursor draw pass.', [{ label: 'fn: fun(dt: number)', doc: 'Client HUD draw callback.' }]),
-        M('player_spawn', 'on.player_spawn(fn)', 'SERVER', 'nil', 'Fires when a Slayer or playable demon spawns.', [{ label: 'fn: fun(ply: Player)', doc: 'Spawned player handle.' }]),
-        M('player_use', 'on.player_use(fn)', 'SERVER', 'nil', 'Fires when a player interacts with a usable entity.', [{ label: 'fn: fun(ply: Player, target: Entity)', doc: 'Player and target entity.' }]),
-        M('ai_spawn', 'on.ai_spawn(fn)', 'SERVER', 'nil', 'Fires on host when an AI actor spawns.', [{ label: 'fn: fun(ai: AI)', doc: 'Spawned AI handle.' }]),
-        M('ai_damaged', 'on.ai_damaged(fn)', 'SERVER', 'nil', 'Fires after damage is evaluated on an AI.', [{ label: 'fn: fun(ai: AI, attacker: Entity, parms: DamageView)', doc: 'Victim AI, attacker, and DamageView.' }]),
-        M('ai_killed', 'on.ai_killed(fn)', 'SERVER', 'nil', 'Fires on host when an AI dies.', [{ label: 'fn: fun(ai: AI, killer: Entity)', doc: 'Killed AI and killer entity.' }]),
-        M('weapon_fire', 'on.weapon_fire(fn)', 'SHARED', 'nil', 'Fires when a player discharges a weapon.', [{ label: 'fn: fun(ply: Player, wpn: Weapon)', doc: 'Firing player and weapon.' }]),
-        M('projectile_hit', 'on.projectile_hit(fn)', 'SERVER', 'nil', 'Fires on host when a tracked projectile impacts.', [{ label: 'fn: fun(proj: Projectile, hitEnt: Entity)', doc: 'Projectile and impacted entity.' }]),
-        M('before_loot_drop', 'on.before_loot_drop(fn)', 'SERVER', 'nil', 'Intercepts glory-kill / chainsaw pinata loot drops.', [{ label: 'fn: fun(victim: Actor, killer: Player)', doc: 'Victim actor and player.' }]),
-        M('before_snapmap_action', 'on.before_snapmap_action(fn)', 'SERVER', 'nil', 'Intercepts stock SnapMap actions such as Play Music.', [{ label: 'fn: fun(actionName: string, args: table)', doc: 'Action name and arguments.' }])
-      ]
-    },
-    entity: {
-      tone: 'blue', icon: 'box', doc: 'World entity spawning, lookup, transforms, and lifecycle.',
-      members: [
-        M('spawn', 'entity.spawn(declPath, pos, angles?)', 'SERVER', 'Entity', 'Spawns an entity declaration on the authoritative host. Auto-freed on round teardown.', [
-          { label: 'declPath: string', doc: 'Mod or stock entity decl path.' },
-          { label: 'pos: Vec3', doc: 'World spawn coordinates {x, y, z}.' },
-          { label: 'angles?: Vec3', doc: 'Optional Euler orientation.' }
-        ]),
-        M('find_by_name', 'entity.find_by_name(name)', 'SHARED', 'Entity', 'Finds an active entity by its targetname.', [{ label: 'name: string', doc: 'Entity target name.' }]),
-        M('distance', 'entity.distance(a, b)', 'SHARED', 'number', 'Euclidean distance between two entities in game units.', [{ label: 'a: Entity', doc: 'First entity.' }, { label: 'b: Entity', doc: 'Second entity.' }]),
-        M('remove', 'entity.remove(ent)', 'SERVER', 'nil', 'Safely despawns a world entity on the host.', [{ label: 'ent: Entity', doc: 'Target entity handle.' }])
-      ]
-    },
-    player: {
-      tone: 'gold', icon: 'user', doc: 'Player state, 3P camera, status effects, and cheatkeep-safe inventory.',
-      members: [
-        M('get', 'player.get(slotIndex)', 'SHARED', 'Player', 'Returns connected player by 1-based co-op slot (1..4).', [{ label: 'slotIndex: integer', doc: 'Player slot 1..4.' }]),
-        M('local_player', 'player.local_player()', 'CLIENT', 'Player', 'Returns the local client player handle.', []),
-        M('third_person_camera', 'player.third_person_camera(ply, opts)', 'SHARED', 'Camera', 'Configures spring-arm 3P camera boom for playable demons or vehicles.', [
-          { label: 'ply: Player', doc: 'Target player.' },
-          { label: 'opts: table', doc: '{ dist, rightOffset, upOffset, fov, collisionMargin }.' }
-        ]),
-        M('give_ammo_safe', 'player.give_ammo_safe(ply, ammoPool, count)', 'CHEATKEEP', 'boolean', 'Grants co-op loadout ammo without contaminating profile save slots.', [
-          { label: 'ply: Player', doc: 'Target player.' },
-          { label: 'ammoPool: string', doc: 'Whitelisted ammo/player/coop/loadout/* decl.' },
-          { label: 'count: integer', doc: 'Ammo delta.' }
-        ]),
-        M('apply_status', 'player.apply_status(ply, statusDecl, durationMs?)', 'SERVER', 'StatusEffect', 'Applies one of the 18 C++ idStatusEffect declarations to a player.', [
-          { label: 'ply: Player', doc: 'Target player.' },
-          { label: 'statusDecl: string', doc: 'Status effect decl path.' },
-          { label: 'durationMs?: integer', doc: 'Optional override duration in ms.' }
-        ])
-      ]
-    },
-    ai: {
-      tone: 'rust', icon: 'skull', doc: 'AI perception, navigation, pain/stagger control, and targeting.',
-      members: [
-        M('active_count', 'ai.active_count()', 'SHARED', 'integer', 'Current active AI count against SnapMap 12-AI concurrency ceiling.', []),
-        M('set_goal_pos', 'ai.set_goal_pos(actor, pos)', 'SERVER', 'boolean', 'Commands AAS2 pathfinding toward a 3D world destination.', [{ label: 'actor: AI', doc: 'AI handle.' }, { label: 'pos: Vec3', doc: 'Target world coordinates.' }]),
-        M('set_pain', 'ai.set_pain(actor, painKind)', 'SERVER', 'nil', 'Triggers deterministic stagger, falter, or heavy pain reaction.', [{ label: 'actor: AI', doc: 'AI handle.' }, { label: 'painKind: string', doc: '"falter" | "heavy" | "stagger".' }]),
-        M('has_los', 'ai.has_los(actor, target)', 'SHARED', 'boolean', 'Checks sightline trace between AI eye joint and target.', [{ label: 'actor: AI', doc: 'Observer AI.' }, { label: 'target: Entity', doc: 'Target entity.' }])
-      ]
-    },
-    net: {
-      tone: 'teal', icon: 'users', doc: '2-4 player co-op replication, host authority checks, and RPC wire.',
-      members: [
-        M('is_host', 'net.is_host()', 'SHARED', 'boolean', 'Returns true on the authoritative session host.', []),
-        M('set_var', 'net.set_var(key, value)', 'SERVER', 'nil', 'Replicates a deterministic state variable from host to all clients.', [{ label: 'key: string', doc: 'Variable key.' }, { label: 'value: any', doc: 'Serializable value.' }]),
-        M('get_var', 'net.get_var(key, defaultVal?)', 'SHARED', 'any', 'Reads a host-replicated state variable on any peer.', [{ label: 'key: string', doc: 'Variable key.' }, { label: 'defaultVal?: any', doc: 'Fallback value.' }]),
-        M('send_to_host', 'net.send_to_host(channel, payload)', 'CLIENT', 'nil', 'Sends a client input or UI kiosk action to the host.', [{ label: 'channel: string', doc: 'RPC channel id.' }, { label: 'payload: table', doc: 'Compact RPC table.' }]),
-        M('send_transmission', 'net.send_transmission(cueId, localeOpts?)', 'SERVER', 'nil', 'Broadcasts synchronized voiceover + 11-language subtitle cue to all peers.', [{ label: 'cueId: string', doc: 'Dialogue cue identifier.' }, { label: 'localeOpts?: table', doc: 'Optional speaker/style overrides.' }])
-      ]
-    },
-    hud: {
-      tone: 'violet', icon: 'film', doc: 'Visor HUD elements, ability cooldown slots, and Zero-Flash cursor hit-testing.',
-      members: [
-        M('register_ability', 'hud.register_ability(slot, opts)', 'CLIENT', 'HudElement', 'Binds ability icon, cooldown timer, and keycap to HUD slot 1..4.', [{ label: 'slot: integer', doc: 'Ability slot 1..4.' }, { label: 'opts: table', doc: '{ icon, label, cooldownSec, keycap }.' }]),
-        M('show_message', 'hud.show_message(text, seconds?)', 'CLIENT', 'nil', 'Displays a visor notification banner on the local client.', [{ label: 'text: string', doc: 'Display string.' }, { label: 'seconds?: number', doc: 'Duration in seconds.' }]),
-        M('cursor_hit_test', 'hud.cursor_hit_test(screenQuad, boundsPx)', 'CLIENT', 'boolean', 'Zero-Flash 3D touchscreen ray-quad cursor hit test.', [{ label: 'screenQuad: table', doc: '3D terminal screen quad.' }, { label: 'boundsPx: table', doc: '[x, y, w, h] hotspot.' }]),
-        M('set_meter', 'hud.set_meter(id, ratio)', 'CLIENT', 'nil', 'Updates a named visor progress meter (0.0 .. 1.0).', [{ label: 'id: string', doc: 'Meter widget id.' }, { label: 'ratio: number', doc: 'Normalized value 0..1.' }])
-      ]
-    },
-    ui: {
-      tone: 'violet', icon: 'monitor', doc: '3D diegetic terminals, Zero-Flash cursor projection, and BSW v23 movies.',
-      members: [
-        M('set_cursor', 'ui.set_cursor(enabled, theme?)', 'CLIENT', 'nil', 'Enables Zero-Flash pure-Lua cursor for interactive 3D kiosks.', [{ label: 'enabled: boolean', doc: 'Cursor active flag.' }, { label: 'theme?: string', doc: '"uac_amber" | "argent_red" | "sentinel_teal".' }]),
-        M('world_to_screen', 'ui.world_to_screen(worldPos)', 'CLIENT', 'Vec2', 'Projects 3D world coordinates onto normalized visor screen space.', [{ label: 'worldPos: Vec3', doc: 'World position.' }]),
-        M('movie', 'ui.movie(bswfPath)', 'CLIENT', 'Movie', 'Loads a cooked BSW v23 .bswf movie handle.', [{ label: 'bswfPath: string', doc: 'Path under movies/*.bswf.' }]),
-        M('open_codex', 'ui.open_codex(ply, codexDecl)', 'SERVER', 'nil', 'Opens GUI 26 6-page Datapad Codex modal for the target player.', [{ label: 'ply: Player', doc: 'Target player.' }, { label: 'codexDecl: string', doc: 'decls/codex/*.decl path.' }])
-      ]
-    },
-    audio: {
-      tone: 'teal', icon: 'volume-2', doc: 'Wwise v113 events, bar/beat stem crossfades, and spatial soundEnv zones.',
-      members: [
-        M('play', 'audio.play(eventName, posOrEnt?)', 'SHARED', 'Sound', 'Posts a Wwise sound event globally or attached to an entity/position.', [{ label: 'eventName: string', doc: 'play_* Wwise event.' }, { label: 'posOrEnt?: Entity|Vec3', doc: 'Emitter target.' }]),
-        M('set_area_environment', 'audio.set_area_environment(zoneId, soundEnvDecl)', 'SHARED', 'nil', 'Assigns convolution reverb soundEnv decl to an acoustic zone.', [{ label: 'zoneId: string', doc: 'Zone identifier.' }, { label: 'soundEnvDecl: string', doc: 'decls/soundenv/*.decl path.' }]),
-        M('crossfade_stem', 'audio.crossfade_stem(stemName, fadeMs, quantize?)', 'CLIENT', 'nil', 'Transitions interactive combat music stem on next bar or beat.', [{ label: 'stemName: string', doc: 'Target stem key.' }, { label: 'fadeMs: integer', doc: 'Crossfade duration ms.' }, { label: 'quantize?: string', doc: '"next_bar" | "next_beat" | "immediate".' }])
-      ]
-    },
-    render: {
-      tone: 'teal', icon: 'cloud-fog', doc: 'Dynamic renderParms, post-process environment areas, and lights.',
-      members: [
-        M('environment_area', 'render.environment_area(mins, maxs, envDecl, priority?)', 'SHARED', 'nil', 'Registers a nested-priority AABB post-process & fog transition volume.', [
-          { label: 'mins: Vec3', doc: 'AABB minimum corner.' },
-          { label: 'maxs: Vec3', doc: 'AABB maximum corner.' },
-          { label: 'envDecl: string', doc: 'environments/*.decl path.' },
-          { label: 'priority?: integer', doc: 'Nested override priority.' }
-        ]),
-        M('set_parm', 'render.set_parm(ent, parmName, value)', 'CLIENT', 'nil', 'Updates a per-entity material renderParm vector or scalar.', [{ label: 'ent: Entity', doc: 'Target entity.' }, { label: 'parmName: string', doc: 'renderParm name (e.g. "color2").' }, { label: 'value: number|table', doc: 'Scalar or RGBA table.' }])
-      ]
-    },
-    bot: {
-      tone: 'blue', icon: 'users', doc: 'Friendly AI botDef Marine squadmates and stance orders.',
-      members: [
-        M('add', 'bot.add(botDecl, pos, team?)', 'SERVER', 'AI', 'Spawns a friendly botDef Marine squadmate honoring 12-AI cap.', [{ label: 'botDecl: string', doc: 'decls/botdef/*.decl path.' }, { label: 'pos: Vec3', doc: 'Spawn origin.' }, { label: 'team?: string', doc: '"friendly" | "demon".' }]),
-        M('remove', 'bot.remove(botEnt)', 'SERVER', 'nil', 'Removes an active bot squadmate cleanly.', [{ label: 'botEnt: AI', doc: 'Squadmate handle.' }]),
-        M('set_order', 'bot.set_order(botEnt, order, target?)', 'SERVER', 'nil', 'Sets squadmate tactical order (follow_slayer, hold_point, focus_pinged_target).', [{ label: 'botEnt: AI', doc: 'Squadmate handle.' }, { label: 'order: string', doc: 'Stance order id.' }, { label: 'target?: Entity|Vec3', doc: 'Optional point or target.' }])
-      ]
-    },
-    cmd: {
-      tone: 'blue', icon: 'gamepad-2', doc: 'UserCmd button, move vector, and view-angle interception for vehicles/demons.',
-      members: [
-        M('read', 'cmd.read(ply)', 'SHARED', 'UserCmd', 'Reads current tick forward/right/up/buttons UserCmd state for a pilot.', [{ label: 'ply: Player', doc: 'Pilot player.' }]),
-        M('consume_button', 'cmd.consume_button(ply, buttonName)', 'SERVER', 'boolean', 'Consumes an edge-triggered input button (Dash, SecondaryFire, Use).', [{ label: 'ply: Player', doc: 'Pilot player.' }, { label: 'buttonName: string', doc: 'Button name.' }])
-      ]
-    },
-    playable: {
-      tone: 'rust', icon: 'skull', doc: 'Phase 8 Playable Demon, Vehicle, Mind-Control Possession & Mountable Turret SDK kit.',
-      members: [
-        M('register_demon', 'playable.register_demon(id, spec)', 'SHARED', 'table', 'Registers a playable demon or custom 3P skeletal avatar class.', [{ label: 'id: string', doc: 'Archetype slug.' }, { label: 'spec: table', doc: '{ md6Decl, hullSize, eyeHeight, thirdPersonCam, abilities }.' }]),
-        M('possess', 'playable.possess(ply, targetAi, opts?)', 'SERVER', 'boolean', 'Transfers player control into a target demon with safe Slayer body policy.', [{ label: 'ply: Player', doc: 'Controlling player.' }, { label: 'targetAi: AI', doc: 'Target demon handle.' }, { label: 'opts?: table', doc: '{ maxDurationSec, slayerBodyPolicy }.' }]),
-        M('release_possession', 'playable.release_possession(ply, ejectImpulse?)', 'SERVER', 'nil', 'Restores Slayer hull deterministically on timer expiry, eject, or round reset.', [{ label: 'ply: Player', doc: 'Possessing player.' }, { label: 'ejectImpulse?: number', doc: 'Exit launch speed.' }]),
-        M('mount_turret', 'playable.mount_turret(ply, turretEnt)', 'SERVER', 'boolean', 'Mounts player into a clamped yaw/pitch turret rig.', [{ label: 'ply: Player', doc: 'Player handle.' }, { label: 'turretEnt: Entity', doc: 'Turret entity.' }]),
-        M('dismount_safe', 'playable.dismount_safe(ply, carrierEnt, offsets)', 'SERVER', 'Vec3', 'Tests 56x56x92u Slayer clearance boxes and dismounts without hull clipping.', [{ label: 'ply: Player', doc: 'Pilot player.' }, { label: 'carrierEnt: Entity', doc: 'Vehicle/turret.' }, { label: 'offsets: table', doc: 'Candidate local exit offsets.' }]),
-        M('omni_roll', 'playable.omni_roll(ply, impulse, cooldownSec)', 'SERVER', 'boolean', 'Executes directional dodge/dash impulse along UserCmd move vector.', [{ label: 'ply: Player', doc: 'Pilot player.' }, { label: 'impulse: number', doc: 'Dash velocity.' }, { label: 'cooldownSec: number', doc: 'Cooldown seconds.' }]),
-        M('parry_window', 'playable.parry_window(ply, durationMs, reflectMult)', 'SERVER', 'nil', 'Opens a timed melee/projectile deflection parry window.', [{ label: 'ply: Player', doc: 'Pilot player.' }, { label: 'durationMs: integer', doc: 'Window duration ms.' }, { label: 'reflectMult: number', doc: 'Reflected damage scale.' }])
-      ]
-    },
-    frontier: {
-      tone: 'gold', icon: 'sparkles', doc: 'Phase 8 unified helpers for Kiosks, Dynamic Music, Wave Director, and Loot.',
-      members: [
-        M('bind_kiosk', 'frontier.bind_kiosk(ent, kioskSpec)', 'SHARED', 'table', 'Attaches gui_look_anchor + Zero-Flash cursor hotspot dispatcher to a 3D terminal.', [{ label: 'ent: Entity', doc: 'Terminal carrier.' }, { label: 'kioskSpec: table', doc: 'Hotspots and signal handlers.' }]),
-        M('start_wave_director', 'frontier.start_wave_director(spec)', 'SERVER', 'table', 'Starts 12-AI concurrency-governed Horde / Roguelike wave director.', [{ label: 'spec: table', doc: 'Wave budgets, token caps, and draft pool.' }]),
-        M('roll_pinata_loot', 'frontier.roll_pinata_loot(poolSpec, playerHpPct)', 'SERVER', 'table', 'Evaluates HP-weighted Monte Carlo pinata loot fountain drops.', [{ label: 'poolSpec: table', doc: 'Loot pool table.' }, { label: 'playerHpPct: number', doc: 'Player health ratio 0..1.' }])
-      ]
-    },
-    enemy: {
-      tone: 'rust', icon: 'skull', doc: 'Enemy SDK custom demon registration, phases, attacks, and boss brains.',
-      members: [
-        M('register', 'enemy.register(declName, brainSpec)', 'SERVER', 'table', 'Registers a custom Enemy SDK state machine & combat brain.', [{ label: 'declName: string', doc: 'entities/*.decl slug.' }, { label: 'brainSpec: table', doc: 'States, cooldowns, and hooks.' }]),
-        M('play_anim', 'enemy.play_anim(ai, clipAlias, rate?)', 'SERVER', 'nil', 'Plays an animWeb / MD6 clip alias on an enemy.', [{ label: 'ai: AI', doc: 'Enemy handle.' }, { label: 'clipAlias: string', doc: 'Animation alias.' }, { label: 'rate?: number', doc: 'Playback rate.' }]),
-        M('set_phase', 'enemy.set_phase(ai, phaseNum)', 'SERVER', 'nil', 'Transitions boss enemy to a new combat phase.', [{ label: 'ai: AI', doc: 'Boss AI.' }, { label: 'phaseNum: integer', doc: 'Phase index.' }]),
-        M('turret_class', 'enemy.turret_class(id, opts)', 'SERVER', 'table', 'Defines an autonomous or mountable turret actor archetype.', [{ label: 'id: string', doc: 'Turret id.' }, { label: 'opts: table', doc: 'Yaw/pitch limits and barrel joints.' }])
-      ]
-    },
-    weapon: {
-      tone: 'rust', icon: 'crosshair', doc: 'Weapon SDK custom fire modes, projectiles, charge meters, and alt-fire.',
-      members: [
-        M('spawn_projectile', 'weapon.spawn_projectile(ply, projDecl, speed?)', 'SERVER', 'Projectile', 'Fires a projectile decl from the active weapon muzzle socket.', [{ label: 'ply: Player', doc: 'Firing player.' }, { label: 'projDecl: string', doc: 'Projectile decl path.' }, { label: 'speed?: number', doc: 'Launch velocity.' }]),
-        M('set_fire_rate', 'weapon.set_fire_rate(ply, scale)', 'SHARED', 'nil', 'Multiplies active weapon fire cadence.', [{ label: 'ply: Player', doc: 'Target player.' }, { label: 'scale: number', doc: 'Rate multiplier.' }])
-      ]
-    },
-    combat: {
-      tone: 'rust', icon: 'swords', doc: 'Combat SDK authoritative damage, splash AoE, and knockback.',
-      members: [
-        M('apply_damage', 'combat.apply_damage(target, amount, attacker?)', 'SERVER', 'nil', 'Applies authoritative damage on the host.', [{ label: 'target: Entity', doc: 'Victim entity.' }, { label: 'amount: number', doc: 'Damage points.' }, { label: 'attacker?: Entity', doc: 'Optional attacker.' }]),
-        M('radius_damage', 'combat.radius_damage(origin, radius, amount, attacker?)', 'SERVER', 'nil', 'Triggers spherical AoE splash damage and impulse.', [{ label: 'origin: Vec3', doc: 'Blast center.' }, { label: 'radius: number', doc: 'Splash radius in units.' }, { label: 'amount: number', doc: 'Peak damage.' }, { label: 'attacker?: Entity', doc: 'Optional attacker.' }])
-      ]
-    },
-    world: {
-      tone: 'module', icon: 'layers', doc: 'World queries, raycasts, and room lockdown encounters.',
-      members: [
-        M('raycast', 'world.raycast(startPos, endPos, mask?)', 'SHARED', 'table', 'Performs 3D collision raycast returning { hit, pos, normal, entity }.', [{ label: 'startPos: Vec3', doc: 'Ray start.' }, { label: 'endPos: Vec3', doc: 'Ray end.' }, { label: 'mask?: integer', doc: 'Optional clip mask.' }]),
-        M('time', 'world.time()', 'SHARED', 'number', 'Deterministic simulation clock in seconds.', [])
-      ]
-    },
-    campaign: {
-      tone: 'module', icon: 'map', doc: 'Campaign objectives, checkpoints, doors, and episode progression.',
-      members: [
-        M('set_objective', 'campaign.set_objective(text)', 'SERVER', 'nil', 'Updates active HUD objective tracker across all co-op peers.', [{ label: 'text: string', doc: 'Objective description.' }]),
-        M('unlock_door', 'campaign.unlock_door(doorName)', 'SERVER', 'nil', 'Unlocks a named SnapMap or module doorway.', [{ label: 'doorName: string', doc: 'Door identifier.' }])
-      ]
-    }
-  };
-
-  /* Handle kind receiver methods (`:` colon calls) */
-  var HANDLE_METHODS = {
-    Entity: [
-      M('pos', 'ent:pos()', 'SHARED', 'Vec3', 'Returns entity world position {x, y, z}.', []),
-      M('set_pos', 'ent:set_pos(pos)', 'SERVER', 'nil', 'Teleports entity to world coordinates on the host.', [{ label: 'pos: Vec3', doc: 'Target world coordinates.' }]),
-      M('angles', 'ent:angles()', 'SHARED', 'Vec3', 'Returns entity Euler angles {pitch, yaw, roll}.', []),
-      M('is_valid', 'ent:is_valid()', 'SHARED', 'boolean', 'True while the engine entity handle remains live.', []),
-      M('remove', 'ent:remove()', 'SERVER', 'nil', 'Despawns this entity on the host.', [])
-    ],
-    Actor: [
-      M('health', 'act:health()', 'SHARED', 'number', 'Current actor hit points.', []),
-      M('set_health', 'act:set_health(hp)', 'SERVER', 'nil', 'Sets actor hit points on the host.', [{ label: 'hp: number', doc: 'New health value.' }]),
-      M('damage', 'act:damage(amount, attacker?)', 'SERVER', 'nil', 'Deals damage directly to this actor.', [{ label: 'amount: number', doc: 'Damage amount.' }, { label: 'attacker?: Entity', doc: 'Optional source.' }]),
-      M('set_velocity', 'act:set_velocity(vel)', 'SERVER', 'nil', 'Overrides linear physics velocity vector.', [{ label: 'vel: Vec3', doc: 'Velocity in units/sec.' }])
-    ],
-    AI: [
-      M('play_anim', 'ai:play_anim(clip, rate?)', 'SERVER', 'nil', 'Plays an animation clip on this AI.', [{ label: 'clip: string', doc: 'Clip alias.' }, { label: 'rate?: number', doc: 'Playback speed.' }]),
-      M('set_target', 'ai:set_target(targetEnt)', 'SERVER', 'nil', 'Assigns combat target entity.', [{ label: 'targetEnt: Entity', doc: 'Target entity.' }]),
-      M('stagger', 'ai:stagger(seconds?)', 'SERVER', 'nil', 'Forces a Glory-Kill stagger window.', [{ label: 'seconds?: number', doc: 'Stagger duration.' }])
-    ],
-    Player: [
-      M('armor', 'ply:armor()', 'SHARED', 'number', 'Current player armor points.', []),
-      M('set_armor', 'ply:set_armor(amount)', 'SERVER', 'nil', 'Sets player armor points on the host.', [{ label: 'amount: number', doc: 'Armor value.' }]),
-      M('give_ammo', 'ply:give_ammo(pool, amount)', 'CHEATKEEP', 'boolean', 'Grants co-op safe ammo pool rounds.', [{ label: 'pool: string', doc: 'Ammo decl path.' }, { label: 'amount: integer', doc: 'Round count.' }]),
-      M('teleport', 'ply:teleport(pos, angles?)', 'SERVER', 'nil', 'Teleports player cleanly without stuck-hull drift.', [{ label: 'pos: Vec3', doc: 'Destination.' }, { label: 'angles?: Vec3', doc: 'Optional view angles.' }])
-    ],
-    Sound: [
-      M('amplitude', 'snd:amplitude()', 'CLIENT', 'number', 'Real-time 60 Hz RMS voiceover envelope (0.0 .. 1.0) for portrait visualizers.', []),
-      M('stop', 'snd:stop(fadeMs?)', 'SHARED', 'nil', 'Stops sound playback with optional fade-out.', [{ label: 'fadeMs?: integer', doc: 'Fade ms.' }])
-    ],
-    DamageView: [
-      M('amount', 'parms:amount()', 'SHARED', 'number', 'Evaluated damage amount.', []),
-      M('set_amount', 'parms:set_amount(val)', 'SERVER', 'nil', 'Scales or overrides incoming damage on the host.', [{ label: 'val: number', doc: 'New damage points.' }]),
-      M('hit_joint', 'parms:hit_joint()', 'SHARED', 'string', 'Name of the skeleton bone struck by the hit.', [])
-    ]
-  };
-
-  var HANDLE_PARENTS = {
-    Player: ['Player', 'Actor', 'Entity'],
-    AI: ['AI', 'Actor', 'Entity'],
-    Actor: ['Actor', 'Entity'],
-    Projectile: ['Entity'],
-    Weapon: ['Entity'],
-    Entity: ['Entity'],
-    Sound: ['Sound'],
-    DamageView: ['DamageView']
-  };
+  /* Populated strictly from C++ codeIntelBootstrap schema (zero hardcoded phantom APIs). */
+  var LUA_API_TABLES = {};
+  var HANDLE_METHODS = {};
+  var HANDLE_PARENTS = {};
 
   var MAP_CLASSNAMES = [
     { id: 'worldspawn', doc: 'Root Valve-220 room brushwork and ambient world properties.' },
@@ -1147,6 +920,243 @@ window.DoomforgeCodeIntel = (function () {
     elQuickFix.id = 'ciQuickFixMenu';
     elQuickFix.hidden = true;
     document.body.appendChild(elQuickFix);
+
+    /* Flush docked Find / Replace / Go-to-Line bar inside #codeEditorWrap */
+    var elFindBar = document.createElement('div');
+    elFindBar.className = 'ci-find-bar';
+    elFindBar.hidden = true;
+    elFindBar.innerHTML =
+      '<div class="ci-find-row">' +
+        '<input type="text" id="ciFindInput" placeholder="Find..." aria-label="Find text">' +
+        '<button type="button" class="ci-find-toggle" id="ciFindCase" title="Match Case">Aa</button>' +
+        '<button type="button" class="ci-find-toggle" id="ciFindWord" title="Whole Word">ab</button>' +
+        '<button type="button" class="ci-find-toggle" id="ciFindRegex" title="Use Regex">.*</button>' +
+        '<span class="ci-find-count" id="ciFindCount">0 of 0</span>' +
+        '<button type="button" class="df-icon-btn" id="ciFindPrev" title="Previous Match (Shift+F3)">' + iconSvg('chevron-up') + '</button>' +
+        '<button type="button" class="df-icon-btn" id="ciFindNext" title="Next Match (F3)">' + iconSvg('chevron-down') + '</button>' +
+        '<button type="button" class="df-icon-btn" id="ciFindClose" title="Close (Esc)">' + iconSvg('x') + '</button>' +
+      '</div>' +
+      '<div class="ci-find-row" id="ciReplaceRow" hidden>' +
+        '<input type="text" id="ciReplaceInput" placeholder="Replace..." aria-label="Replace text">' +
+        '<button type="button" class="btn st-btn small" id="ciReplaceOne">Replace</button>' +
+        '<button type="button" class="btn st-btn small" id="ciReplaceAll">Replace All</button>' +
+      '</div>';
+    if (wrap) wrap.appendChild(elFindBar);
+    var elFindInput = byId('ciFindInput');
+    var elReplaceRow = byId('ciReplaceRow');
+    var elReplaceInput = byId('ciReplaceInput');
+    var elFindCount = byId('ciFindCount');
+
+    var TAB_STOP = 2;
+    var UNDO_LIMIT = 250;
+    var undoStacks = {};
+    var redoStacks = {};
+    var lastUndoStamp = 0;
+
+    function visualColFromChar(lineStr, charCol) {
+      var vc = 0;
+      var lim = Math.min(lineStr.length, Math.max(0, charCol));
+      for (var i = 0; i < lim; i++) {
+        if (lineStr.charCodeAt(i) === 9) vc += TAB_STOP - (vc % TAB_STOP);
+        else vc += 1;
+      }
+      return vc;
+    }
+
+    function charColFromVisual(lineStr, targetVis) {
+      var vc = 0;
+      for (var i = 0; i < lineStr.length; i++) {
+        var step = (lineStr.charCodeAt(i) === 9) ? (TAB_STOP - (vc % TAB_STOP)) : 1;
+        if (vc + step * 0.5 >= targetVis) return i;
+        vc += step;
+      }
+      return lineStr.length;
+    }
+
+    function pushUndoSnapshot(force) {
+      if (!ta || !S.relPath) return;
+      var now = Date.now();
+      var key = S.relPath;
+      if (!undoStacks[key]) undoStacks[key] = [];
+      var st = undoStacks[key];
+      var snap = { v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0 };
+      if (!force && st.length > 0 && (now - lastUndoStamp) < 380) {
+        return;
+      }
+      if (st.length > 0 && st[st.length - 1].v === snap.v) return;
+      st.push(snap);
+      if (st.length > UNDO_LIMIT) st.shift();
+      redoStacks[key] = [];
+      lastUndoStamp = now;
+    }
+
+    function applyUndoRedo(isRedo) {
+      if (!ta || !S.relPath || !S.editable) return false;
+      var key = S.relPath;
+      var src = isRedo ? (redoStacks[key] || []) : (undoStacks[key] || []);
+      var dst = isRedo ? (undoStacks[key] = undoStacks[key] || []) : (redoStacks[key] = redoStacks[key] || []);
+      if (!src.length) return false;
+      dst.push({ v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0 });
+      var snap = src.pop();
+      ta.value = snap.v;
+      ta.setSelectionRange(snap.s, snap.e);
+      ta.scrollTop = snap.t;
+      applyIncrementalEdit(snap.v);
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    var findState = { open: false, replace: false, caseSens: false, wholeWord: false, regex: false, matches: [], idx: -1 };
+
+    function updateFindBarLayout() {
+      if (!wrap) return;
+      wrap.classList.toggle('ci-has-find', findState.open);
+      wrap.style.setProperty('--ciFindH', findState.open ? (findState.replace ? '61px' : '33px') : '0px');
+    }
+
+    function computeFindMatches() {
+      findState.matches = [];
+      findState.idx = -1;
+      if (!ta || !elFindInput) return;
+      var q = elFindInput.value;
+      if (!q) {
+        if (elFindCount) elFindCount.textContent = '0 of 0';
+        return;
+      }
+      var text = ta.value;
+      var re;
+      try {
+        var pat = findState.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (findState.wholeWord) pat = '\\b' + pat + '\\b';
+        re = new RegExp(pat, findState.caseSens ? 'g' : 'gi');
+      } catch (err) {
+        if (elFindCount) elFindCount.textContent = 'Invalid';
+        return;
+      }
+      var m;
+      while ((m = re.exec(text)) !== null && findState.matches.length < 5000) {
+        if (m[0].length === 0) { re.lastIndex++; continue; }
+        findState.matches.push({ start: m.index, end: m.index + m[0].length });
+      }
+      if (findState.matches.length) {
+        var caret = ta.selectionStart || 0;
+        findState.idx = 0;
+        for (var i = 0; i < findState.matches.length; i++) {
+          if (findState.matches[i].start >= caret) { findState.idx = i; break; }
+        }
+      }
+      if (elFindCount) {
+        elFindCount.textContent = findState.matches.length ? ((findState.idx + 1) + ' of ' + findState.matches.length) : '0 of 0';
+      }
+    }
+
+    function jumpFindMatch(delta) {
+      if (!findState.matches.length || !ta) return;
+      findState.idx = (findState.idx + delta + findState.matches.length) % findState.matches.length;
+      var hit = findState.matches[findState.idx];
+      ta.focus();
+      ta.setSelectionRange(hit.start, hit.end);
+      var ln = 0;
+      for (var i = 0; i < S.lineOffsets.length; i++) {
+        if (S.lineOffsets[i] <= hit.start) ln = i; else break;
+      }
+      ta.scrollTop = Math.max(0, PAD_TOP + ln * LINE_H - Math.round((ta.clientHeight || 400) * 0.35));
+      if (elFindCount) elFindCount.textContent = (findState.idx + 1) + ' of ' + findState.matches.length;
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+    }
+
+    function openFindBar(showReplace) {
+      findState.open = true;
+      findState.replace = !!showReplace;
+      elFindBar.hidden = false;
+      elReplaceRow.hidden = !findState.replace;
+      updateFindBarLayout();
+      if (ta && ta.selectionEnd > ta.selectionStart) {
+        var sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+        if (sel.indexOf('\n') < 0 && sel.length <= 120) elFindInput.value = sel;
+      }
+      computeFindMatches();
+      elFindInput.focus();
+      elFindInput.select();
+    }
+
+    function closeFindBar() {
+      findState.open = false;
+      elFindBar.hidden = true;
+      updateFindBarLayout();
+      if (ta) ta.focus();
+    }
+
+    function wireFindBar() {
+      if (!elFindInput) return;
+      elFindInput.addEventListener('input', computeFindMatches);
+      elFindInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); jumpFindMatch(e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeFindBar(); }
+      });
+      elReplaceInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { e.preventDefault(); closeFindBar(); }
+      });
+      byId('ciFindCase').addEventListener('click', function () {
+        findState.caseSens = !findState.caseSens; this.classList.toggle('active', findState.caseSens); computeFindMatches();
+      });
+      byId('ciFindWord').addEventListener('click', function () {
+        findState.wholeWord = !findState.wholeWord; this.classList.toggle('active', findState.wholeWord); computeFindMatches();
+      });
+      byId('ciFindRegex').addEventListener('click', function () {
+        findState.regex = !findState.regex; this.classList.toggle('active', findState.regex); computeFindMatches();
+      });
+      byId('ciFindPrev').addEventListener('click', function () { jumpFindMatch(-1); });
+      byId('ciFindNext').addEventListener('click', function () { jumpFindMatch(1); });
+      byId('ciFindClose').addEventListener('click', closeFindBar);
+      byId('ciReplaceOne').addEventListener('click', function () {
+        if (!S.editable || !findState.matches.length || findState.idx < 0) return;
+        pushUndoSnapshot(true);
+        var m = findState.matches[findState.idx];
+        var rep = elReplaceInput.value || '';
+        ta.value = ta.value.slice(0, m.start) + rep + ta.value.slice(m.end);
+        ta.setSelectionRange(m.start + rep.length, m.start + rep.length);
+        applyIncrementalEdit(ta.value);
+        if (host.onDirtyChange) host.onDirtyChange(true);
+        computeFindMatches();
+        jumpFindMatch(0);
+      });
+      byId('ciReplaceAll').addEventListener('click', function () {
+        if (!S.editable || !findState.matches.length) return;
+        pushUndoSnapshot(true);
+        var rep = elReplaceInput.value || '';
+        var out = ta.value;
+        for (var i = findState.matches.length - 1; i >= 0; i--) {
+          var m = findState.matches[i];
+          out = out.slice(0, m.start) + rep + out.slice(m.end);
+        }
+        ta.value = out;
+        applyIncrementalEdit(out);
+        if (host.onDirtyChange) host.onDirtyChange(true);
+        computeFindMatches();
+      });
+    }
+    wireFindBar();
+
+    function isInsideComment(lineStr, col0) {
+      var inQ = null;
+      for (var i = 0; i < Math.min(col0, lineStr.length); i++) {
+        var c = lineStr[i];
+        var n = lineStr[i + 1] || '';
+        if (inQ) {
+          if (c === '\\') { i++; continue; }
+          if (c === inQ) inQ = null;
+        } else {
+          if (c === '"' || c === '\'') { inQ = c; continue; }
+          if (S.lang === 'lua' && c === '-' && n === '-') return true;
+          if (S.lang !== 'lua' && c === '/' && n === '/') return true;
+          if (S.lang !== 'lua' && c === '/' && n === '*') return true;
+        }
+      }
+      return false;
+    }
 
     var S = {
       relPath: '',
@@ -2548,7 +2558,8 @@ window.DoomforgeCodeIntel = (function () {
       if (!ta) return { x: 400, y: 200 };
       measureCharWidth();
       var rect = ta.getBoundingClientRect();
-      var x = rect.left + PAD_LEFT + col0 * S.charWidth - (ta.scrollLeft || 0);
+      var visCol = visualColFromChar(S.lines[line0] || '', col0);
+      var x = rect.left + PAD_LEFT + visCol * S.charWidth - (ta.scrollLeft || 0);
       var y = rect.top + PAD_TOP + (line0 + 1) * LINE_H - (ta.scrollTop || 0);
       x = Math.max(rect.left + 8, Math.min(window.innerWidth - 360, x));
       y = Math.max(rect.top + LINE_H, Math.min(window.innerHeight - 60, y));
@@ -2610,9 +2621,15 @@ window.DoomforgeCodeIntel = (function () {
       }
 
       var pt = caretScreenCoords(S.acReplaceLine, S.acReplaceStartCol);
-      var shellW = 340 + 284;
+      var popupW = 340, detailW = 284;
+      var shellW = popupW + detailW;
+      var rightSpace = window.innerWidth - pt.x - popupW;
+      var flipLeft = rightSpace < detailW;
+      popupShell.classList.toggle('flip-left', flipLeft);
       var left = pt.x;
-      if (left + shellW > window.innerWidth - 12) {
+      if (flipLeft) {
+        left = Math.max(12, Math.min(window.innerWidth - popupW - 12, pt.x - detailW));
+      } else if (left + shellW > window.innerWidth - 12) {
         left = Math.max(12, window.innerWidth - shellW - 12);
       }
       var top = pt.y + 2;
@@ -2634,14 +2651,21 @@ window.DoomforgeCodeIntel = (function () {
         closeAutocomplete();
         return false;
       }
+      pushUndoSnapshot(true);
       var item = S.acItems[idx];
       var ins = item.insertText != null ? String(item.insertText) : String(item.label);
+      var caretDelta = ins.length;
+      var m0 = ins.indexOf('$0');
+      if (m0 >= 0) {
+        ins = ins.replace('$0', '');
+        caretDelta = m0;
+      }
       var lineStart = S.lineOffsets[S.acReplaceLine] || 0;
       var repStart = lineStart + S.acReplaceStartCol;
       var repEnd = lineStart + S.acReplaceEndCol;
       var cur = ta.value;
       var next = cur.slice(0, repStart) + ins + cur.slice(repEnd);
-      var nextCaret = repStart + ins.length;
+      var nextCaret = repStart + caretDelta;
 
       closeAutocomplete();
       ta.value = next;
@@ -2907,7 +2931,7 @@ window.DoomforgeCodeIntel = (function () {
       return card;
     }
 
-    function renderHoverCard(card, clientX, clientY, viewLine, col0) {
+    function renderHoverCard(card, clientX, clientY, viewLine, col0, skipBackendFetch) {
       if (!card) {
         elHoverCard.hidden = true;
         S.hoverOpen = false;
@@ -2949,18 +2973,20 @@ window.DoomforgeCodeIntel = (function () {
       elHoverCard.hidden = false;
       S.hoverOpen = true;
 
-      /* Also query C++ backend hover for live byte size / stock container metadata */
-      var reqId = ++S.reqSeq;
-      S.activeHoverReqId = reqId;
-      S.lastHoverCoords = { x: clientX, y: clientY, vline: viewLine };
-      post({
-        cmd: 'codeIntelHover',
-        reqId: reqId,
-        relPath: S.relPath,
-        text: getCanonicalText(),
-        line: projToPhysLine0(viewLine) + 1,
-        col: col0 + 1
-      });
+      if (!skipBackendFetch) {
+        /* Also query C++ backend hover for live byte size / stock container metadata */
+        var reqId = ++S.reqSeq;
+        S.activeHoverReqId = reqId;
+        S.lastHoverCoords = { x: clientX, y: clientY, vline: viewLine };
+        post({
+          cmd: 'codeIntelHover',
+          reqId: reqId,
+          relPath: S.relPath,
+          text: getCanonicalText(),
+          line: projToPhysLine0(viewLine) + 1,
+          col: col0 + 1
+        });
+      }
     }
 
     function showHoverAtLineCol(line1Based, col1Based) {
@@ -2968,7 +2994,22 @@ window.DoomforgeCodeIntel = (function () {
       var col0 = Math.max(0, (col1Based || 1) - 1);
       var card = buildClientHover(vline, col0);
       var pt = caretScreenCoords(vline, col0);
-      renderHoverCard(card, pt.x, pt.y, vline, col0);
+      if (card) {
+        renderHoverCard(card, pt.x, pt.y, vline, col0);
+      } else {
+        renderHoverCard(null, pt.x, pt.y, vline, col0);
+        var reqId = ++S.reqSeq;
+        S.activeHoverReqId = reqId;
+        S.lastHoverCoords = { x: pt.x, y: pt.y, vline: vline };
+        post({
+          cmd: 'codeIntelHover',
+          reqId: reqId,
+          relPath: S.relPath,
+          text: getCanonicalText(),
+          line: projToPhysLine0(vline) + 1,
+          col: col0 + 1
+        });
+      }
       return S.hoverOpen;
     }
 
@@ -3203,7 +3244,8 @@ window.DoomforgeCodeIntel = (function () {
       var relX = clientX - rect.left + (ta.scrollLeft || 0) - PAD_LEFT;
       var vline = Math.floor(relY / LINE_H);
       if (vline < 0 || vline >= S.lines.length) return null;
-      var col = Math.max(0, Math.floor(relX / S.charWidth));
+      var visCol = Math.max(0, relX / S.charWidth);
+      var col = charColFromVisual(S.lines[vline], visCol);
       return { vline: vline, col: Math.min(S.lines[vline].length, col) };
     }
 
@@ -3229,6 +3271,7 @@ window.DoomforgeCodeIntel = (function () {
 
       ta.addEventListener('beforeinput', function () {
         autoUnfoldSelectionIfNeeded();
+        pushUndoSnapshot(false);
       });
 
       ta.addEventListener('input', function (e) {
@@ -3250,9 +3293,13 @@ window.DoomforgeCodeIntel = (function () {
           S.sigOpen = false;
         }
 
-        if (data === '.' || data === ':' || data === '"' || data === '/' || data === '{' ||
+        if (isInsideComment(S.lines[S.caretLine] || '', S.caretCol)) {
+          closeAutocomplete();
+          return;
+        }
+        if (data === '.' || data === ':' || data === '"' || data === '\'' || data === '/' || data === '{' ||
             (S.acOpen && /^[a-zA-Z0-9_]$/.test(data)) ||
-            (/^[a-zA-Z_]$/.test(data) && S.caretCol >= 2)) {
+            (/^[a-zA-Z_]$/.test(data) && S.caretCol >= 1)) {
           triggerAutocomplete(false);
         } else if (S.acOpen) {
           triggerAutocomplete(false);
@@ -3353,25 +3400,189 @@ window.DoomforgeCodeIntel = (function () {
           return;
         }
 
-        /* Clean 2-space soft Tab indentation inside editable files */
-        if (e.key === 'Tab' && !ctrl && !e.altKey && !e.shiftKey && S.editable) {
+        /* VS Code Find / Replace / Go-to-Line */
+        if (ctrl && !e.altKey && (e.key === 'f' || e.key === 'F')) {
           e.preventDefault();
+          openFindBar(false);
+          return;
+        }
+        if (ctrl && !e.altKey && (e.key === 'h' || e.key === 'H')) {
+          e.preventDefault();
+          openFindBar(true);
+          return;
+        }
+        if (ctrl && !e.altKey && (e.key === 'g' || e.key === 'G')) {
+          e.preventDefault();
+          var gval = window.prompt('Go to line (1-' + S.lines.length + '):', String(projToPhysLine0(S.caretLine) + 1));
+          if (gval) {
+            var gn = parseInt(gval, 10);
+            if (gn >= 1) revealRange(gn, gn, { unfold: true, flash: true });
+          }
+          return;
+        }
+        if (e.key === 'F3' && findState.open) {
+          e.preventDefault();
+          jumpFindMatch(e.shiftKey ? -1 : 1);
+          return;
+        }
+
+        /* Per-file 250-step Undo / Redo */
+        if (ctrl && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+          if (applyUndoRedo(false)) { e.preventDefault(); return; }
+        }
+        if (ctrl && !e.altKey && ((e.key === 'y' || e.key === 'Y') || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) {
+          if (applyUndoRedo(true)) { e.preventDefault(); return; }
+        }
+
+        /* Ctrl+/ toggle line comment */
+        if (ctrl && !e.altKey && e.key === '/' && S.editable) {
+          e.preventDefault();
+          pushUndoSnapshot(true);
+          var cPfx = S.lang === 'lua' ? '-- ' : '// ';
+          var cBare = S.lang === 'lua' ? '--' : '//';
+          var s0 = ta.selectionStart || 0, e0 = ta.selectionEnd || s0;
+          var txt = ta.value;
+          var ls = txt.lastIndexOf('\n', Math.max(0, s0 - 1)) + 1;
+          var le = txt.indexOf('\n', e0);
+          if (le < 0) le = txt.length;
+          var block = txt.slice(ls, le).split('\n');
+          var allCmt = block.every(function (l) { return !l.trim() || l.trim().indexOf(cBare) === 0; });
+          var newBlk = block.map(function (l) {
+            if (!l.trim()) return l;
+            if (allCmt) return l.replace(new RegExp('^(\\s*)' + cBare.replace('/', '\\/') + ' ?'), '$1');
+            return l.replace(/^(\s*)/, '$1' + cPfx);
+          }).join('\n');
+          ta.value = txt.slice(0, ls) + newBlk + txt.slice(le);
+          ta.setSelectionRange(ls, ls + newBlk.length);
+          applyIncrementalEdit(ta.value);
+          if (host.onDirtyChange) host.onDirtyChange(true);
+          return;
+        }
+
+        /* Alt+Up / Alt+Down move line(s) */
+        if (e.altKey && !ctrl && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && S.editable) {
+          e.preventDefault();
+          pushUndoSnapshot(true);
+          var curL = S.caretLine;
+          var tgtL = e.key === 'ArrowUp' ? curL - 1 : curL + 1;
+          if (tgtL >= 0 && tgtL < S.lines.length) {
+            var arr = S.lines.slice();
+            var tmp = arr[curL]; arr[curL] = arr[tgtL]; arr[tgtL] = tmp;
+            var nt = arr.join('\n');
+            ta.value = nt;
+            applyIncrementalEdit(nt);
+            revealRange(projToPhysLine0(tgtL) + 1, projToPhysLine0(tgtL) + 1, { unfold: false, flash: false, col1Based: S.caretCol + 1 });
+            if (host.onDirtyChange) host.onDirtyChange(true);
+          }
+          return;
+        }
+
+        /* Smart Enter auto-indent & {|} block split */
+        if (e.key === 'Enter' && !ctrl && !e.altKey && S.editable) {
+          e.preventDefault();
+          pushUndoSnapshot(true);
+          var ep = ta.selectionStart || 0, ee = ta.selectionEnd || ep;
+          var et = ta.value;
+          var elStart = et.lastIndexOf('\n', Math.max(0, ep - 1)) + 1;
+          var curPrefix = et.slice(elStart, ep);
+          var indentM = curPrefix.match(/^[\t ]*/);
+          var baseInd = indentM ? indentM[0] : '';
+          var nextCh = et[ee] || '';
+          var prevTrim = curPrefix.trim();
+          var opensBlock = /[{(]$/.test(prevTrim) || /\b(then|do|else|repeat)$/.test(prevTrim) || /\bfunction\s*[A-Za-z0-9_.:]*\s*\([^)]*\)$/.test(prevTrim);
+          var ins;
+          var caretOff;
+          if (prevTrim.slice(-1) === '{' && nextCh === '}') {
+            ins = '\n' + baseInd + '  \n' + baseInd;
+            caretOff = baseInd.length + 3;
+          } else {
+            ins = '\n' + baseInd + (opensBlock ? '  ' : '');
+            caretOff = ins.length;
+          }
+          ta.value = et.slice(0, ep) + ins + et.slice(ee);
+          ta.setSelectionRange(ep + caretOff, ep + caretOff);
+          applyIncrementalEdit(ta.value);
+          if (host.onDirtyChange) host.onDirtyChange(true);
+          return;
+        }
+
+        /* Auto-closing pairs with overtype and selection wrap */
+        var PAIRS = { '{': '}', '(': ')', '[': ']', '"': '"', "'": "'" };
+        var CLOSE_SET = { '}': 1, ')': 1, ']': 1, '"': 1, "'": 1 };
+        if (!ctrl && !e.altKey && S.editable && (PAIRS[e.key] || CLOSE_SET[e.key])) {
+          var pp = ta.selectionStart || 0, pe = ta.selectionEnd || pp;
+          var pt = ta.value;
+          if (pp === pe && CLOSE_SET[e.key] && pt[pp] === e.key && !(PAIRS[e.key] && pt[pp] !== e.key)) {
+            e.preventDefault();
+            ta.setSelectionRange(pp + 1, pp + 1);
+            return;
+          }
+          if (PAIRS[e.key]) {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            var selText = pt.slice(pp, pe);
+            var closeCh = PAIRS[e.key];
+            ta.value = pt.slice(0, pp) + e.key + selText + closeCh + pt.slice(pe);
+            if (pp !== pe) ta.setSelectionRange(pp + 1, pe + 1);
+            else ta.setSelectionRange(pp + 1, pp + 1);
+            applyIncrementalEdit(ta.value);
+            if (host.onDirtyChange) host.onDirtyChange(true);
+            return;
+          }
+        }
+
+        /* Multi-line 2-space soft Tab / Shift+Tab */
+        if (e.key === 'Tab' && !ctrl && !e.altKey && S.editable) {
+          e.preventDefault();
+          pushUndoSnapshot(true);
           autoUnfoldSelectionIfNeeded();
           var pos = ta.selectionStart || 0;
           var end = ta.selectionEnd || pos;
           var cur = ta.value;
-          ta.value = cur.slice(0, pos) + '  ' + cur.slice(end);
-          ta.setSelectionRange(pos + 2, pos + 2);
+          if (pos === end && !e.shiftKey) {
+            ta.value = cur.slice(0, pos) + '  ' + cur.slice(end);
+            ta.setSelectionRange(pos + 2, pos + 2);
+          } else {
+            var ls2 = cur.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+            var le2 = cur.indexOf('\n', end);
+            if (le2 < 0) le2 = cur.length;
+            var lines2 = cur.slice(ls2, le2).split('\n').map(function (ln2) {
+              if (e.shiftKey) return ln2.replace(/^( {1,2}|\t)/, '');
+              return '  ' + ln2;
+            }).join('\n');
+            ta.value = cur.slice(0, ls2) + lines2 + cur.slice(le2);
+            ta.setSelectionRange(ls2, ls2 + lines2.length);
+          }
           applyIncrementalEdit(ta.value);
           if (host.onDirtyChange) host.onDirtyChange(true);
           return;
+        }
+
+        /* Paired-space Backspace inside leading indentation */
+        if (e.key === 'Backspace' && !ctrl && !e.altKey && S.editable) {
+          var bp = ta.selectionStart || 0, be = ta.selectionEnd || bp;
+          if (bp === be && bp >= 2) {
+            var bt = ta.value;
+            var bls = bt.lastIndexOf('\n', bp - 1) + 1;
+            var bpre = bt.slice(bls, bp);
+            if (/^ +$/.test(bpre) && bpre.length % 2 === 0) {
+              e.preventDefault();
+              pushUndoSnapshot(false);
+              ta.value = bt.slice(0, bp - 2) + bt.slice(bp);
+              ta.setSelectionRange(bp - 2, bp - 2);
+              applyIncrementalEdit(ta.value);
+              if (host.onDirtyChange) host.onDirtyChange(true);
+              return;
+            }
+          }
         }
       });
 
       ta.addEventListener('keyup', function (e) {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' ||
-            e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End') {
+            e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End' || e.key === 'Backspace') {
           updateCaretAndMatcher();
+          if (S.sigOpen) triggerSignatureHelp();
           renderVirtualViewport(true);
         }
       });
@@ -3412,8 +3623,23 @@ window.DoomforgeCodeIntel = (function () {
         S.hoverTimer = setTimeout(function () {
           if (S.acOpen) return;
           var card = buildClientHover(hit.vline, hit.col);
-          if (card) renderHoverCard(card, mx, my, hit.vline, hit.col);
-        }, 280);
+          if (card) {
+            renderHoverCard(card, mx, my, hit.vline, hit.col);
+          } else {
+            /* Always query C++ hover docs even when client-side table has no entry */
+            var reqId = ++S.reqSeq;
+            S.activeHoverReqId = reqId;
+            S.lastHoverCoords = { x: mx, y: my, vline: hit.vline };
+            post({
+              cmd: 'codeIntelHover',
+              reqId: reqId,
+              relPath: S.relPath,
+              text: getCanonicalText(),
+              line: projToPhysLine0(hit.vline) + 1,
+              col: hit.col + 1
+            });
+          }
+        }, 160);
       });
 
       ta.addEventListener('mouseleave', function () {
@@ -3580,6 +3806,24 @@ window.DoomforgeCodeIntel = (function () {
 
       if (msg.kind === 'codeIntelBootstrapResult') {
         S.bootstrapSchema = msg.schema || null;
+        if (S.bootstrapSchema) {
+          var apiMap = S.bootstrapSchema.luaApiTables;
+          if (apiMap && typeof apiMap === 'object') {
+            Object.keys(apiMap).forEach(function (k) { LUA_API_TABLES[k] = apiMap[k]; });
+          }
+          var hmMap = S.bootstrapSchema.handleMethods;
+          if (hmMap && typeof hmMap === 'object') {
+            Object.keys(hmMap).forEach(function (k) { HANDLE_METHODS[k] = hmMap[k]; });
+          }
+          var hpMap = S.bootstrapSchema.handleParents;
+          if (hpMap && typeof hpMap === 'object') {
+            Object.keys(hpMap).forEach(function (k) { HANDLE_PARENTS[k] = hpMap[k]; });
+          }
+        }
+        if (S.lines && S.lines.length > 0) {
+          runClientFastLint();
+          renderVirtualViewport(true);
+        }
       }
       else if (msg.kind === 'codeIntelCompleteResult') {
         if (msg.reqId !== S.activeCompleteReqId) return;
@@ -3620,13 +3864,30 @@ window.DoomforgeCodeIntel = (function () {
       else if (msg.kind === 'codeIntelHoverResult') {
         if (msg.reqId !== S.activeHoverReqId) return;
         var hres = msg.result || {};
-        if (hres.found && S.hoverOpen && S.lastHoverCoords) {
-          S.hoverDefLink = hres.defLink || S.hoverDefLink;
-          elHoverCard.querySelector('.ci-hover-title').textContent = hres.title || '';
-          var subEl = elHoverCard.querySelector('.ci-hover-sub');
-          if (subEl && hres.subtitle) subEl.textContent = hres.subtitle;
-          var bodyEl = elHoverCard.querySelector('.ci-hover-body');
-          if (bodyEl && hres.body) bodyEl.textContent = hres.body;
+        if (hres.found && S.lastHoverCoords) {
+          if (!S.hoverOpen) {
+            renderHoverCard({
+              title: hres.title || '',
+              subtitle: hres.subtitle || '',
+              realm: hres.realm || '',
+              body: hres.body || '',
+              defLink: hres.defLink || null
+            }, S.lastHoverCoords.x, S.lastHoverCoords.y, S.lastHoverCoords.vline, 0, true);
+          } else {
+            S.hoverDefLink = hres.defLink || S.hoverDefLink;
+            var tEl = elHoverCard.querySelector('.ci-hover-title');
+            if (tEl && hres.title) tEl.textContent = hres.title;
+            var subEl = elHoverCard.querySelector('.ci-hover-sub');
+            if (subEl && hres.subtitle) subEl.textContent = hres.subtitle;
+            var bodyEl = elHoverCard.querySelector('.ci-hover-body');
+            if (bodyEl && hres.body) bodyEl.textContent = hres.body;
+            var headEl = elHoverCard.querySelector('.ci-hover-head');
+            if (headEl && hres.realm) {
+              var oldPill = headEl.querySelector('.ci-pill');
+              if (oldPill) oldPill.remove();
+              headEl.insertAdjacentHTML('beforeend', realmPillHtml({ realm: hres.realm }));
+            }
+          }
         }
       }
       else if (msg.kind === 'codeIntelDefResolved') {
@@ -3788,6 +4049,9 @@ window.DoomforgeCodeIntel = (function () {
       navigateForward: navigateForward,
       toggleFoldAtLine: toggleFoldAtLine,
       unfoldAll: unfoldAll,
+      undo: function () { return applyUndoRedo(false); },
+      redo: function () { return applyUndoRedo(true); },
+      openFind: function (rep) { openFindBar(!!rep); },
       revealRange: revealRange,
       dismissOverlays: dismissOverlays,
       refresh: function () { measureCharWidth(); renderVirtualViewport(true); },

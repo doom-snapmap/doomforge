@@ -840,6 +840,30 @@ static int l_ent_move_to(lua_State *L)
         df_sim_record_authority_fault(peer, "ai:move_to", "Client issued authoritative AI navigation command.");
         return luaL_error(L, "realm_refuse_client: move_to");
     }
+    df_sim_entity_t *e = se_check_ent(L, peer, 1);
+    if (e && e->alive) {
+        df_sim_entity_t *tgt = se_check_ent(L, peer, 2);
+        if (tgt) {
+            e->goal_pos[0] = tgt->pos[0];
+            e->goal_pos[1] = tgt->pos[1];
+            e->goal_pos[2] = tgt->pos[2];
+        } else {
+            se_read_vec3(L, 2, e->goal_pos);
+        }
+        int run = 0;
+        if (lua_istable(L, 4)) {
+            lua_getfield(L, 4, "run");
+            run = lua_toboolean(L, -1);
+            lua_pop(L, 1);
+        } else if (lua_istable(L, 3)) {
+            lua_getfield(L, 3, "run");
+            run = lua_toboolean(L, -1);
+            lua_pop(L, 1);
+        }
+        e->move_speed = run ? 280.0f : 150.0f;
+        e->has_goal = 1;
+        strncpy_s(e->current_anim, sizeof(e->current_anim), run ? "run" : "walk", _TRUNCATE);
+    }
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -2692,6 +2716,33 @@ void df_sim_peer_step_entities_and_timers(df_sim_peer_t *peer, double dt)
         }
         if (e->is_player) {
             sh_cheat_keep_frame(&e->cheat_keep, e, e->spawn_count, &e->cheat_flags, &e->noclip_byte);
+        }
+        /* Advance kinematic AI pursuit toward goal_pos */
+        if (e->has_goal && !e->is_player && !e->staggered) {
+            float dx = e->goal_pos[0] - e->pos[0];
+            float dy = e->goal_pos[1] - e->pos[1];
+            float dz = e->goal_pos[2] - e->pos[2];
+            float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+            float spd = (e->move_speed > 1.0f) ? e->move_speed : 150.0f;
+            float step = spd * (float)dt;
+            if (dist <= step || dist < 4.0f) {
+                e->pos[0] = e->goal_pos[0];
+                e->pos[1] = e->goal_pos[1];
+                e->pos[2] = e->goal_pos[2];
+                e->has_goal = 0;
+                strncpy_s(e->current_anim, sizeof(e->current_anim), "idle", _TRUNCATE);
+            } else {
+                float inv = 1.0f / dist;
+                e->pos[0] += dx * inv * step;
+                e->pos[1] += dy * inv * step;
+                e->pos[2] += dz * inv * step;
+                e->yaw = atan2f(dy, dx) * (180.0f / 3.14159265f);
+            }
+        }
+        if (e->stagger_ratio > 0.0f && !e->is_player && e->max_hp > 0.0f &&
+            (e->hp / e->max_hp) <= e->stagger_ratio && !e->staggered) {
+            e->staggered = 1;
+            strncpy_s(e->current_anim, sizeof(e->current_anim), "stagger_loop", _TRUNCATE);
         }
         if (peer->rigs && e->current_anim[0]) {
             const df_sim_clip_t *clip = df_sim_rigs_find_clip(peer->rigs, e->current_anim);

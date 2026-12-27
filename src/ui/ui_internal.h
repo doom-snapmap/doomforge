@@ -402,6 +402,7 @@ struct DfUiApp {
     DfVpDrag vp_drag;
     int vp_frame = 0;
     int vp_total_frames = 0; /* 0 = idle time-driven preview */
+    std::string vp_anim_path;
 
     /* Phase 7 3D World & Terrain Builder scene + Composer 3D overlays */
     DfVpWorldScene vp_world;
@@ -409,6 +410,49 @@ struct DfUiApp {
 
     /* Phase 8 Smart Code / Decl / Lua Intelligence context */
     df_code_intel_ctx_t *code_intel = nullptr;
+
+    /* Interactive 2D Tactical Arena & 2-Peer Co-op Simulator session */
+    struct SimActorEnt {
+        int id = 0;
+        uint32_t sid = 0;
+        bool is_player = false;
+        int slot = 0;
+        std::string cls;
+        std::string def;
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        float yaw = 0.0f;
+        float hp = 100.0f, max_hp = 100.0f;
+        std::string anim = "idle";
+        bool staggered = false;
+        bool gk_highlight = true;
+        int target_id = 0;
+        bool model_ok = true;
+        float move_speed = 110.0f;
+        float stagger_ratio = 0.25f;
+    };
+    struct SimProj {
+        float x = 0.0f, y = 0.0f, vx = 0.0f, vy = 0.0f;
+        int life = 0;
+    };
+    struct SimSession {
+        bool active = false;
+        int tick = 0;
+        double time_s = 0.0;
+        int loss_pct = 0;
+        int reorder_pct = 0;
+        int sent = 0;
+        int dropped = 0;
+        int reordered = 0;
+        int window_bytes = 0;
+        int max_window_bytes = 4000;
+        int max_msg_bytes = 1024;
+        bool parity_ok = true;
+        uint32_t rng = 0xDFC00902u;
+        std::string actor_decl;
+        std::vector<SimActorEnt> ents;
+        std::vector<SimProj> projs;
+        std::vector<std::string> diags;
+    } sim_session;
 
     /* Native frameless window state (interactive mode) */
     bool window_maximized = false;
@@ -496,7 +540,7 @@ void df_ui_viewport_cancel_drag(DfVpDrag &drag, std::vector<DfVpGizmo> &gizmos);
 /* Timeline frame-scrub pose articulation */
 float df_ui_viewport_frame_phase(int frame, int total_frames);
 DfVpPose df_ui_viewport_pose_at(float phase, bool weapon, bool timeline_driven);
-void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames);
+void df_ui_viewport_set_frame(DfUiApp *app, int frame, int total_frames, const char *anim_path = nullptr);
 
 /* Phase 7: 3D World & Terrain Builder, 6-Face Push-Pull Extrusion, Heightfield Sculpting,
  * DOOM 2016 83u Walk Camera, Scale Mannequins, AAS2 Navmesh & Composer Trajectory/FX Overlays */

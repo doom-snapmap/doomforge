@@ -14,6 +14,7 @@
 
 #include "vscript_internal.h"
 #include "../sim/df_sim.h"
+#include "../common/snapmap_lua_catalog.gen.inc"
 
 extern "C" {
 #include "lua.h"
@@ -27,6 +28,7 @@ extern "C" {
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <set>
 
 namespace dfvs {
 
@@ -938,6 +940,11 @@ static void add_api_node(Catalog &cat, const RawRow &r)
             if (t == "callback") t = "any";
             n.outputs.push_back(pin(h.name, t, false, h.doc));
         }
+        for (size_t ri = 0; ri < r.returns.size(); ri++) {
+            std::string rt = map_api_type(r.returns[ri], "return");
+            if (rt == "callback") rt = "any";
+            n.outputs.push_back(pin(ri == 0 ? "return_val" : ("return_" + std::to_string(ri + 1)), rt, false, "Hook handler return value."));
+        }
         n.tone = "gold";
         n.icon = "zap";
         cat.hook_nodes++;
@@ -1076,12 +1083,28 @@ static void scan_api_dir(const std::string &dir, const std::string &module, Cata
             r.on = jstr(row, "on");
             r.realm = jstr(row, "realm", "shared");
             r.cc = jbool(row, "client_callable", false);
-            r.teardown = jstr(row, "teardown", "none");
+            const df_jval_t *tdv = jget(row, "teardown");
+            if (tdv && tdv->type == DF_JSON_ARRAY) {
+                std::string tacc;
+                for (size_t tk = 0; tk < tdv->count; tk++) {
+                    std::string tv = jscalar_text(tdv->items[tk]);
+                    if (tv.empty()) continue;
+                    if (!tacc.empty()) tacc += ",";
+                    tacc += tv;
+                }
+                r.teardown = tacc.empty() ? "none" : tacc;
+            } else {
+                r.teardown = jstr(row, "teardown", "none");
+            }
             r.doc = jstr(row, "doc");
             parse_args_json(jget(row, "args"), r.args);
             const df_jval_t *rets = jget(row, "returns");
             for (size_t k = 0; k < jcount(rets); k++) r.returns.push_back(jstr(jitem(rets, k), "type", "any"));
             parse_args_json(jget(jget(row, "handler"), "args"), r.handler);
+            if (r.form == "hook") {
+                const df_jval_t *hrets = jget(jget(row, "handler"), "returns");
+                for (size_t k = 0; k < jcount(hrets); k++) r.returns.push_back(jstr(jitem(hrets, k), "type", "any"));
+            }
             if (r.name.empty()) continue;
             if (r.form == "field" && r.on.empty()) {
                 size_t dot = r.name.find('.');
@@ -1514,91 +1537,113 @@ static std::vector<std::string> split_char(const std::string &s, char c)
 
 static void load_embedded(Catalog &cat)
 {
-    cat.source = "embedded";
-    for (const char *line : k_embedded_rows) {
-        std::vector<std::string> f = split_char(line, '|');
-        /* returns may themselves contain '|' unions: rejoin fields past index 8 */
-        if (f.size() < 9) continue;
+    cat.source = "generated_inc";
+    cat.api_files = DF_GEN_API_FILE_COUNT;
+    for (int i = 0; i < DF_GEN_API_ROW_COUNT; i++) {
+        const df_gen_api_row_t &g = DF_GEN_API_ROWS[i];
         RawRow r;
-        r.form = f[0];
-        r.name = f[1];
-        r.on = f[2];
-        r.realm = f[3];
-        r.cc = f[4] == "1";
-        r.teardown = f[5];
-        r.module = f[6];
-        /* args field may contain unions with '|': everything between index 7 and the last field */
-        std::string args = f[7];
-        size_t last = f.size() - 1;
-        for (size_t k = 8; k < last; k++) args += "|" + f[k];
-        std::string ret = f[last];
-        /* A trailing "|nil" in returns splits into its own field: detect type-like tails. */
-        if (ret == "nil" && last > 8) {
-            ret = f[last - 1] + "|nil";
-            args = f[7];
-            for (size_t k = 8; k < last - 1; k++) args += "|" + f[k];
-        }
-        if (!args.empty()) {
-            for (const auto &a : split_char(args, ';')) {
+        r.module = g.module;
+        r.form = g.form;
+        r.name = g.name;
+        r.on = g.on;
+        r.realm = g.realm;
+        r.cc = (g.client_callable != 0);
+        r.teardown = (g.teardown && g.teardown[0]) ? g.teardown : "none";
+        r.doc = g.doc ? g.doc : "";
+        if (g.args && g.args[0]) {
+            for (const auto &a : split_char(g.args, ';')) {
                 RawArg ra;
                 size_t c = a.find(':');
                 ra.name = c == std::string::npos ? a : a.substr(0, c);
                 ra.type = c == std::string::npos ? "any" : a.substr(c + 1);
-                if (!ra.type.empty() && ra.type.back() == '?') {
-                    ra.optional = true;
-                    ra.type.pop_back();
-                }
+                if (!ra.type.empty() && ra.type.back() == '?') { ra.optional = true; ra.type.pop_back(); }
                 r.args.push_back(ra);
             }
         }
-        if (!ret.empty()) r.returns.push_back(ret);
-        r.doc = "Embedded fallback row (third_party/snapmap-plus not found).";
+        if (g.returns && g.returns[0]) {
+            for (const auto &rt : split_char(g.returns, ';')) r.returns.push_back(rt);
+        }
+        if (g.handler_args && g.handler_args[0]) {
+            for (const auto &a : split_char(g.handler_args, ';')) {
+                RawArg ra;
+                size_t c = a.find(':');
+                ra.name = c == std::string::npos ? a : a.substr(0, c);
+                ra.type = c == std::string::npos ? "any" : a.substr(c + 1);
+                if (!ra.type.empty() && ra.type.back() == '?') { ra.optional = true; ra.type.pop_back(); }
+                r.handler.push_back(ra);
+            }
+        }
+        if (r.form == "hook" && g.handler_returns && g.handler_returns[0]) {
+            for (const auto &rt : split_char(g.handler_returns, ';')) r.returns.push_back(rt);
+        }
         if (r.form == "field" || r.form == "global") {
             size_t dot = r.name.find('.');
             if (dot != std::string::npos) cat.namespaces.insert(r.name.substr(0, dot));
         }
         add_api_node(cat, r);
     }
-    cat.api_files = 0;
-    for (const char *line : k_embedded_kits) {
-        std::vector<std::string> f = split_char(line, '|');
-        if (f.size() < 3) continue;
-        KitDef kd;
-        kd.name = f[0];
-        kd.realm = kit_style(kd.name).realm;
-        if (!f[1].empty() && f[1][0] == '=') {
-            kd.alias_of = f[1].substr(1);
+    for (int i = 0; i < DF_GEN_API_NS_FIELD_COUNT; i++) {
+        const df_gen_ns_field_t &nf = DF_GEN_NS_FIELDS[i];
+        NodeDef fn;
+        fn.category = nf.module;
+        fn.realm = "shared";
+        fn.client_callable = true;
+        fn.teardown = "none";
+        fn.kind = "pure";
+        fn.doc = nf.doc ? nf.doc : "";
+        if (nf.is_global) {
+            fn.id = std::string("api.") + nf.ns + "." + nf.name;
+            fn.form = "property";
+            fn.call = std::string(nf.ns) + "." + nf.name;
+            fn.title = humanize(nf.ns) + ": " + humanize(nf.name);
+        } else {
+            fn.id = std::string("api.") + nf.ns + "." + nf.name;
+            fn.form = "member_property";
+            fn.call = nf.name;
+            fn.on = nf.ns;
+            fn.title = humanize(nf.ns) + "." + nf.name;
+            fn.inputs.push_back(pin("self", map_api_type(nf.ns, "self"), false, std::string("Handle (") + nf.ns + ")."));
+        }
+        fn.outputs.push_back(pin("out", map_api_type(nf.type, nf.name)));
+        style_from_category(fn);
+        if (!cat.by_id.count(fn.id)) {
+            cat.by_id[fn.id] = cat.nodes.size();
+            cat.nodes.push_back(fn);
+            cat.api_rows++;
+        }
+    }
+    std::map<std::string, std::string> kit_js;
+    std::map<std::string, std::string> kit_mod;
+    for (int i = 0; i < DF_GEN_SDK_MEMBER_COUNT; i++) {
+        const df_gen_kit_member_t &km = DF_GEN_KIT_MEMBERS[i];
+        if (std::strcmp(km.owner, "alias") == 0) {
+            KitDef kd;
+            kd.name = km.kit;
+            kd.alias_of = km.name;
+            kd.realm = kit_style(kd.name).realm;
             cat.kits.push_back(kd);
             continue;
         }
-        kd.module = f[1];
-        kd.local = (cat.namespaces.count(kd.name) ? kd.name + "_kit" : kd.name);
-        size_t colon = f[2].find(':');
-        if (colon != std::string::npos) {
-            std::string member = f[2].substr(0, colon);
-            std::string sig = "fun(";
-            std::vector<std::string> ps = split_char(f[2].substr(colon + 1), ';');
-            for (size_t i = 0; i < ps.size(); i++) {
-                std::string p = ps[i];
-                size_t pc = p.find(':');
-                std::string nm = pc == std::string::npos ? p : p.substr(0, pc);
-                std::string ty = pc == std::string::npos ? "any" : p.substr(pc + 1);
-                bool opt = !ty.empty() && ty.back() == '?';
-                if (opt) ty.pop_back();
-                if (i) sig += ", ";
-                sig += nm + (opt ? "?" : "") + ":" + ty;
-            }
-            sig += ")";
-            /* Reuse the JSON kit path through a tiny synthetic document. */
-            std::string js = "{\"module\":" + json_str(kd.module) + ",\"types\":{" + json_str(kd.module) +
-                             ":{" + json_str(member) + ":" + json_str(sig) + "}}}";
-            JDoc d;
-            if (d.parse(js)) {
-                add_kit(cat, kd.name, d.root);
-                continue;
-            }
+        kit_mod[km.kit] = km.module;
+        std::string &buf = kit_js[std::string(km.kit) + "\n" + km.owner];
+        if (!buf.empty()) buf += ",";
+        buf += json_str(km.name) + ":" + json_str(km.sig);
+    }
+    for (const auto &kv : kit_mod) {
+        const std::string &kn = kv.first;
+        std::string types_json = "{";
+        bool first_t = true;
+        std::string prefix = kn + "\n";
+        for (const auto &tv : kit_js) {
+            if (tv.first.compare(0, prefix.size(), prefix) != 0) continue;
+            if (!first_t) types_json += ",";
+            first_t = false;
+            types_json += json_str(tv.first.substr(prefix.size())) + ":{" + tv.second + "}";
         }
-        cat.kits.push_back(kd);
+        types_json += "}";
+        std::string full_js = "{\"module\":" + json_str(kv.second) + ",\"types\":" + types_json + "}";
+        JDoc d;
+        if (d.parse(full_js)) add_kit(cat, kn, d.root);
     }
 }
 
@@ -1662,7 +1707,8 @@ static void build_catalog()
     add_structural_nodes(*cat);
 
     std::map<std::string, int> counts;
-    for (const auto &n : cat->nodes) counts[starts_with(n.category, "kit:") ? std::string("kit") : n.category]++;
+    for (const auto &n : cat->nodes) counts[n.category]++;
+    std::set<std::string> emitted_cats;
     for (const auto &c : k_categories) {
         CategoryDef cd;
         cd.id = c.id;
@@ -1670,7 +1716,23 @@ static void build_catalog()
         cd.tone = c.tone;
         cd.icon = c.icon;
         cd.count = counts.count(c.id) ? counts[c.id] : 0;
-        if (cd.count > 0) cat->categories.push_back(cd);
+        if (cd.count > 0) {
+            cat->categories.push_back(cd);
+            emitted_cats.insert(cd.id);
+        }
+    }
+    for (const auto &kv : counts) {
+        if (emitted_cats.count(kv.first) || kv.second <= 0) continue;
+        CategoryDef cd;
+        cd.id = kv.first;
+        std::string lbl = kv.first;
+        if (starts_with(lbl, "kit:")) lbl = humanize(lbl.substr(4)) + " Kit";
+        else lbl = humanize(lbl);
+        cd.label = lbl;
+        cd.tone = starts_with(kv.first, "kit:") ? kit_style(kv.first.substr(4)).tone : "blue";
+        cd.icon = starts_with(kv.first, "kit:") ? kit_style(kv.first.substr(4)).icon : "code";
+        cd.count = kv.second;
+        cat->categories.push_back(cd);
     }
     std::string all = "[";
     for (size_t i = 0; i < cat->nodes.size(); i++) {

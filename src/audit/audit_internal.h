@@ -175,6 +175,7 @@ void df_audit_run_layer2(df_audit_ctx_t *ctx);
 void df_audit_run_layer3_rig_img(df_audit_ctx_t *ctx);
 void df_audit_run_layer3_world_media(df_audit_ctx_t *ctx);
 void df_audit_run_layer4(df_audit_ctx_t *ctx);
+void df_audit_run_layer6_static(df_audit_ctx_t *ctx);
 void df_audit_run_layer7(df_audit_ctx_t *ctx);
 
 #endif /* DF_AUDIT_INTERNAL_H */

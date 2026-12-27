@@ -99,6 +99,8 @@ typedef struct df_sim_wire_ring_s {
     int total_dropped;
     int total_reordered;
     int overflow_faults;
+    int bytes_in_window;
+    int peak_window_bytes;
 } df_sim_wire_ring_t;
 
 typedef struct df_sim_kv_s {
@@ -150,6 +152,12 @@ typedef struct df_sim_entity_s {
     float friction;
     float bounce;
     float ang_vel[3];
+    /* Kinematic AI pursuit & stagger state */
+    float goal_pos[3];
+    int has_goal;
+    float move_speed;
+    int staggered;
+    float stagger_ratio;
     int reclaimed;
     int held;
     int trigger_pulled;

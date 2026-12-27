@@ -469,6 +469,8 @@ static std::string build_weapon_decl_text(const char *mod_dir, const JVal &recip
     std::string vm = recipe.str_or("viewmodel", "");
     std::string wm = recipe.str_or("worldmodel", "");
     std::string pm = recipe.str_or("pickup_model", "");
+    std::string slug = sanitize_slug(recipe.str_or("name", "weapon"), "weapon");
+    bool has_wm = model_ref_usable_in_mod(mod_dir, wm);
 
     double ads_off[3] = {0.0, 0.0, 0.0};
     const JVal *ao = recipe.get("ads_offset_xyz");
@@ -568,6 +570,9 @@ static std::string build_weapon_decl_text(const char *mod_dir, const JVal &recip
                   aim_ready_frame, aim_ready_ms);
     out += line;
 
+    if (has_wm) {
+        out += "\t\tweaponEntityDef = \"entities/weapons/" + slug + "_weaponent\";\n";
+    }
     out += "\t}\n";
     out += "}\n";
     return out;
@@ -839,6 +844,26 @@ int action_cook_weapon(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mo
         return 0;
     }
 
+    std::string wm_rel = recipe.str_or("worldmodel", "");
+    std::string weapon_ent_rel;
+    if (model_ref_usable_in_mod(mod_dir, wm_rel)) {
+        weapon_ent_rel = "entities/weapons/" + slug + "_weaponent.decl";
+        std::string we_text =
+            "{\n"
+            "\tinherit = \"weapons/weaponent\";\n"
+            "\tedit = {\n"
+            "\t\trenderModelInfo = {\n"
+            "\t\t\tmodel = \"" + escape_decl_str(normalize_rel_path(wm_rel)) + "\";\n"
+            "\t\t};\n"
+            "\t};\n"
+            "}\n";
+        int we_conflicts = 0;
+        if (!write_cooked_merged_transactional(bus, mod_dir, weapon_ent_rel, we_text,
+                                               "wb_weapons:cook_weapon_entitydef", &we_conflicts, diags)) {
+            return 0;
+        }
+    }
+
     std::string lua_text = build_weapon_lua_text(slug, recipe, ammo_rows);
     int lua_conflicts = 0;
     if (!write_cooked_merged_transactional(bus, mod_dir, lua_rel, lua_text,
@@ -853,6 +878,9 @@ int action_cook_weapon(df_core_ctx_t *core, df_coedit_bus_t *bus, const char *mo
     out_res.set("salt", JVal::make_str(salt));
     out_res.set("recipe_path", JVal::make_str(recipe_rel));
     out_res.set("decl_path", JVal::make_str(decl_rel));
+    if (!weapon_ent_rel.empty()) {
+        out_res.set("weapon_entity_def_path", JVal::make_str(weapon_ent_rel));
+    }
     out_res.set("lua_path", JVal::make_str(lua_rel));
     out_res.set("hold_pose", JVal::make_str(recipe.str_or("hold_pose", "rifle")));
     out_res.set("weapon_anim_set", JVal::make_str(recipe.str_or("weapon_anim_set", "WEAPONANIM_RIFLE")));
