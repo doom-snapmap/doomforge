@@ -102,7 +102,6 @@
     headlessSmoke: false,
     hasScreenshotTarget: false,
     hasScreenshotDir: false,
-    studioPipeListening: false,
     modDir: '',
     modName: '',
     modSalt: '',
@@ -270,9 +269,7 @@
           var at = arr.indexOf(ln);
           if (at >= 0) arr.splice(at, 1); else arr.push(ln);
           if (arr.length) state.breakpoints[state.openRelPath] = arr; else delete state.breakpoints[state.openRelPath];
-          logOutput((at >= 0 ? 'Removed' : 'Set') + ' breakpoint ' + state.openRelPath + ':' + ln, '');
-          renderBreakpoints();
-          post({ cmd: 'dapSetBreakpoints', relPath: state.openRelPath, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
+          logOutput((at >= 0 ? 'Removed' : 'Set') + ' marker ' + state.openRelPath + ':' + ln, '');
         },
         onJumpToVisualNode: function (nodeId, kindHint) {
           if (kindHint === 'section' || kindHint === 'brush' || kindHint === 'visual') {
@@ -1067,13 +1064,13 @@
   }
 
   function setDockTab(tab, forceExpand) {
-    var next = (tab === 'output' || tab === 'debug') ? tab : 'problems';
+    var next = (tab === 'output' || tab === 'sim') ? tab : 'problems';
     if (forceExpand === undefined && state.dockTab === next && state.problemsExpanded) {
       setProblemsExpanded(false);
       return;
     }
     state.dockTab = next;
-    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output'], ['dockTabDebug', 'luaDebuggerPane', 'debug']];
+    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output'], ['dockTabSim', 'coopSimPane', 'sim']];
     for (var i = 0; i < map.length; i++) {
       var on = (map[i][2] === next);
       var t = byId(map[i][0]);
@@ -1081,7 +1078,6 @@
       if (t) { t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); }
       if (pane) pane.hidden = !on;
     }
-    if (next === 'debug') renderBreakpoints();
     if (forceExpand !== false) setProblemsExpanded(true);
     else syncDockActions();
   }
@@ -1101,40 +1097,12 @@
     host.scrollTop = host.scrollHeight;
   }
 
-  function renderBreakpoints() {
-    var host = byId('dbgBreakpoints');
-    if (!host) return;
-    var rows = [];
-    Object.keys(state.breakpoints).sort().forEach(function (rel) {
-      state.breakpoints[rel].slice().sort(function (a, b) { return a - b; }).forEach(function (ln) { rows.push({ rel: rel, line: ln }); });
-    });
-    if (!rows.length) {
-      host.innerHTML = '<div class="df-dbg-empty">No breakpoints. Open a Lua script and press F9 to toggle one at the cursor line.</div>';
-      return;
+  function runOfflineSim() {
+    setDockTab('sim', true);
+    if (byId('simSummaryBody')) {
+      byId('simSummaryBody').innerHTML = '<div class="df-dbg-empty">Running 300-tick offline Host/Client co-op simulation...</div>';
     }
-    host.innerHTML = rows.map(function (r) {
-      return '<div class="df-bp-row" data-bp-file="' + escapeHtml(r.rel) + '" data-bp-line="' + r.line + '">' +
-        '<span class="df-bp-dot" aria-hidden="true"></span><span>' + escapeHtml(r.rel) + ':' + r.line + '</span>' +
-        '<button type="button" class="df-icon-btn" data-bp-remove="1" title="Remove breakpoint" aria-label="Remove breakpoint">' + ws.iconSvg('x') + '</button></div>';
-    }).join('');
-  }
-
-  function toggleBreakpointAtCursor() {
-    if (!state.openRelPath || !/\.lua$/i.test(state.openRelPath)) {
-      toast('Breakpoints apply to Lua scripts. Open a .lua file first.', 'info');
-      return;
-    }
-    var ta = byId('codeTextarea');
-    var canon = codeIntel ? codeIntel.getCanonicalText() : (ta ? ta.value : '');
-    var ln = ta ? canon.slice(0, ta.selectionStart || 0).split('\n').length : 1;
-    var arr = state.breakpoints[state.openRelPath] || [];
-    var at = arr.indexOf(ln);
-    if (at >= 0) arr.splice(at, 1); else arr.push(ln);
-    if (arr.length) state.breakpoints[state.openRelPath] = arr; else delete state.breakpoints[state.openRelPath];
-    logOutput((at >= 0 ? 'Removed' : 'Set') + ' breakpoint ' + state.openRelPath + ':' + ln, '');
-    renderBreakpoints();
-    if (codeIntel) codeIntel.refresh();
-    post({ cmd: 'dapSetBreakpoints', relPath: state.openRelPath, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
+    post({ cmd: 'runOfflineSim', ticks: 300 });
   }
 
   function renderVerifyResult(res) {
@@ -1479,7 +1447,9 @@
       items.push(it);
     }
     add('Commands', 'Verify Mod', 'circle-check', 'green', runVerify, { hint: 'Ctrl+Shift+B', suggested: true, keywords: 'build check audit test' });
-    add('Commands', 'Reload in DOOM', 'refresh-cw', 'teal', function () { post({ cmd: 'reloadLive' }); }, { hint: 'F5', suggested: true, keywords: 'live link hot reload' });
+    add('Commands', 'Run Co-op Simulator', 'activity', 'teal', runOfflineSim, { hint: 'F5', suggested: true, keywords: 'simulate host client lua offline' });
+    add('Commands', 'Save Mod As...', 'folder-plus', 'gold', function () { modals.openSaveModAsModal(); }, { hint: 'Ctrl+Shift+S', keywords: 'export copy folder clean' });
+    add('Commands', 'Open Mod Folder', 'folder-open', 'gold', function () { post({ cmd: 'openModFolder' }); }, { keywords: 'explorer directory disk' });
     add('Commands', 'Import Asset...', 'download', 'blue', function () { modals.openImportAssetModal(); }, { suggested: true, keywords: 'dcc glb fbx obj eternal dark ages doom 3 world at war steam' });
     add('Commands', 'New File...', 'plus', 'blue', promptNewFile, { suggested: true, keywords: 'create decl lua' });
     add('Commands', 'Open Mod...', 'folder-open', 'gold', function () { modals.openOpenModModal(); }, { suggested: true, keywords: 'switch workspace project' });
@@ -1493,7 +1463,6 @@
     add('Commands', 'Bake Toybox Icon', 'sticker', 'green', function () { post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
     add('Commands', 'Export Contact Sheet', 'layout-grid', 'green', function () { post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: Math.min(5, viewport.getStats().debugMode) }); });
     add('Commands', 'DCC Integrations...', 'external-link', 'blue', function () { modals.openDccModal(); }, { keywords: 'blender trenchbroom' });
-    add('Commands', 'Toggle Breakpoint at Cursor', 'circle-dot', 'rust', toggleBreakpointAtCursor, { hint: 'F9', keywords: 'lua debug' });
     add('Commands', 'Trigger Code Autocomplete', 'sparkles', 'blue', function () {
       switchSubTab('code');
       if (codeIntel) codeIntel.triggerAutocomplete(true);
@@ -1711,6 +1680,9 @@
         noMenubarSaltPill: !byId('modSaltPill'),
         noMenubarTxPill: !byId('undoCountPill'),
         noMenubarLivelinkPill: !byId('livelinkPill'),
+        noReloadInDoomBtn: !byId('btnReloadLive') && !byId('menuToolsReload'),
+        noLivelinkStatus: !byId('livelinkStatusText'),
+        hasSaveModAsModal: !!byId('saveModAsModal'),
         noEditorCategoryPill: !byId('editorCategoryPill'),
         noFloatingViewportPill: !document.querySelector('.df-viewport-caption')
       };
@@ -1949,17 +1921,20 @@
         receipt.postFixAudit = receipt.initialAudit;
       }
 
-      /* 9. Bottom dock tabs: Build Output log + Lua Debugger panes */
+      /* 9. Bottom dock tabs: Build Output log + Co-op Simulator panes */
       byId('dockTabOutput').click();
       await waitFrames(10);
       var outVisible = !byId('buildOutputLog').hidden && !byId('problemsDrawer').classList.contains('collapsed');
       var outLines = byId('buildOutputLog').children.length;
-      byId('dockTabDebug').click();
-      await waitFrames(10);
-      var dbgVisible = !byId('luaDebuggerPane').hidden && !!byId('dbgBreakpoints');
+      var simP = waitForKind('simResult', 5000);
+      byId('dockTabSim').click();
+      byId('btnRunOfflineSim').click();
+      var simRes = await simP;
+      await waitFrames(6);
+      var simVisible = !byId('coopSimPane').hidden && !!byId('btnRunOfflineSim');
       byId('dockTabProblems').click();
       setProblemsExpanded(false);
-      receipt.dockTabs = { outVisible: outVisible, outLines: outLines, dbgVisible: dbgVisible, dockTabsOk: outVisible && outLines >= 2 && dbgVisible };
+      receipt.dockTabs = { outVisible: outVisible, outLines: outLines, simVisible: simVisible, simRan: !!simRes, dockTabsOk: outVisible && outLines >= 2 && simVisible && !!simRes };
       if (!receipt.dockTabs.dockTabsOk) {
         throw new Error('Bottom dock tabs check failed: ' + JSON.stringify(receipt.dockTabs));
       }
@@ -2502,21 +2477,16 @@
       modals.closeSettingsModal();
       receipt.modalsChecked = true;
 
-      /* 16. \\.\pipe\doomforge-studio workspace switch (dark fixture) */
-      if (dark && state.studioPipeListening && state.modName === 'Cyber Sentinel Arsenal') {
-        var pipeSwitchP = waitForKind('studioPipeWorkspaceOpened', 8000);
-        post({ cmd: 'createFile', relPath: '.studio/local/pipe_ready.txt', content: 'ready\n' });
-        var pipeMsg = await pipeSwitchP;
-        receipt.studioPipeSwitch = {
-          tested: true,
-          switchedModDir: pipeMsg.modDir,
-          activeModLabel: byId('activeModLabel').textContent
-        };
-      } else {
-        receipt.studioPipeSwitch = { tested: false, listening: state.studioPipeListening };
+      /* 16. Standalone Save Mod As RPC verification (no cross-product pipes) */
+      receipt.standaloneSaveAs = { tested: false };
+      if (dark && state.modDir) {
+        var saveP = waitForKind('saveModAsResult', 8000);
+        post({ cmd: 'saveModAs', dstDir: state.modDir + '_clean_export', clean: true, switchWorkspace: false });
+        var saveRes = await saveP;
+        receipt.standaloneSaveAs = { tested: true, ok: !!saveRes.ok, clean: !!saveRes.clean, filesCopied: saveRes.filesCopied || 0 };
       }
 
-      /* 17. Post-pipe Phase 7 1440x900 visual verification screenshots (after pipe_client finished) */
+      /* 17. Phase 7 1440x900 visual verification screenshots */
       if (state.hasScreenshotDir) {
         byId('tabDomainWorlds').click();
         await waitFrames(40);
@@ -2712,7 +2682,6 @@
       state.headlessSmoke = !!msg.headlessSmoke;
       state.hasScreenshotTarget = !!msg.hasScreenshotTarget;
       state.hasScreenshotDir = !!msg.hasScreenshotDir;
-      state.studioPipeListening = !!msg.studioPipeListening;
       state.installedMods = msg.installedMods || [];
       applyWindowState(!!msg.maximized);
       applyThemeUi(msg.theme || 'dark', false);
@@ -2721,9 +2690,6 @@
       modals.setInstalledMods(state.installedMods, state.modDir, msg.modsRoot || '');
 
       if (byId('verText')) byId('verText').textContent = 'Doomforge ' + (msg.version || '');
-      if (byId('livelinkStatusText')) {
-        byId('livelinkStatusText').textContent = msg.livelinkOnline ? 'DOOM connected' : '';
-      }
       renderActiveModHeader();
       post({ cmd: 'codeIntelBootstrap' });
       viewport.requestFrame();
@@ -2900,32 +2866,33 @@
       logOutput((msg.workbench || 'workbench') + ' ' + (msg.action || '') + ': ' + (msg.ok ? 'done' : (msg.error || 'failed')), msg.ok ? '' : 'err');
       if (msg.error && !state.headlessSmoke) toast(msg.error, 'err');
     }
-    else if (msg.kind === 'livelinkStatus') {
-      if (byId('livelinkStatusText')) {
-        byId('livelinkStatusText').textContent = msg.online ? 'DOOM connected' : '';
-      }
+    else if (msg.kind === 'saveModAsResult') {
+      logOutput((msg.ok ? 'Saved mod folder to ' : 'Save Mod As failed: ') + (msg.ok ? (msg.dstDir || '') : (msg.message || '')), msg.ok ? 'ok' : 'err');
+      if (!state.headlessSmoke) toast(msg.message || (msg.ok ? 'Saved mod folder.' : 'Save Mod As failed.'), msg.ok ? 'ok' : 'err');
     }
-    else if (msg.kind === 'reloadLiveResult') {
-      if (msg.pregateAborted) {
-        logOutput('Reload in DOOM blocked by offline pre-gate: fix verification errors before pushing live.', 'err');
-        toast('Offline verification found errors; live reload stopped to keep DOOM safe.', 'err');
-      } else {
-        logOutput(msg.connected ? ('Reload in DOOM: reloaded via ' + (msg.pipe || 'live-link') + (typeof msg.elapsedMs === 'number' ? ' in ' + msg.elapsedMs.toFixed(1) + ' ms' : '')) : 'Reload in DOOM: DOOM is not running with Snapmap+ live-link', msg.connected ? 'ok' : 'warn');
-        if (byId('livelinkStatusText')) {
-          byId('livelinkStatusText').textContent = msg.connected ? 'DOOM connected' : '';
-        }
-        toast(msg.connected ? 'Reloaded mod in running DOOM 2016.' : 'DOOM 2016 is not currently running with Snapmap+ live-link.', msg.connected ? 'ok' : 'warn');
+    else if (msg.kind === 'openModFolderResult') {
+      if (!msg.ok && !state.headlessSmoke) toast('Could not open the active mod folder.', 'warn');
+    }
+    else if (msg.kind === 'simResult') {
+      var sumBody = byId('simSummaryBody');
+      var metBody = byId('simMetricsBody');
+      if (sumBody) {
+        sumBody.innerHTML = '<div class="df-dbg-empty">' + escapeHtml(msg.ok
+          ? ('Passed ' + (msg.ticks || 0) + ' ticks (Host + Client) in ' + Number(msg.elapsedMs || 0).toFixed(1) + ' ms.')
+          : ('Simulation failed: ' + (msg.error || 'see Problems'))) + '</div>';
       }
+      if (metBody) {
+        metBody.innerHTML = '<div class="df-dbg-empty">Scripts: ' + (msg.scriptsLoaded || 0) +
+          ' | Messages: ' + (msg.messagesSent || 0) +
+          ' | Desyncs: ' + (msg.desyncFaults || 0) +
+          ' | Cheat-guard: ' + (msg.cheatGuardFaults || 0) + '</div>';
+      }
+      logOutput('Offline Co-op Sim: ' + (msg.ok ? 'PASS' : 'FAIL') + ' (' + (msg.ticks || 0) + ' ticks, ' + Number(msg.elapsedMs || 0).toFixed(1) + ' ms)', msg.ok ? 'ok' : 'err');
     }
     else if (msg.kind === 'sandboxResult') {
       logOutput(msg.ok ? ('Sandbox Arena: wrote ' + (msg.preset || 'auto') + ' chamber -> ' + (msg.outRawmap || '')) : 'Sandbox Arena: could not synthesize test chamber', msg.ok ? 'ok' : 'warn');
       if (!state.headlessSmoke) {
         toast(msg.ok ? ('Synthesized sandbox arena: ' + (msg.outRawmap || '')) : 'Could not synthesize sandbox arena for active workspace.', msg.ok ? 'ok' : 'warn');
-      }
-    }
-    else if (msg.kind === 'dapResult') {
-      if (msg.connected && byId('dbgLocals') && msg.command === 'netWireStats' && msg.payload) {
-        byId('dbgLocals').innerHTML = '<div class="df-dbg-empty">Attached to ' + escapeHtml(msg.pipe || 'snapmap-plus-dap') + '</div>';
       }
     }
     else if (msg.kind === 'proposalsUpdated') {
@@ -2994,8 +2961,8 @@
     else if (name === 'Ctrl+Shift+B') runVerify();
     else if (name === 'Ctrl+B') layout.toggleExplorer();
     else if (name === 'Ctrl+J') toggleBottomDock();
-    else if (name === 'F5') post({ cmd: 'reloadLive' });
-    else if (name === 'F9') toggleBreakpointAtCursor();
+    else if (name === 'F5') runOfflineSim();
+    else if (name === 'Ctrl+Shift+S') modals.openSaveModAsModal();
   }
 
   /* -------------------------------------------------------------------------
@@ -3081,12 +3048,14 @@
     byId('menuFileOpenMod').addEventListener('click', function () { closeMenus(); modals.openOpenModModal(); });
     byId('menuFileImportAsset').addEventListener('click', function () { closeMenus(); modals.openImportAssetModal(); });
     byId('menuFileSave').addEventListener('click', function () { closeMenus(); saveOpenFile(); });
+    if (byId('menuFileSaveAs')) byId('menuFileSaveAs').addEventListener('click', function () { closeMenus(); modals.openSaveModAsModal(); });
+    if (byId('menuFileOpenFolder')) byId('menuFileOpenFolder').addEventListener('click', function () { closeMenus(); post({ cmd: 'openModFolder' }); });
     byId('menuFileUndo').addEventListener('click', function () { closeMenus(); post({ cmd: 'undo' }); });
     byId('menuFileRedo').addEventListener('click', function () { closeMenus(); post({ cmd: 'redo' }); });
 
     /* Tools menu actions */
     byId('menuToolsVerify').addEventListener('click', function () { closeMenus(); post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled }); });
-    byId('menuToolsReload').addEventListener('click', function () { closeMenus(); post({ cmd: 'reloadLive' }); });
+    if (byId('menuToolsSim')) byId('menuToolsSim').addEventListener('click', function () { closeMenus(); runOfflineSim(); });
     byId('menuToolsBudget').addEventListener('click', function () { closeMenus(); modals.openBudgetModal(); });
     byId('menuToolsBakeIcon').addEventListener('click', function () { closeMenus(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
     byId('menuToolsContactSheet').addEventListener('click', function () { closeMenus(); post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: viewport.getStats().debugMode }); });
@@ -3159,24 +3128,7 @@
       if (t) setDockTab(t.getAttribute('data-dock-tab'));
     });
     byId('btnClearOutput').addEventListener('click', function () { byId('buildOutputLog').innerHTML = ''; });
-    byId('btnAddBreakpoint').addEventListener('click', toggleBreakpointAtCursor);
-    byId('dbgBreakpoints').addEventListener('click', function (e) {
-      var row = e.target && e.target.closest ? e.target.closest('.df-bp-row') : null;
-      if (!row) return;
-      var rel = row.getAttribute('data-bp-file');
-      var ln = parseInt(row.getAttribute('data-bp-line'), 10);
-      if (e.target.closest('[data-bp-remove]')) {
-        var arr = state.breakpoints[rel] || [];
-        var at = arr.indexOf(ln);
-        if (at >= 0) arr.splice(at, 1);
-        if (!arr.length) delete state.breakpoints[rel];
-        renderBreakpoints();
-        post({ cmd: 'dapSetBreakpoints', relPath: rel, linesCsv: arr.slice().sort(function (a, b) { return a - b; }).join(',') });
-        return;
-      }
-      if (vscript) vscript.highlightLuaLine(rel, ln);
-      selectCodeLines(rel, ln, ln);
-    });
+    if (byId('btnRunOfflineSim')) byId('btnRunOfflineSim').addEventListener('click', runOfflineSim);
     byId('menuViewResetCam').addEventListener('click', function () { closeMenus(); viewport.resetCamera(); });
     byId('menuViewTurntable').addEventListener('click', function () { closeMenus(); viewport.toggleTurntable(); });
     byId('menuViewTheme').addEventListener('click', function () {
@@ -3192,7 +3144,7 @@
 
     /* Menubar right actions */
     byId('btnActiveMod').addEventListener('click', function () { modals.openOpenModModal(); });
-    byId('btnReloadLive').addEventListener('click', function () { post({ cmd: 'reloadLive' }); });
+    if (byId('btnSaveTop')) byId('btnSaveTop').addEventListener('click', saveOpenFile);
     byId('btnVerify').addEventListener('click', runVerify);
 
     /* Creator-language domain tabstrip */
@@ -3332,10 +3284,10 @@
         toggleBottomDock();
       } else if (!ctrl && !e.altKey && e.key === 'F5') {
         e.preventDefault();
-        post({ cmd: 'reloadLive' });
-      } else if (!ctrl && !e.altKey && e.key === 'F9') {
+        runOfflineSim();
+      } else if (ctrl && e.shiftKey && !e.altKey && key === 's') {
         e.preventDefault();
-        toggleBreakpointAtCursor();
+        modals.openSaveModAsModal();
       } else if (ctrl && !e.altKey && key === 'z' && !e.shiftKey) {
         if (typeof pageKeys !== 'undefined' && pageKeys.belongsToControl(e.target)) return;
         e.preventDefault();

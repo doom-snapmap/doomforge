@@ -378,33 +378,43 @@ int main(int argc, char **argv)
     df_json_free(doc);
     proc_res_free(&r);
 
-    /* 6. reload-live --json (offline probe + mock named-pipe live frame) */
-    snprintf(cmd, sizeof(cmd), "reload-live \"%s\" --pid 999991 --timeout 20 --json", mod_dir);
-    CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "reload-live offline exit 0");
-    doc = df_json_parse(r.out, r.out_len, NULL, 0);
-    CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_bool(doc, "connected", 1) == 0,
-          "reload-live reports offline cleanly when pipe does not exist");
-    df_json_free(doc);
-    proc_res_free(&r);
-
+/* 6. save-as --clean --json + confirm publish and reload-live are absent */
     {
-        mock_pipe_ctx_t mctx;
-        HANDLE hThread;
-        memset(&mctx, 0, sizeof(mctx));
-        mctx.fake_pid = 880000u + (uint32_t)(GetCurrentProcessId() & 0xFFFFu);
-        mctx.ready_event = CreateEventA(NULL, TRUE, FALSE, NULL);
-        hThread = CreateThread(NULL, 0, mock_livelink_thread, &mctx, 0, NULL);
-        WaitForSingleObject(mctx.ready_event, 2000);
-        snprintf(cmd, sizeof(cmd), "reload-live \"%s\" --pid %u --timeout 500 --json", mod_dir, mctx.fake_pid);
-        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "reload-live mock pipe exit 0");
-        WaitForSingleObject(hThread, 2000);
-        CloseHandle(hThread);
-        CloseHandle(mctx.ready_event);
+        char dst_full[MAX_PATH + 128];
+        char dst_clean[MAX_PATH + 128];
+        snprintf(dst_full, sizeof(dst_full), "%s\\saved_full", root_tmp);
+        snprintf(dst_clean, sizeof(dst_clean), "%s\\saved_clean", root_tmp);
 
+        snprintf(cmd, sizeof(cmd), "save-as \"%s\" \"%s\" --json", mod_dir, dst_full);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "save-as full exit 0");
         doc = df_json_parse(r.out, r.out_len, NULL, 0);
-        CHECK(doc != NULL && df_json_bool(doc, "connected", 0) == 1, "reload-live connected to named pipe");
-        CHECK(strstr(mctx.received, "\"op\":\"reload\"") != NULL, "named pipe received JSON reload frame");
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_bool(doc, "clean", 1) == 0,
+              "save-as full succeeded");
         df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "save-as \"%s\" \"%s\" --clean --json", mod_dir, dst_clean);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code == 0, "save-as --clean exit 0");
+        doc = df_json_parse(r.out, r.out_len, NULL, 0);
+        CHECK(doc != NULL && df_json_bool(doc, "ok", 0) == 1 && df_json_bool(doc, "clean", 0) == 1,
+              "save-as --clean succeeded");
+        {
+            char check_mj[MAX_PATH + 160];
+            char check_st[MAX_PATH + 160];
+            snprintf(check_mj, sizeof(check_mj), "%s\\mod.json", dst_clean);
+            snprintf(check_st, sizeof(check_st), "%s\\.studio", dst_clean);
+            CHECK(df_cli_file_exists(check_mj) && !df_cli_dir_exists(check_st),
+                  "save-as --clean emits Format-2 mod folder without .studio");
+        }
+        df_json_free(doc);
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "publish \"%s\" --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code != 0, "publish verb removed");
+        proc_res_free(&r);
+
+        snprintf(cmd, sizeof(cmd), "reload-live \"%s\" --json", mod_dir);
+        CHECK(run_exe_capture(exe_path, cmd, &r) && r.exit_code != 0, "reload-live verb removed");
         proc_res_free(&r);
     }
 

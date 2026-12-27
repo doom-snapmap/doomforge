@@ -8,14 +8,12 @@ It unifies visual authoring for human creators and deterministic `--json` / MCP 
 
 ## Product Boundary with Snapmap+ Studio
 
-Doomforge and Snapmap+ Studio serve distinct, complementary roles without duplicating UI or workflows:
+Doomforge and Snapmap+ Studio are completely independent applications that share only one contract: **a Format-2 mod folder on disk**. Neither app requires the other to be installed or running.
 
 | Surface | Primary Responsibility |
 |---|---|
-| **Doomforge (`doomforge.exe`)** | Standalone offline desktop authoring IDE, native DCC asset compilers (`.glb`, `.fbx`, `.obj`, `.map`, `.png`/`.exr`, `.wav`/`.ogg`/`.flac`, `.ui.json`), clean-room local cross-game importers, 7-layer offline Build-Check, D3D11/WARP 3D viewport & `render-sheet` visual oracle, OIDN/RNM room light baking, multi-map `episode.json` continuity auditing, 1-click ephemeral Sandbox Arena synthesis, and headless CLI / MCP automation. |
-| **Snapmap+ Studio (`snapmap-plus-ui.dll`)** | Fast in-game SnapMap map & entity companion window (`Entities`, `Timelines`, `Console`, and `Mods` tabs), owning Workshop browsing, mod enable/disable toggles, Ed25519 publishing keys, screenshots, and Workshop release publishing. |
-
-When both are running, Snapmap+ Studio's `Mods` tab opens local workspaces directly inside Doomforge via **`Open in Doomforge`** (`\\.\pipe\doomforge-studio`), and Doomforge pushes pre-validated asset/Lua edits straight into a running DOOM 2016 Editor or Play session in **`< 50 ms`** via **`Reload in DOOM`** (`\\.\pipe\snapmap-plus-livelink.<pid>`).
+| **Doomforge (`doomforge.exe`)** | Standalone offline desktop authoring IDE, native DCC asset compilers (`.glb`, `.fbx`, `.obj`, `.map`, `.png`/`.exr`, `.wav`/`.ogg`/`.flac`, `.ui.json`), clean-room local cross-game importers, 7-layer offline Build-Check, embedded Lua 5.4 Host/Client co-op simulator, D3D11/WARP 3D viewport & `render-sheet` visual oracle, OIDN/RNM room light baking, multi-map `episode.json` continuity auditing, 1-click ephemeral Sandbox Arena synthesis, and headless CLI / MCP automation. Output is a saved mod folder on disk (`Save`, `Save Mod As...`). |
+| **Snapmap+ Studio (`snapmap-plus-ui.dll`)** | In-game SnapMap map & entity companion window (`Entities`, `Timelines`, `Console`, and `Mods` tabs), owning mod loading from disk, Workshop browsing, mod enable/disable toggles, Ed25519 publishing keys, screenshots, and Workshop release publishing. |
 
 ---
 
@@ -82,8 +80,8 @@ doomforge tune material-paint .\my-demon --slug uac_armor --bake-mega2 --json
 doomforge tune choreo .\my-demon --slug hk_sync --bake-editor-preview --json
 doomforge tune skin-matrix .\my-demon --skin player/skins/praetor.decl --fov 110 --fix-weights --json
 
-# Pre-validate and hot-reload into a running DOOM 2016 session in < 50 ms
-doomforge reload-live .\my-demon --json
+# Save a standalone copy or clean Format-2 mod folder (omitting .studio metadata)
+doomforge save-as .\my-demon "$env:LOCALAPPDATA\snapmap-plus\mods\my-demon" --clean --json
 ```
 
 ### 4. s&box-Style Game Mounts (`mounts/`)

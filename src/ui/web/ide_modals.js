@@ -235,6 +235,22 @@ var DfIdeModals = (function () {
       closeOverlay(byId('openModModal'));
     }
 
+    function openSaveModAsModal() {
+      var inp = byId('saveAsPathInput');
+      var st = byId('saveModAsStatus');
+      var clean = byId('saveAsCleanCheck');
+      var sw = byId('saveAsSwitchCheck');
+      if (inp) inp.value = modalState.activeModDir ? (modalState.activeModDir + '-copy') : '';
+      if (clean) clean.checked = false;
+      if (sw) sw.checked = false;
+      if (st) { st.textContent = ''; st.className = 'st-modal-status'; }
+      openOverlay(byId('saveModAsModal'), closeSaveModAsModal, inp);
+    }
+
+    function closeSaveModAsModal() {
+      closeOverlay(byId('saveModAsModal'));
+    }
+
     /* ---------------------------------------------------------------------
      * 3. Import Asset Modal (DCC Files + 5 Clean-Room Game Importers)
      * --------------------------------------------------------------------- */
@@ -597,6 +613,28 @@ var DfIdeModals = (function () {
       });
     }
 
+    if (byId('btnCloseSaveModAs')) byId('btnCloseSaveModAs').addEventListener('click', closeSaveModAsModal);
+    if (byId('btnCancelSaveModAs')) byId('btnCancelSaveModAs').addEventListener('click', closeSaveModAsModal);
+    if (byId('btnSaveAsConfirm')) {
+      byId('btnSaveAsConfirm').addEventListener('click', function () {
+        var dir = ((byId('saveAsPathInput') || {}).value || '').trim();
+        if (!dir) {
+          var st = byId('saveModAsStatus');
+          if (st) { st.textContent = 'Enter a destination folder path.'; st.className = 'st-modal-status err'; }
+          return;
+        }
+        var clean = !!(byId('saveAsCleanCheck') && byId('saveAsCleanCheck').checked);
+        var sw = !!(byId('saveAsSwitchCheck') && byId('saveAsSwitchCheck').checked);
+        post({ cmd: 'saveModAs', dstDir: dir, clean: clean, switchWorkspace: sw && !clean });
+        closeSaveModAsModal();
+      });
+    }
+    if (byId('saveAsPathInput')) {
+      byId('saveAsPathInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); byId('btnSaveAsConfirm').click(); }
+      });
+    }
+
     if (byId('impGameKind')) {
       byId('impGameKind').addEventListener('change', function () {
         var rootInp = byId('impSourceRoot');
@@ -740,6 +778,8 @@ var DfIdeModals = (function () {
       closeNewModModal: closeNewModModal,
       openOpenModModal: openOpenModModal,
       closeOpenModModal: closeOpenModModal,
+      openSaveModAsModal: openSaveModAsModal,
+      closeSaveModAsModal: closeSaveModAsModal,
       openImportAssetModal: openImportAssetModal,
       closeImportAssetModal: closeImportAssetModal,
       onImporterResult: onImporterResult,

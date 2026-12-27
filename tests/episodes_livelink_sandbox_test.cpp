@@ -23,7 +23,7 @@
 #include <cstring>
 
 #include "cli/cli_internal.h"
-#include "core/livelink/df_livelink.h"
+#include "cli/cli_internal.h"
 #include "episode/df_episode.h"
 
 extern "C" {
@@ -787,229 +787,38 @@ int main(int argc, char **argv)
     }
 
     /* =========================================================================
-     * PART 4: Live-Link (`\\.\pipe\snapmap-plus-livelink.test<pid>`) &
-     *         Lua DAP (`\\.\pipe\snapmap-plus-dap.test<pid>`) Mock Server Verification
+     * PART 4: Standalone Mod Folder Save-As (Full & Clean) + Episode / Sandbox CLI
      * ========================================================================= */
     {
-        mock_livelink_srv_t llsrv;
-        memset(&llsrv, 0, sizeof(llsrv));
-        snprintf(llsrv.pipe_name, sizeof(llsrv.pipe_name),
-                 "\\\\.\\pipe\\snapmap-plus-livelink.test%lu", pid);
-        llsrv.ready_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
-        llsrv.stop_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
-        llsrv.reply_json = "{\"ok\":true,\"pid\":13954,\"elapsed_ms\":4.12,\"renderer\":\"vk\"}\n";
+        char full_dst[1200];
+        char clean_dst[1200];
+        char check_path[1300];
+        char cmd[2048];
+        int files_copied = 0;
+        proc_res_t pr;
+        df_jval_t *jdoc;
+        df_diag_list_t d;
 
-        HANDLE hLLThread = CreateThread(NULL, 0, mock_livelink_server_proc, &llsrv, 0, NULL);
-        WaitForSingleObject(llsrv.ready_ev, 2000);
+        snprintf(full_dst, sizeof(full_dst), "%s\\saved_full", root_tmp);
+        snprintf(clean_dst, sizeof(clean_dst), "%s\\saved_clean", root_tmp);
+        remove_tree_ascii(full_dst);
+        remove_tree_ascii(clean_dst);
 
-        /* 4a. Pre-Gate Abort on broken_mod: bad bytes MUST NEVER reach the pipe! */
+        df_diag_list_init(&d);
+        CHECK(df_cli_do_save_as(&core, enemy_mod, full_dst, 0, &files_copied, NULL, &d) == 1 && files_copied > 0,
+              "df_cli_do_save_as full workspace succeeded");
+        df_diag_list_free(&d);
+        snprintf(check_path, sizeof(check_path), "%s\\mod.json", full_dst);
+        CHECK(df_cli_file_exists(check_path), "full save-as wrote mod.json");
+
+        df_diag_list_init(&d);
+        CHECK(df_cli_do_save_as(&core, enemy_mod, clean_dst, 1, &files_copied, NULL, &d) == 1 && files_copied > 0,
+              "df_cli_do_save_as clean Format-2 export succeeded");
+        df_diag_list_free(&d);
+        snprintf(check_path, sizeof(check_path), "%s\\.studio", clean_dst);
+        CHECK(!df_cli_dir_exists(check_path), "clean save-as omitted .studio directory");
+
         {
-            df_livelink_req_t req;
-            df_livelink_report_t rep;
-            df_diag_list_t d;
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.mod_dir = broken_mod;
-            req.pipe_override = llsrv.pipe_name;
-            req.timeout_ms = 500;
-            req.preserve_state = 1;
-
-            CHECK(df_livelink_push(&core, &req, &rep, &d) == 0,
-                  "df_livelink_push returns 0 on broken mod");
-            CHECK(rep.pregate_executed == 1 && rep.pregate_aborted == 1 && rep.connected == 0,
-                  "pre-gate aborted push before connecting to named pipe");
-            CHECK(llsrv.connections == 0 && llsrv.last_req[0] == '\0',
-                  "zero bytes reached mock Live-Link pipe when pre-gate caught broken Lua/decl");
-            df_diag_list_free(&d);
-        }
-
-        /* 4b. Warm valid mod push in < 25 ms */
-        {
-            df_livelink_req_t req;
-            df_livelink_report_t rep;
-            df_diag_list_t d;
-
-            /* Prime warm audit cache once, then measure live-link push latency */
-            df_audit_opts_t warm_opts = { 0, 0, 0, 4 };
-            df_audit_report_t warm_rep;
-            df_diag_list_init(&d);
-            df_audit_mod(&core, enemy_mod, &warm_opts, &warm_rep, &d);
-            df_diag_list_free(&d);
-
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.mod_dir = enemy_mod;
-            req.pipe_override = llsrv.pipe_name;
-            req.timeout_ms = 500;
-            req.preserve_state = 1;
-
-            CHECK(df_livelink_push(&core, &req, &rep, &d) == 1 && rep.ok == 1,
-                  "df_livelink_push succeeded on valid mod");
-            CHECK(rep.connected == 1 && rep.pregate_passed == 1 && rep.pregate_aborted == 0,
-                  "valid mod passed pre-gate and connected to Live-Link pipe");
-            CHECK(llsrv.connections == 1 &&
-                  strstr(llsrv.last_req, "\"op\":\"reload\"") != NULL &&
-                  strstr(llsrv.last_req, "\"preserveState\":true") != NULL &&
-                  strstr(llsrv.last_req, "\"domains\":") != NULL,
-                  "Live-Link pipe received newline-delimited JSON reload batch with domains");
-            CHECK(rep.server_elapsed_ms > 4.0 && strcmp(rep.renderer, "vk") == 0,
-                  "parsed server elapsed_ms and renderer from Live-Link reply");
-            CHECK(rep.push_ms < 25.0 && rep.total_ms < 25.0,
-                  "Live-Link pre-gated push completed in < 25 ms");
-            df_diag_list_free(&d);
-        }
-
-        /* 4c. CLI `doomforge reload-live --pipe ... --json` (abort on broken, pass on valid) */
-        {
-            char cmd[2048];
-            proc_res_t pr;
-            df_jval_t *jdoc;
-
-            LONG conns_before = llsrv.connections;
-            snprintf(cmd, sizeof(cmd), "reload-live \"%s\" --pipe \"%s\" --json",
-                     broken_mod, llsrv.pipe_name);
-            CHECK(run_exe_capture(exe_path, cmd, &pr) && pr.exit_code != 0,
-                  "CLI reload-live exits non-zero when pre-gate aborts broken mod");
-            jdoc = df_json_parse(pr.out, pr.out_len, NULL, 0);
-            CHECK(jdoc && df_json_bool(jdoc, "pregate_aborted", 0) == 1 &&
-                  llsrv.connections == conns_before,
-                  "CLI reload-live JSON reports pregate_aborted=true with 0 pipe hits");
-            df_json_free(jdoc);
-            proc_res_free(&pr);
-
-            snprintf(cmd, sizeof(cmd), "reload-live \"%s\" --pipe \"%s\" --json",
-                     enemy_mod, llsrv.pipe_name);
-            CHECK(run_exe_capture(exe_path, cmd, &pr) && pr.exit_code == 0,
-                  "CLI reload-live exits 0 on valid mod over mock pipe");
-            jdoc = df_json_parse(pr.out, pr.out_len, NULL, 0);
-            CHECK(jdoc && df_json_bool(jdoc, "ok", 0) == 1 &&
-                  df_json_bool(jdoc, "connected", 0) == 1,
-                  "CLI reload-live JSON reports connected=true and ok=true");
-            df_json_free(jdoc);
-            proc_res_free(&pr);
-        }
-
-        SetEvent(llsrv.stop_ev);
-        /* Wake blocking ConnectNamedPipe if waiting */
-        {
-            HANDLE hWake = CreateFileA(llsrv.pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-            if (hWake != INVALID_HANDLE_VALUE) CloseHandle(hWake);
-        }
-        WaitForSingleObject(hLLThread, 2000);
-        CloseHandle(hLLThread);
-        CloseHandle(llsrv.ready_ev);
-        CloseHandle(llsrv.stop_ev);
-    }
-
-    /* 4d. Lua DAP & `0x32` Wire Client (`\\.\pipe\snapmap-plus-dap.test<pid>`) */
-    {
-        mock_dap_srv_t dsrv;
-        memset(&dsrv, 0, sizeof(dsrv));
-        snprintf(dsrv.pipe_name, sizeof(dsrv.pipe_name),
-                 "\\\\.\\pipe\\snapmap-plus-dap.test%lu", pid);
-        dsrv.ready_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
-        dsrv.stop_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
-
-        HANDLE hDapThread = CreateThread(NULL, 0, mock_dap_server_proc, &dsrv, 0, NULL);
-        WaitForSingleObject(dsrv.ready_ev, 2000);
-
-        /* setBreakpoints */
-        {
-            int bp_lines[2] = { 14, 28 };
-            df_dap_req_t req;
-            df_dap_report_t rep;
-            df_diag_list_t d;
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.op = "setBreakpoints";
-            req.pipe_override = dsrv.pipe_name;
-            req.mod_id = "d3demon1";
-            req.source_path = "scripts/main.lua";
-            req.lines = bp_lines;
-            req.line_count = 2;
-            req.condition = "hp < 250";
-            CHECK(df_dap_request(&req, &rep, &d) == 1 && rep.ok == 1,
-                  "df_dap_request setBreakpoints succeeded");
-            CHECK(rep.response_json && strstr(rep.response_json, "\"verified\":true") != NULL,
-                  "setBreakpoints returned verified breakpoints");
-            df_dap_report_free(&rep);
-            df_diag_list_free(&d);
-        }
-
-        /* stackTrace */
-        {
-            df_dap_req_t req;
-            df_dap_report_t rep;
-            df_diag_list_t d;
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.op = "stackTrace";
-            req.pipe_override = dsrv.pipe_name;
-            req.thread_id = 1;
-            CHECK(df_dap_request(&req, &rep, &d) == 1 && rep.ok == 1,
-                  "df_dap_request stackTrace succeeded");
-            CHECK(rep.response_json && strstr(rep.response_json, "\"ai_think\"") != NULL,
-                  "stackTrace returned Lua stackFrames");
-            df_dap_report_free(&rep);
-            df_diag_list_free(&d);
-        }
-
-        /* variables & evaluate (using Content-Length framing!) */
-        {
-            df_dap_req_t req;
-            df_dap_report_t rep;
-            df_diag_list_t d;
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.op = "evaluate";
-            req.pipe_override = dsrv.pipe_name;
-            req.use_content_length = 1;
-            req.expression = "ent:health()";
-            CHECK(df_dap_request(&req, &rep, &d) == 1 && rep.ok == 1,
-                  "df_dap_request evaluate (Content-Length framed) succeeded");
-            CHECK(rep.response_json && strstr(rep.response_json, "\"180\"") != NULL,
-                  "evaluate returned watched expression value");
-            df_dap_report_free(&rep);
-            df_diag_list_free(&d);
-        }
-
-        /* netWireStats (0x32 co-op telemetry) */
-        {
-            df_dap_req_t req;
-            df_dap_report_t rep;
-            df_diag_list_t d;
-            df_diag_list_init(&d);
-            memset(&req, 0, sizeof(req));
-            req.op = "netWireStats";
-            req.pipe_override = dsrv.pipe_name;
-            req.mod_id = "d3demon1";
-            CHECK(df_dap_request(&req, &rep, &d) == 1 && rep.ok == 1,
-                  "df_dap_request netWireStats succeeded");
-            CHECK(rep.response_json &&
-                  strstr(rep.response_json, "\"tx_queue_limit\":16384") != NULL &&
-                  strstr(rep.response_json, "\"reliable_drop_cliff\":8000") != NULL,
-                  "netWireStats returned 0x32 queue and 8,000-byte drop-cliff telemetry");
-            df_dap_report_free(&rep);
-            df_diag_list_free(&d);
-        }
-
-        /* Subprocess CLI: `doomforge debug netWireStats --pipe ... --json`, `episode`, and `sandbox` */
-        {
-            char cmd[2048];
-            proc_res_t pr;
-            df_jval_t *jdoc;
-
-            snprintf(cmd, sizeof(cmd), "debug netWireStats --pipe \"%s\" --mod d3demon1 --json",
-                     dsrv.pipe_name);
-            CHECK(run_exe_capture(exe_path, cmd, &pr) && pr.exit_code == 0,
-                  "CLI doomforge debug netWireStats --json exit 0");
-            jdoc = df_json_parse(pr.out, pr.out_len, NULL, 0);
-            CHECK(jdoc && df_json_bool(jdoc, "ok", 0) == 1 &&
-                  df_json_get(jdoc, "response") != NULL,
-                  "CLI doomforge debug returned structured DAP response JSON");
-            df_json_free(jdoc);
-            proc_res_free(&pr);
-
             char cli_ep_dir[1200];
             snprintf(cli_ep_dir, sizeof(cli_ep_dir), "%s\\cli_ep", root_tmp);
             snprintf(cmd, sizeof(cmd), "episode init \"%s\" --id cli-ep --name \"CLI Campaign\" --json", cli_ep_dir);
@@ -1039,16 +848,6 @@ int main(int argc, char **argv)
             df_json_free(jdoc);
             proc_res_free(&pr);
         }
-
-        SetEvent(dsrv.stop_ev);
-        {
-            HANDLE hWake = CreateFileA(dsrv.pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-            if (hWake != INVALID_HANDLE_VALUE) CloseHandle(hWake);
-        }
-        WaitForSingleObject(hDapThread, 2000);
-        CloseHandle(hDapThread);
-        CloseHandle(dsrv.ready_ev);
-        CloseHandle(dsrv.stop_ev);
     }
 
     df_core_shutdown(&core);

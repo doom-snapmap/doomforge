@@ -194,6 +194,9 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" id="menuFileImportAsset" role="menuitem"><svg class="ui-icon"><use href="#icon-download"></use></svg><span>Import Asset...</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuFileSave" role="menuitem"><svg class="ui-icon"><use href="#icon-save"></use></svg><span>Save</span><span class="menu-count">Ctrl+S</span></button>
+          <button type="button" id="menuFileSaveAs" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-plus"></use></svg><span>Save Mod As...</span><span class="menu-count">Ctrl+Shift+S</span></button>
+          <button type="button" id="menuFileOpenFolder" role="menuitem"><svg class="ui-icon"><use href="#icon-folder-open"></use></svg><span>Open Mod Folder</span></button>
+          <div class="menu-sep"></div>
           <button type="button" id="menuFileUndo" role="menuitem"><svg class="ui-icon"><use href="#icon-undo-2"></use></svg><span>Undo</span><span class="menu-count">Ctrl+Z</span></button>
           <button type="button" id="menuFileRedo" role="menuitem"><svg class="ui-icon"><use href="#icon-redo-2"></use></svg><span>Redo</span><span class="menu-count">Ctrl+Y</span></button>
         </div>
@@ -203,7 +206,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <button type="button" class="menu-label" id="menuBtnTools" data-menu="tools" aria-haspopup="menu" aria-expanded="false">Tools</button>
         <div class="menu-popup df-menu-popup" id="menu-tools" role="menu" hidden>
           <button type="button" id="menuToolsVerify" role="menuitem"><svg class="ui-icon"><use href="#icon-circle-check"></use></svg><span>Verify Mod</span><span class="menu-count">Ctrl+Shift+B</span></button>
-          <button type="button" id="menuToolsReload" role="menuitem"><svg class="ui-icon"><use href="#icon-refresh-cw"></use></svg><span>Reload in DOOM</span><span class="menu-count">F5</span></button>
+          <button type="button" id="menuToolsSim" role="menuitem"><svg class="ui-icon"><use href="#icon-activity"></use></svg><span>Run Co-op Simulator</span><span class="menu-count">F5</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuToolsBudget" role="menuitem"><svg class="ui-icon"><use href="#icon-sliders"></use></svg><span>Budget &amp; Engine Pools...</span></button>
           <button type="button" id="menuToolsBakeIcon" role="menuitem"><svg class="ui-icon"><use href="#icon-sticker"></use></svg><span>Bake Toybox Icon</span></button>
@@ -246,7 +249,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <span id="activeModLabel">No Mod Open</span>
         <svg class="ui-icon df-caret-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
       </button>
-      <button type="button" class="btn st-btn" id="btnReloadLive" title="Hot-reload active mod in running DOOM 2016 (F5)">Reload in DOOM</button>
+      <button type="button" class="btn st-btn" id="btnSaveTop" title="Save active file (Ctrl+S)">Save</button>
       <button type="button" class="btn st-btn primary" id="btnVerify" title="Run offline mod verification and co-op script check (Ctrl+Shift+B)">Verify</button>
     </div>
 
@@ -530,8 +533,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" class="df-dock-tab" id="dockTabOutput" data-dock-tab="output" role="tab" aria-selected="false">
             <svg class="ui-icon"><use href="#icon-terminal"></use></svg><span>Build Output</span>
           </button>
-          <button type="button" class="df-dock-tab" id="dockTabDebug" data-dock-tab="debug" role="tab" aria-selected="false">
-            <svg class="ui-icon"><use href="#icon-activity"></use></svg><span>Lua Debugger</span>
+          <button type="button" class="df-dock-tab" id="dockTabSim" data-dock-tab="sim" role="tab" aria-selected="false">
+            <svg class="ui-icon"><use href="#icon-activity"></use></svg><span>Co-op Simulator</span>
           </button>
         </div>
         <div class="spacer"></div>
@@ -555,18 +558,14 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <div class="list-empty">Click Verify (Ctrl+Shift+B) to check declarations, assets, budgets, and co-op scripts.</div>
         </div>
         <div class="df-output-log" id="buildOutputLog" role="log" aria-label="Build output" hidden></div>
-        <div class="df-debugger" id="luaDebuggerPane" hidden>
+        <div class="df-debugger" id="coopSimPane" hidden>
           <div class="df-dbg-col">
-            <div class="df-dbg-head"><span>Breakpoints</span><button type="button" class="btn st-btn small" id="btnAddBreakpoint" title="Toggle breakpoint at cursor (F9)">Toggle at Cursor</button></div>
-            <div class="df-dbg-body" id="dbgBreakpoints"></div>
+            <div class="df-dbg-head"><span>Offline Simulation</span><button type="button" class="btn st-btn small" id="btnRunOfflineSim" title="Run 300-tick Host/Client co-op simulation (F5)">Run 300 Ticks</button></div>
+            <div class="df-dbg-body" id="simSummaryBody"><div class="df-dbg-empty">Run the embedded Lua 5.4 Host/Client simulator to check co-op parity offline.</div></div>
           </div>
           <div class="df-dbg-col">
-            <div class="df-dbg-head"><span>Call Stack</span></div>
-            <div class="df-dbg-body" id="dbgCallStack"><div class="df-dbg-empty">No active debug session.</div></div>
-          </div>
-          <div class="df-dbg-col">
-            <div class="df-dbg-head"><span>Locals &amp; Co-op Wire</span></div>
-            <div class="df-dbg-body" id="dbgLocals"><div class="df-dbg-empty">Start DOOM with Snapmap+ to attach the Lua debugger and inspect locals and net wire stats.</div></div>
+            <div class="df-dbg-head"><span>Results</span></div>
+            <div class="df-dbg-body" id="simMetricsBody"><div class="df-dbg-empty">No simulation run yet.</div></div>
           </div>
         </div>
       </div>
@@ -580,7 +579,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       <span id="activeModPathStatus" class="mono muted"></span>
     </div>
     <div class="status-group status-right">
-      <span id="livelinkStatusText" class="muted"></span>
       <span id="proposalIdleNote" class="muted" hidden></span>
       <span id="cursorLineCol" class="mono muted">Ln 1, Col 1</span>
     </div>
@@ -686,6 +684,40 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       <div class="st-modal-foot-actions">
         <button type="button" class="btn st-btn" id="btnCancelOpenMod">Cancel</button>
         <button type="button" class="btn st-btn primary" id="btnConfirmOpenMod">Open Folder</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 2b: Save Mod As -->
+<div class="modal-overlay" id="saveModAsModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="saveModAsModalTitle">
+  <div class="modal st-modal df-modal-medium">
+    <div class="st-modal-head">
+      <div class="st-modal-heading">
+        <div class="st-modal-titlerow"><h2 class="st-modal-title" id="saveModAsModalTitle">Save Mod As</h2></div>
+        <div class="st-modal-sub">Save a copy of the active mod folder to any path on disk.</div>
+      </div>
+      <button type="button" class="btn icon" id="btnCloseSaveModAs" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+    </div>
+    <div class="st-modal-body">
+      <div class="st-section">
+        <div class="st-section-head">
+          <h3 class="st-section-title">Destination Folder</h3>
+        </div>
+        <div class="df-form-group">
+          <input type="text" id="saveAsPathInput" class="mono" placeholder="C:\Users\...\AppData\Local\snapmap-plus\mods\my-mod-copy" aria-label="Destination mod folder path">
+        </div>
+      </div>
+      <div class="st-section">
+        <label class="df-check-row"><input type="checkbox" id="saveAsCleanCheck"><span>Clean mod folder (omit .studio authoring metadata)</span></label>
+        <label class="df-check-row"><input type="checkbox" id="saveAsSwitchCheck"><span>Open saved folder in Doomforge</span></label>
+      </div>
+    </div>
+    <div class="st-modal-foot">
+      <div class="st-modal-status" id="saveModAsStatus"></div>
+      <div class="st-modal-foot-actions">
+        <button type="button" class="btn st-btn" id="btnCancelSaveModAs">Cancel</button>
+        <button type="button" class="btn st-btn primary" id="btnSaveAsConfirm">Save Mod</button>
       </div>
     </div>
   </div>

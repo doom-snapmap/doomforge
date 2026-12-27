@@ -1,14 +1,13 @@
 /* ui_bridge.cpp -- C++20 <-> WebView2 JSON RPC bridge for the Doomforge Desktop IDE Shell.
- * Connects Studio Menubar, Mod Switcher, New Mod Dialog (7 templates), Asset Importer,
- * Budget & Engine Pools inspector, comment-preserving CST Code & Property Inspector,
- * 7-Layer Offline Verifier & Lua Co-op Simulator, Quick-Fix auto-repair, AI Proposal
- * Review queue, Live DOOM reload, \\.\pipe\doomforge-studio workspace handoff, the Phase 6
- * df_vscript visual authoring RPCs (catalog, docs, compile, Lua inspector), and the
- * interactive 3D viewport spatial gizmo + timeline frame-scrub RPCs.
+ * Connects Studio Menubar, Mod Switcher, New Mod Dialog (7 templates), Save Mod As,
+ * Open Mod Folder, Asset Importer, Budget & Engine Pools inspector, comment-preserving CST
+ * Code & Property Inspector, 7-Layer Offline Verifier & Lua Co-op Simulator, Quick-Fix
+ * auto-repair, AI Proposal Review queue, the Phase 6 df_vscript visual authoring RPCs, and
+ * the interactive 3D viewport spatial gizmo + timeline frame-scrub RPCs.
  * Pure 7-bit ASCII.
  */
 #include "ui_internal.h"
-#include "../core/livelink/df_livelink.h"
+#include "../cli/cli_internal.h"
 #include "../episode/df_episode.h"
 #include "../workbenches/df_workbenches.h"
 #include "../importers/df_importers.h"
@@ -16,6 +15,7 @@
 #include "../vscript/df_vscript.h"
 #include "../composer/df_composer.h"
 
+#include <shellapi.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -622,17 +622,6 @@ static void scan_project_files(const std::string &mod_dir, std::vector<ProjectFi
     });
 }
 
-static bool probe_livelink_pipe(std::string &out_pipe_name)
-{
-    out_pipe_name.clear();
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA("\\\\.\\pipe\\snapmap-plus-livelink*", &fd);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    out_pipe_name = std::string("\\\\.\\pipe\\") + fd.cFileName;
-    FindClose(h);
-    return true;
-}
-
 static bool decode_base64(const std::string &b64, std::vector<uint8_t> &out)
 {
     out.clear();
@@ -1023,49 +1012,6 @@ static void append_installed_mods_array(const std::string &mods_root, DfJWriter 
         }
     }
     jw.ch(']');
-}
-
-/* Non-blocking message-mode \\.\pipe\doomforge-studio listener for Snapmap+ "Open in Doomforge".
- * Fails silently if another Doomforge instance already holds the pipe. */
-static constexpr const wchar_t *kStudioPipeName = L"\\\\.\\pipe\\doomforge-studio";
-
-static void init_studio_pipe(DfUiApp *app)
-{
-    if (!app) return;
-    app->studio_pipes[0] = INVALID_HANDLE_VALUE;
-    app->studio_pipes[1] = INVALID_HANDLE_VALUE;
-    app->studio_pipe_listening = false;
-
-    HANDLE h0 = CreateNamedPipeW(
-        kStudioPipeName,
-        PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
-        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NOWAIT,
-        2, 0, 16384, 0, nullptr);
-    if (h0 == INVALID_HANDLE_VALUE) {
-        return; /* Another instance already holds \\.\pipe\doomforge-studio */
-    }
-    app->studio_pipes[0] = h0;
-    app->studio_pipe_listening = true;
-
-    HANDLE h1 = CreateNamedPipeW(
-        kStudioPipeName,
-        PIPE_ACCESS_INBOUND,
-        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NOWAIT,
-        2, 0, 16384, 0, nullptr);
-    app->studio_pipes[1] = h1;
-}
-
-static void shutdown_studio_pipe(DfUiApp *app)
-{
-    if (!app) return;
-    for (int i = 0; i < 2; i++) {
-        if (app->studio_pipes[i] != INVALID_HANDLE_VALUE) {
-            DisconnectNamedPipe(app->studio_pipes[i]);
-            CloseHandle(app->studio_pipes[i]);
-            app->studio_pipes[i] = INVALID_HANDLE_VALUE;
-        }
-    }
-    app->studio_pipe_listening = false;
 }
 
 /* Build complete pending AI proposals JSON array (combining df_coedit_list_proposals_json
@@ -2464,8 +2410,6 @@ void df_ui_bridge_init(DfUiApp *app, df_diag_list_t *boot_diags)
     df_diag_list_init(&app->last_audit_diags);
     df_core_init(&app->core, app->opts.doom_root, app->opts.mods_root, boot_diags);
     df_render_init(&app->render_ctx, app->opts.prefer_warp, boot_diags);
-    app->livelink_online = probe_livelink_pipe(app->livelink_pipe);
-    init_studio_pipe(app);
     df_ui_phase8_on_init(app, boot_diags);
 
     if (app->opts.mod_dir && app->opts.mod_dir[0]) {
@@ -2477,7 +2421,6 @@ void df_ui_bridge_shutdown(DfUiApp *app)
 {
     if (!app) return;
     df_ui_phase8_on_shutdown(app);
-    shutdown_studio_pipe(app);
     if (app->bus) {
         df_coedit_server_stop(app->bus);
         app->bus = nullptr;
@@ -2502,83 +2445,6 @@ void df_ui_on_bus_event(void *user_data, const char *event_kind,
 void df_ui_poll_background(DfUiApp *app, unsigned tick)
 {
     if (!app || !app->webview_ready) return;
-
-    /* Poll \\.\pipe\doomforge-studio non-blockingly for "Open in Doomforge" requests */
-    for (int i = 0; i < 2; i++) {
-        HANDLE h = app->studio_pipes[i];
-        if (h == INVALID_HANDLE_VALUE) continue;
-
-        BOOL conn = ConnectNamedPipe(h, nullptr);
-        DWORD err = conn ? ERROR_SUCCESS : GetLastError();
-        if (!conn && err == ERROR_PIPE_LISTENING) {
-            continue;
-        }
-
-        DWORD avail = 0;
-        BOOL peek_ok = PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr);
-        if (peek_ok && avail == 0) {
-            continue; /* Connected client has not written payload yet */
-        }
-
-        std::string payload;
-        if (avail > 0 || !peek_ok) {
-            char buf[4096];
-            for (;;) {
-                DWORD got = 0;
-                BOOL rd = ReadFile(h, buf, sizeof(buf), &got, nullptr);
-                if (got > 0) {
-                    payload.append(buf, got);
-                }
-                if (rd) {
-                    DWORD more = 0;
-                    if (!PeekNamedPipe(h, nullptr, 0, nullptr, &more, nullptr) || more == 0) break;
-                    continue;
-                }
-                if (GetLastError() == ERROR_MORE_DATA) continue;
-                break;
-            }
-        }
-
-        DisconnectNamedPipe(h);
-
-        if (!payload.empty()) {
-            size_t pos = 0;
-            while (pos < payload.size()) {
-                size_t eol = payload.find('\n', pos);
-                if (eol == std::string::npos) eol = payload.size();
-                std::string line = payload.substr(pos, eol - pos);
-                pos = eol + 1;
-                while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t' || line.back() == '\0')) {
-                    line.pop_back();
-                }
-                size_t lead = 0;
-                while (lead < line.size() && (line[lead] == ' ' || line[lead] == '\t')) lead++;
-                if (lead > 0) line.erase(0, lead);
-                if (line.empty()) continue;
-
-                DfJVal cmd_obj;
-                if (df_ui_json_parse(line, cmd_obj) && cmd_obj.type == DfJType::Object) {
-                    std::string c = cmd_obj.str("cmd", "");
-                    std::string mdir = cmd_obj.str("modDir", "");
-                    if ((c == "openWorkspace" || c == "openProject") && !mdir.empty() && df_ui_dir_exists(mdir)) {
-                        open_project_internal(app, mdir);
-                        if (!app->headless_smoke && app->hwnd) {
-                            if (IsIconic(app->hwnd)) {
-                                ShowWindow(app->hwnd, SW_RESTORE);
-                            }
-                            SetForegroundWindow(app->hwnd);
-                            BringWindowToTop(app->hwnd);
-                        }
-                        DfJWriter sjw;
-                        sjw.raw("{\"kind\":\"studioPipeWorkspaceOpened\",\"modDir\":");
-                        sjw.str(app->active_mod_dir);
-                        sjw.ch('}');
-                        df_ui_post_json(app, sjw.buf);
-                    }
-                }
-            }
-        }
-    }
 
     if (app->bus) {
         df_coedit_server_poll(app->bus, 16);
@@ -2629,22 +2495,8 @@ void df_ui_poll_background(DfUiApp *app, unsigned tick)
         }
     }
 
-    /* Every ~10 timer ticks (~1.5s): poll Live DOOM pipe status and pending AI proposals */
+    /* Every ~10 timer ticks (~1.5s): poll pending AI proposals */
     if ((tick % 10u) == 0u) {
-        std::string pipe;
-        bool online = probe_livelink_pipe(pipe);
-        if (online != app->livelink_online || pipe != app->livelink_pipe) {
-            app->livelink_online = online;
-            app->livelink_pipe = pipe;
-            DfJWriter jw;
-            jw.raw("{\"kind\":\"livelinkStatus\",\"online\":");
-            jw.boolean(online);
-            jw.raw(",\"pipe\":");
-            jw.str(online ? pipe : "\\\\.\\pipe\\snapmap-plus-livelink*");
-            jw.ch('}');
-            df_ui_post_json(app, jw.buf);
-        }
-
         if (!app->active_mod_dir.empty()) {
             std::string pjson = collect_proposals_array_json(app);
             if (pjson != app->last_proposals_sig) {
@@ -2684,14 +2536,11 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         jw.key("headlessSmoke"); jw.boolean(app->headless_smoke); jw.ch(',');
         jw.key("hasScreenshotTarget"); jw.boolean(!app->screenshot_target_path.empty() || !app->screenshot_dir.empty()); jw.ch(',');
         jw.key("hasScreenshotDir"); jw.boolean(!app->screenshot_dir.empty()); jw.ch(',');
-        jw.key("studioPipeListening"); jw.boolean(app->studio_pipe_listening); jw.ch(',');
         jw.key("hasDoomInstall"); jw.boolean(app->core.has_doom_install != 0); jw.ch(',');
         jw.key("doomRoot"); jw.str_c(app->core.doom_root); jw.ch(',');
         jw.key("modsRoot"); jw.str_c(app->core.mods_root); jw.ch(',');
         jw.key("usingWarp"); jw.boolean(app->render_ctx.using_warp != 0); jw.ch(',');
         jw.key("adapterName"); jw.str_c(app->render_ctx.adapter_name); jw.ch(',');
-        jw.key("livelinkOnline"); jw.boolean(app->livelink_online); jw.ch(',');
-        jw.key("livelinkPipe"); jw.str(app->livelink_online ? app->livelink_pipe : "\\\\.\\pipe\\snapmap-plus-livelink*"); jw.ch(',');
 
         jw.key("templates"); jw.ch('[');
         for (size_t i = 0; i < 7; i++) {
@@ -3283,34 +3132,92 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         return;
     }
 
-    /* 10. Pre-Gated Live-Link Hot-Reload, Ephemeral Sandbox Arena, & Lua DAP */
-    if (cmd == "reloadLive") {
-        df_livelink_req_t lreq;
-        std::memset(&lreq, 0, sizeof(lreq));
-        lreq.mod_dir = app->active_mod_dir.empty() ? nullptr : app->active_mod_dir.c_str();
-        lreq.preserve_state = msg.boolean("preserveState", true) ? 1 : 0;
-        lreq.timeout_ms = 4000;
-
-        df_livelink_report_t lrep;
-        std::memset(&lrep, 0, sizeof(lrep));
+    /* 10. Standalone Folder Save As, Open Mod Folder, Offline Co-op Simulator & Sandbox Arena */
+    if (cmd == "saveModAs") {
+        std::string dst_dir = msg.str("dstDir", "");
+        bool clean = msg.boolean("clean", false);
+        bool switch_ws = msg.boolean("switchWorkspace", false);
+        int files_copied = 0;
         df_diag_list_t diags;
         df_diag_list_init(&diags);
-        df_livelink_push(&app->core, &lreq, &lrep, &diags);
+        int ok = df_cli_do_save_as(&app->core,
+                                   app->active_mod_dir.empty() ? "" : app->active_mod_dir.c_str(),
+                                   dst_dir.c_str(),
+                                   clean ? 1 : 0,
+                                   &files_copied,
+                                   nullptr,
+                                   &diags);
+        std::string err_msg = (diags.count > 0 && diags.items[0].message) ? diags.items[0].message : "";
         df_diag_list_free(&diags);
 
-        bool connected = (lrep.connected != 0);
-        app->livelink_online = connected;
-        app->livelink_pipe = lrep.pipe_path[0] ? std::string(lrep.pipe_path) : std::string();
+        if (ok && switch_ws && !clean && !dst_dir.empty()) {
+            open_project_internal(app, dst_dir);
+        }
 
         DfJWriter jw;
-        jw.raw("{\"kind\":\"reloadLiveResult\",\"ok\":"); jw.boolean(lrep.ok != 0);
-        jw.raw(",\"connected\":"); jw.boolean(connected);
-        jw.raw(",\"pregateAborted\":"); jw.boolean(lrep.pregate_aborted != 0);
-        jw.raw(",\"status\":"); jw.str_c(lrep.status);
-        jw.raw(",\"renderer\":"); jw.str_c(lrep.renderer);
-        jw.raw(",\"elapsedMs\":"); jw.f64(lrep.total_ms);
-        jw.raw(",\"pipe\":"); jw.str(app->livelink_pipe.empty() ? "\\\\.\\pipe\\snapmap-plus-livelink*" : app->livelink_pipe);
+        jw.raw("{\"kind\":\"saveModAsResult\",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"dstDir\":"); jw.str(dst_dir);
+        jw.raw(",\"clean\":"); jw.boolean(clean);
+        jw.raw(",\"filesCopied\":"); jw.i64(files_copied);
+        jw.raw(",\"message\":");
+        if (ok) {
+            jw.str(clean ? "Saved clean mod folder." : "Saved mod workspace copy.");
+        } else {
+            jw.str(err_msg.empty() ? "Could not save mod folder." : err_msg);
+        }
         jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "openModFolder") {
+        bool ok = !app->active_mod_dir.empty() && df_ui_dir_exists(app->active_mod_dir);
+        if (ok && !app->headless_smoke) {
+            std::wstring wdir = df_ui_widen(app->active_mod_dir);
+            HINSTANCE rc = ShellExecuteW(app->hwnd, L"explore", wdir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            ok = ((INT_PTR)rc > 32);
+        }
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"openModFolderResult\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"modDir\":"); jw.str(app->active_mod_dir);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "runOfflineSim") {
+        df_sim_opts_t sopts;
+        std::memset(&sopts, 0, sizeof(sopts));
+        sopts.ticks = msg.integer("ticks", 300);
+        if (sopts.ticks < 1) sopts.ticks = 300;
+        if (sopts.ticks > 1800) sopts.ticks = 1800;
+        sopts.coop_peers = 2;
+        sopts.seed = 1u;
+
+        df_sim_report_t srep;
+        std::memset(&srep, 0, sizeof(srep));
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = 0;
+        if (!app->active_mod_dir.empty()) {
+            ok = df_sim_mod(&app->core, app->active_mod_dir.c_str(), &sopts, &srep, &diags);
+        } else {
+            df_diag_add(&diags, 6, DF_SEV_ERROR, "DF_SIM_NO_MOD", "", 0,
+                        "Open a mod folder before running the offline co-op simulator.");
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"simResult\",\"ok\":"); jw.boolean(ok != 0 && srep.passed != 0);
+        jw.raw(",\"coop\":true");
+        jw.raw(",\"ticks\":"); jw.i64(srep.ticks_executed);
+        jw.raw(",\"scriptsLoaded\":"); jw.i64(srep.scripts_loaded);
+        jw.raw(",\"messagesSent\":"); jw.i64(srep.coop_messages_sent);
+        jw.raw(",\"desyncFaults\":"); jw.i64(srep.coop_desync_faults);
+        jw.raw(",\"cheatGuardFaults\":"); jw.i64(srep.cheat_guard_faults);
+        jw.raw(",\"elapsedMs\":"); jw.f64(srep.elapsed_ms);
+        jw.raw(",\"error\":"); jw.str((diags.count > 0 && diags.items[0].message) ? diags.items[0].message : "");
+        jw.ch('}');
+        df_diag_list_free(&diags);
         df_ui_post_json(app, jw.buf);
         return;
     }
@@ -3338,52 +3245,6 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         jw.raw(",\"targetDef\":"); jw.str_c(srep.primary_target_def);
         jw.raw(",\"outRawmap\":"); jw.str_c(srep.out_rawmap_path);
         jw.ch('}');
-        df_ui_post_json(app, jw.buf);
-        return;
-    }
-
-    if (cmd == "dapSetBreakpoints" || cmd == "dapPoll") {
-        df_dap_req_t dreq;
-        std::memset(&dreq, 0, sizeof(dreq));
-        std::string rel_path = msg.str("relPath", "");
-        std::string lines_csv = msg.str("linesCsv", "");
-        std::vector<int> lines;
-        if (cmd == "dapSetBreakpoints") {
-            dreq.op = "setBreakpoints";
-            dreq.source_path = rel_path.c_str();
-            size_t pos = 0;
-            while (pos < lines_csv.size()) {
-                size_t comma = lines_csv.find(',', pos);
-                std::string tok = lines_csv.substr(pos, comma == std::string::npos ? std::string::npos : (comma - pos));
-                int ln = std::atoi(tok.c_str());
-                if (ln > 0) lines.push_back(ln);
-                if (comma == std::string::npos) break;
-                pos = comma + 1;
-            }
-            dreq.lines = lines.empty() ? nullptr : lines.data();
-            dreq.line_count = lines.size();
-        } else {
-            dreq.op = "netWireStats";
-        }
-        dreq.timeout_ms = 120;
-
-        df_dap_report_t drep;
-        std::memset(&drep, 0, sizeof(drep));
-        df_diag_list_t diags;
-        df_diag_list_init(&diags);
-        df_dap_request(&dreq, &drep, &diags);
-        df_diag_list_free(&diags);
-
-        DfJWriter jw;
-        jw.raw("{\"kind\":\"dapResult\",\"ok\":"); jw.boolean(drep.ok != 0);
-        jw.raw(",\"connected\":"); jw.boolean(drep.connected != 0);
-        jw.raw(",\"command\":"); jw.str_c(drep.command);
-        jw.raw(",\"pipe\":"); jw.str_c(drep.pipe_path);
-        jw.raw(",\"payload\":");
-        if (drep.response_json && drep.response_json[0] == '{') jw.raw(drep.response_json);
-        else jw.raw("null");
-        jw.ch('}');
-        df_dap_report_free(&drep);
         df_ui_post_json(app, jw.buf);
         return;
     }

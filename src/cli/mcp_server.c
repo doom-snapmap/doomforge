@@ -403,17 +403,16 @@ static const char k_mcp_tools_list_json[] =
       "}"
     "},"
     "{"
-      "\"name\":\"live_reload\","
-      "\"description\":\"Pre-validate a mod workspace and send a non-blocking hot-reload batch over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink* if DOOM 2016 is running, or report clean offline status without launching DOOM.\","
+      "\"name\":\"project_save_as\","
+      "\"description\":\"Save or export a Doomforge mod workspace to another folder on disk (optionally omitting .studio authoring scratch via clean=true to produce a pure Format-2 mod folder).\","
       "\"inputSchema\":{"
         "\"type\":\"object\","
         "\"properties\":{"
-          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional mod directory path to pre-validate and refresh.\"},"
-          "\"pid\":{\"type\":\"integer\",\"description\":\"Optional target DOOM process ID.\"},"
-          "\"pipe\":{\"type\":\"string\",\"description\":\"Optional explicit named-pipe path override.\"},"
-          "\"preserve_state\":{\"type\":\"boolean\",\"description\":\"Preserve Lua store and entity.state across hot-swap (default true).\"},"
-          "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
-        "}"
+          "\"src_mod_dir\":{\"type\":\"string\",\"description\":\"Source mod workspace directory.\"},"
+          "\"dst_mod_dir\":{\"type\":\"string\",\"description\":\"Destination mod folder path.\"},"
+          "\"clean\":{\"type\":\"boolean\",\"description\":\"Omit .studio authoring metadata to emit a clean Format-2 mod folder (default false).\"}"
+        "},"
+        "\"required\":[\"src_mod_dir\",\"dst_mod_dir\"]"
       "}"
     "},"
     "{"
@@ -438,21 +437,6 @@ static const char k_mcp_tools_list_json[] =
           "\"target_def\":{\"type\":\"string\",\"description\":\"Optional explicit placeable or module declaration override.\"},"
           "\"out_rawmap_path\":{\"type\":\"string\",\"description\":\"Optional destination .rawmap path (defaults to %TEMP%\\\\doomforge-sandbox\\\\).\"},"
           "\"seed\":{\"type\":\"integer\",\"description\":\"Deterministic arena seed (default 1).\"}"
-        "}"
-      "}"
-    "},"
-    "{"
-      "\"name\":\"doomforge_live_reload\","
-      "\"description\":\"Pre-gate a mod workspace via Rule-46 build and offline audit (preventing ResourceReconstruct lifetime demotion) and push a < 50 ms EndFrame hot-reload batch over \\\\\\\\.\\\\pipe\\\\snapmap-plus-livelink.<pid>.\","
-      "\"inputSchema\":{"
-        "\"type\":\"object\","
-        "\"properties\":{"
-          "\"mod_dir\":{\"type\":\"string\",\"description\":\"Optional Rule-46 mod directory path to pre-validate and reload.\"},"
-          "\"pid\":{\"type\":\"integer\",\"description\":\"Optional target DOOM 2016 process ID.\"},"
-          "\"pipe\":{\"type\":\"string\",\"description\":\"Optional explicit named-pipe path override.\"},"
-          "\"preserve_state\":{\"type\":\"boolean\",\"description\":\"Preserve Lua store and entity.state across hot-swap (default true).\"},"
-          "\"domains\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Optional list of edited asset domains (materials, textures, md6, fx, audio, hud, scripts).\"},"
-          "\"timeout_ms\":{\"type\":\"integer\",\"description\":\"Pipe connection timeout in milliseconds (default 250).\"}"
         "}"
       "}"
     "},"
@@ -799,37 +783,13 @@ static void handle_tools_call(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
         ok = df_cli_do_sim(core, df_json_str(args, "mod_dir", ""), &opts, &rep, &payload, &diags);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
-    else if (strcmp(tool_name, "live_reload") == 0 ||
-             strcmp(tool_name, "doomforge_live_reload") == 0) {
-        df_livelink_req_t lreq;
-        df_livelink_report_t lrep;
-        const char *doms[16];
-        size_t dom_count = 0;
-        const df_jval_t *darr = df_json_get(args, "domains");
-
-        memset(&lreq, 0, sizeof(lreq));
-        lreq.mod_dir = df_json_str(args, "mod_dir", "");
-        lreq.pipe_override = df_json_str(args, "pipe", NULL);
-        lreq.target_pid = (uint32_t)df_json_i64(args, "pid", 0);
-        lreq.timeout_ms = (uint32_t)df_json_i64(args, "timeout_ms", 250);
-        lreq.preserve_state = df_json_bool(args, "preserve_state", 1);
-        lreq.skip_pregate = df_json_bool(args, "skip_pregate", 0);
-
-        if (darr && darr->type == DF_JSON_ARRAY) {
-            size_t di;
-            for (di = 0; di < darr->count && dom_count < 16; di++) {
-                const df_jval_t *it = darr->items[di];
-                if (it && it->type == DF_JSON_STRING && it->sval && it->sval[0]) {
-                    doms[dom_count++] = it->sval;
-                }
-            }
-        }
-        if (dom_count > 0) {
-            lreq.domains = doms;
-            lreq.domain_count = dom_count;
-        }
-
-        ok = df_cli_do_reload_live_ex(core, &lreq, &lrep, &payload, &diags);
+    else if (strcmp(tool_name, "project_save_as") == 0) {
+        int files_copied = 0;
+        ok = df_cli_do_save_as(core,
+                               df_json_str(args, "src_mod_dir", ""),
+                               df_json_str(args, "dst_mod_dir", ""),
+                               df_json_bool(args, "clean", 0),
+                               &files_copied, &payload, &diags);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
     else if (strcmp(tool_name, "doomforge_episode_audit") == 0) {

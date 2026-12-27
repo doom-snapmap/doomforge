@@ -1,6 +1,6 @@
 /* df_ui.h -- Win32/C++20 + WebView2 Desktop IDE Shell host (studio.css tokens,
  * D3D11 3D viewport, Mod & Game Asset Explorer, Visual Workbenches, CST Code &
- * Property Inspector, Problems & Quick-Fix drawer, and doomforge-studio IPC pipe).
+ * Property Inspector, and Problems & Quick-Fix drawer).
  */
 #ifndef DF_UI_H
 #define DF_UI_H

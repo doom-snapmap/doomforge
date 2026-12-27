@@ -360,13 +360,7 @@ struct DfUiApp {
     std::string active_mod_dir;
     std::string open_rel_path;
 
-    bool livelink_online = false;
-    std::string livelink_pipe;
     std::string last_proposals_sig;
-
-    /* Non-blocking \\.\pipe\doomforge-studio listener for Snapmap+ "Open in Doomforge" */
-    HANDLE studio_pipes[2] = { INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE };
-    bool studio_pipe_listening = false;
 
     /* Cached 7-layer verification state & cold/warm timings */
     bool has_last_audit = false;

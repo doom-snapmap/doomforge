@@ -305,30 +305,6 @@ static void populate_dark_fixture_mod(const std::string &mod_dir)
     df_diag_list_free(&pdiags);
 }
 
-static void populate_pipe_target_mod(const std::string &mod_dir)
-{
-    remove_tree_ascii(mod_dir);
-    write_str_file(mod_dir, "mod.json",
-        "{\n"
-        "  \"name\": \"Sentinel Pipe Workspace\",\n"
-        "  \"author\": \"DoomforgeTest\",\n"
-        "  \"version\": \"1.0.0\",\n"
-        "  \"snapmap-plus\": {\n"
-        "    \"format\": 2,\n"
-        "    \"salt\": \"uishll03\"\n"
-        "  }\n"
-        "}\n");
-    write_str_file(mod_dir, "entities/pipe_prop.decl",
-        "{\n"
-        "    type prop\n"
-        "    name \"Pipe Target Prop\"\n"
-        "}\n");
-    write_str_file(mod_dir, "scripts/main.lua",
-        "api = 1\n"
-        "on.map_start(function() end)\n");
-    write_sentinel_relic_obj(mod_dir);
-}
-
 static void populate_light_fixture_mod(const std::string &mod_dir)
 {
     remove_tree_ascii(mod_dir);
@@ -405,38 +381,10 @@ int main(int argc, char **argv)
      *         Screenshots 1, 2, 4 (Files/Code, Actors Visual, Settings Modal)
      * ------------------------------------------------------------------------- */
     std::string dark_mod = work_root + "\\mod_dark";
-    std::string pipe_mod = work_root + "\\mod_pipe_target";
     std::string dark_dump = work_root + "\\receipt_dark.json";
     populate_dark_fixture_mod(dark_mod);
-    populate_pipe_target_mod(pipe_mod);
 
     {
-        std::string ready_flag = dark_mod + "\\.studio\\local\\pipe_ready.txt";
-        volatile bool abort_pipe_thread = false;
-
-        /* External client thread simulating Snapmap+ Studio's "Open in Doomforge" button */
-        std::thread pipe_client([&]() {
-            for (int tick = 0; tick < 350 && !abort_pipe_thread; tick++) {
-                if (GetFileAttributesA(ready_flag.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                    std::string msg = "{\"cmd\":\"openWorkspace\",\"modDir\":\"" + escape_json_str(pipe_mod) + "\"}\n";
-                    for (int attempt = 0; attempt < 20; attempt++) {
-                        HANDLE hp = CreateFileW(L"\\\\.\\pipe\\doomforge-studio", GENERIC_WRITE,
-                                                0, nullptr, OPEN_EXISTING, 0, nullptr);
-                        if (hp != INVALID_HANDLE_VALUE) {
-                            DWORD wrote = 0;
-                            WriteFile(hp, msg.data(), (DWORD)msg.size(), &wrote, nullptr);
-                            FlushFileBuffers(hp);
-                            CloseHandle(hp);
-                            return;
-                        }
-                        Sleep(40);
-                    }
-                    return;
-                }
-                Sleep(50);
-            }
-        });
-
         df_ui_opts_t opts = {};
         opts.mod_dir = dark_mod.c_str();
         opts.doom_root = explicit_doom;
@@ -450,8 +398,6 @@ int main(int argc, char **argv)
         df_diag_list_t diags;
         df_diag_list_init(&diags);
         int ok = df_ui_run(&opts, &diags);
-        abort_pipe_thread = true;
-        if (pipe_client.joinable()) pipe_client.join();
 
         if (!ok) {
             for (size_t i = 0; i < diags.count; i++) {
@@ -487,6 +433,9 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"typedInspector\":true") != std::string::npos, "Shared typed_inspector.js loaded");
         CHECK(receipt.find("\"pageKeys\":true") != std::string::npos, "Shared page_keys.js loaded");
         CHECK(receipt.find("\"noPublishBtn\":true") != std::string::npos, "Removed duplicated Workshop #btnPublish");
+        CHECK(receipt.find("\"noReloadInDoomBtn\":true") != std::string::npos, "Removed cross-product Reload in DOOM buttons");
+        CHECK(receipt.find("\"noLivelinkStatus\":true") != std::string::npos, "Removed live-link status indicator");
+        CHECK(receipt.find("\"hasSaveModAsModal\":true") != std::string::npos, "Added standalone Save Mod As modal");
         CHECK(receipt.find("\"noPublishModal\":true") != std::string::npos, "Removed duplicated #publishModal");
         CHECK(receipt.find("\"noPubKeyModal\":true") != std::string::npos, "Removed duplicated #pubKeyModal");
         CHECK(receipt.find("\"noPublishingKeyGlobal\":true") != std::string::npos, "Removed /shared/publishing_key.js");
@@ -513,7 +462,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"splitterResetOk\":true") != std::string::npos, "Splitter double-click restored default width");
         CHECK(receipt.find("\"explorerToggleOk\":true") != std::string::npos, "Ctrl+B collapsed and restored the Explorer");
         CHECK(receipt.find("\"bottomToggleOk\":true") != std::string::npos, "Ctrl+J expanded and collapsed the bottom dock");
-        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output and Lua Debugger dock tabs rendered");
+        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output and Co-op Simulator dock tabs rendered and ran offline");
         CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Two-column property grid: enums, toggles, 38% labels, filter, reset");
         CHECK(receipt.find("\"viewportExtrasOk\":true") != std::string::npos, "Camera presets and wireframe/socket overlays rendered");
         CHECK(receipt.find("\"paletteOpenOk\":true") != std::string::npos, "Ctrl+K command palette opened with results");
@@ -527,10 +476,9 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"worldsViewportOk\":true") != std::string::npos, "Dark Worlds tab renders active 3D world geometry (tris > 0)");
         CHECK(receipt.find("\"webglPerfOk\":true") != std::string::npos, "Dark WebGL2 30-step orbit < 8 ms/frame with 0 /api/viewport.rgba fetches");
 
-        if (receipt.find("\"tested\":true") != std::string::npos) {
-            CHECK(receipt.find("\"activeModLabel\":\"Sentinel Pipe Workspace\"") != std::string::npos,
-                  "\\\\.\\pipe\\doomforge-studio switched active mod to Sentinel Pipe Workspace");
-        }
+        CHECK(receipt.find("\"standaloneSaveAs\":{\"tested\":true,\"ok\":true,\"clean\":true") != std::string::npos,
+              "Standalone Save Mod As clean export verified without cross-product pipes");
+        remove_tree_ascii(dark_mod + "_clean_export");
 
         /* Verify on-disk mutations persisted cleanly */
         std::string fixed_lua = read_str_file(dark_mod + "\\scripts\\main.lua");

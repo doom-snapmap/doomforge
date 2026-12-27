@@ -9,6 +9,8 @@ Standalone mod creation IDE, asset compiler, 7-layer offline idTech 6 verifier, 
 - **Pure 7-bit ASCII source.** Keep `.c`, `.h`, `.cpp`, `.js`, `.css`, `.html`, and `.ps1` files pure 7-bit ASCII so PowerShell 5.1 and MSVC `cl.exe` never misread BOM-less UTF-8.
 - **Never use emojis** and never add AI/LLM generated-by attribution anywhere in code, docs, or commits.
 - **Zero end-user Python/pip setup.** Core `doomforge.exe` compiles with Visual Studio 2022 C++ Build Tools (`build.ps1`) and runs standalone on Windows 10/11 x64 using system WebView2 and D3D11 (`WARP` fallback on headless CI).
+- **Strict standalone isolation.** Doomforge has zero Workshop/Mod Store publishing surface and zero cross-process named pipes into or out of Snapmap+ (`Open in Doomforge`, `Reload in DOOM`, `publish`, `livelink`, `dap`). The sole boundary between Doomforge and Snapmap+ is a Format-2 mod folder on disk (`New Mod...`, `Open Mod...`, `Save`, `Save Mod As...`).
+- **Keep the agent skill in sync.** Whenever an MCP tool or CLI verb is added, renamed, or removed in `src/cli/`, update `snaphak-re/.agents/skills/doomforge/SKILL.md` in lockstep (enforced by `snaphak-re/tests/test_doomforge_skill_sync.py`).
 - **Zero-drift runtime parity.** Always compile Rule-46 mod packaging (`modbundle`, `SH_MB_RULES = 46`), SDK compilers (`sdk*`, `modlook`, `modprog`), unit slicing (`modunit`), 7-mode serving parity (`modserve` with `-DSH_MODSERVE_PURE`), archive indexing (`archive_index`, `modstock`), BCN/HDP decoders, and embedded Lua 5.4 directly from `third_party/snapmap-plus`. Never fork or duplicate `snapmap-plus` builder rules.
 
 ## Commit format
@@ -27,6 +29,6 @@ Follow `third_party/snapmap-plus/docs/contributing.md`: imperative subject line 
 - `src/importers/` -- clean-room local game archive importers (`stock2016`, `eternal`, `darkages`, `doom3`, `codwaw`) populating `.studio/` projects.
 - `src/mounts/` -- s&box-style Game Mount registry (`df_mounts.h`, `mnt_registry.cpp`) discovering `mounts/*/mount.json`, resolving local installs via `.local/local-paths.md` and Steam VDF, enumerating packages/packs, and invoking recipe builds gated by native audit + co-op sim.
 - `mounts/` -- modular, community-contributable Game Mounts (`doom2016`, `doom_eternal`, `doom_dark_ages`, `doom3`, `cod_waw`) over source-neutral `mounts/sdk/` (see `mounts/README.md`).
-- `src/cli/` -- headless `--json` CLI (`init`, `inspect`, `patch`, `mount`, `import`, `cook`, `build`, `audit`, `sim`, `render-sheet`, `bake-icon`, `reload-live`, `publish`, `convert <17-shims>`) and resident `doomforge mcp` JSON-RPC 2.0 server.
+- `src/cli/` -- headless `--json` CLI (`init`, `inspect`, `patch`, `undo`, `save-as`, `mount`, `import`, `cook`, `build`, `audit`, `sim`, `episode`, `sandbox`, `vscript`, `worldedit`, `compose`, `code-intel`, `frontier`, `tune`, `render-sheet`, `bake-icon`, `convert <17-shims>`) and resident `doomforge mcp` JSON-RPC 2.0 server (`27` tools).
 - `src/ui/` -- Win32/C++20 WebView2 desktop IDE host and 8 native visual authoring workbenches.
 - `integrations/` -- Blender `4.2-5.3+` live-sync extension (`io_snapmap_studio`) and TrenchBroom `GameConfig.cfg` + `SnapmapPlus.fgd`.

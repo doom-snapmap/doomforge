@@ -1,5 +1,5 @@
 /* cli_commands.c -- Headless `--json` CLI command dispatcher and shared C
- * implementations for init, patch, undo, cook, build, audit, sim, reload-live,
+ * implementations for init, patch, undo, save-as, cook, build, audit, sim,
  * and forward-compatible Phase 2/3 verbs.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -710,7 +710,7 @@ int df_cli_do_undo(const char *mod_dir, df_jbuf_t *out_json, df_diag_list_t *dia
     return ok;
 }
 
-/* ---------------- `build`, `audit`, `sim`, `reload-live` ---------------- */
+/* ---------------- `build`, `audit`, `sim`, `save-as` ---------------- */
 
 int df_cli_do_build(df_core_ctx_t *core, const char *mod_dir, int write_manifest,
                     df_build_summary_t *out_sum, df_jbuf_t *out_json, df_diag_list_t *diags)
@@ -866,86 +866,147 @@ int df_cli_do_sim(df_core_ctx_t *core, const char *mod_dir, const df_sim_opts_t 
     return ok;
 }
 
-/* Pre-gated Win32 named-pipe live-link reload/ping (NEVER launches live DOOM) */
-int df_cli_do_reload_live_ex(df_core_ctx_t *core_opt, const df_livelink_req_t *req,
-                             df_livelink_report_t *out_rep, df_jbuf_t *out_json,
-                             df_diag_list_t *diags)
+/* Save or export a mod workspace folder on disk (clean_export=1 omits .studio/). */
+static int copy_mod_tree_recursive(const char *src_dir, const char *dst_dir,
+                                   int clean_export, int *out_files,
+                                   df_diag_list_t *diags)
 {
-    df_livelink_report_t local_rep;
-    df_livelink_report_t *rep = out_rep ? out_rep : &local_rep;
-    df_diag_list_t local_diags;
-    df_diag_list_t *eff_diags = diags ? diags : &local_diags;
-    int ok;
+    char pattern[MAX_PATH + 8];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
 
-    if (!diags) df_diag_list_init(&local_diags);
-    memset(rep, 0, sizeof(*rep));
-    ok = df_livelink_push(core_opt, req, rep, eff_diags);
+    if (!df_cli_ensure_dir_tree(dst_dir)) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_MKDIR", dst_dir, 0,
+                    "Failed to create destination folder.");
+        return 0;
+    }
+    snprintf(pattern, sizeof(pattern), "%s\\*", src_dir);
+    h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_READDIR", src_dir, 0,
+                    "Failed to enumerate source mod folder.");
+        return 0;
+    }
+    do {
+        char sp[MAX_PATH + 32];
+        char dp[MAX_PATH + 32];
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (_stricmp(fd.cFileName, ".build") == 0) continue;
+            if (clean_export && _stricmp(fd.cFileName, ".studio") == 0) continue;
+            df_cli_join_path(sp, sizeof(sp), src_dir, fd.cFileName);
+            df_cli_join_path(dp, sizeof(dp), dst_dir, fd.cFileName);
+            if (!copy_mod_tree_recursive(sp, dp, clean_export, out_files, diags)) {
+                FindClose(h);
+                return 0;
+            }
+        } else {
+            df_cli_join_path(sp, sizeof(sp), src_dir, fd.cFileName);
+            df_cli_join_path(dp, sizeof(dp), dst_dir, fd.cFileName);
+            if (!CopyFileA(sp, dp, FALSE)) {
+                df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_COPY", sp, 0,
+                            "Failed to copy file to destination folder.");
+                FindClose(h);
+                return 0;
+            }
+            if (out_files) (*out_files)++;
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return 1;
+}
 
+int df_cli_do_save_as(df_core_ctx_t *core_opt, const char *src_mod_dir,
+                      const char *dst_mod_dir, int clean_export,
+                      int *out_files_copied, df_jbuf_t *out_json,
+                      df_diag_list_t *diags)
+{
+    char src_full[MAX_PATH];
+    char dst_full[MAX_PATH];
+    char mj_path[MAX_PATH + 16];
+    df_build_summary_t sum;
+    int files_copied = 0;
+    int ok = 0;
+
+    memset(&sum, 0, sizeof(sum));
+    if (out_files_copied) *out_files_copied = 0;
+
+    if (!src_mod_dir || !src_mod_dir[0] || !dst_mod_dir || !dst_mod_dir[0]) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_ARGS", "", 0,
+                    "save-as requires both source and destination mod folders.");
+        goto emit;
+    }
+    if (!GetFullPathNameA(src_mod_dir, MAX_PATH, src_full, NULL) ||
+        !GetFullPathNameA(dst_mod_dir, MAX_PATH, dst_full, NULL)) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_PATH", src_mod_dir, 0,
+                    "Could not resolve source or destination path.");
+        goto emit;
+    }
+    if (!df_cli_dir_exists(src_full)) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_MISSING_SRC", src_full, 0,
+                    "Source mod folder does not exist.");
+        goto emit;
+    }
+    df_cli_join_path(mj_path, sizeof(mj_path), src_full, "mod.json");
+    if (!df_cli_file_exists(mj_path)) {
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_NO_MODJSON", mj_path, 0,
+                    "Source folder does not contain mod.json.");
+        goto emit;
+    }
+    {
+        size_t slen = strlen(src_full);
+        if (_stricmp(src_full, dst_full) == 0 ||
+            (_strnicmp(src_full, dst_full, slen) == 0 &&
+             (dst_full[slen] == '\\' || dst_full[slen] == '/'))) {
+            df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_SELF", dst_full, 0,
+                        "Destination folder must be separate from the source mod folder.");
+            goto emit;
+        }
+    }
+    if (core_opt && !df_core_build_mod(core_opt, src_full, 0, &sum, diags)) {
+        goto emit;
+    }
+    if (!copy_mod_tree_recursive(src_full, dst_full, clean_export ? 1 : 0, &files_copied, diags)) {
+        goto emit;
+    }
+    if (core_opt && !clean_export) {
+        if (!df_core_build_mod(core_opt, dst_full, 1, &sum, diags)) {
+            goto emit;
+        }
+    } else {
+        df_cli_join_path(mj_path, sizeof(mj_path), dst_full, "mod.json");
+        if (!df_cli_file_exists(mj_path)) {
+            df_diag_add(diags, 0, DF_SEV_ERROR, "DF_SAVE_AS_VERIFY", mj_path, 0,
+                        "Destination mod.json was not written.");
+            goto emit;
+        }
+    }
+    if (out_files_copied) *out_files_copied = files_copied;
+    ok = 1;
+
+emit:
     if (out_json) {
         df_jbuf_raw(out_json, "{\"ok\":");
-        df_jbuf_bool(out_json, rep->ok);
-        df_jbuf_raw(out_json, ",\"command\":\"reload-live\",\"connected\":");
-        df_jbuf_bool(out_json, rep->connected);
-        df_jbuf_raw(out_json, ",\"doom_online\":");
-        df_jbuf_bool(out_json, rep->connected);
-        df_jbuf_raw(out_json, ",\"status\":");
-        df_jbuf_str(out_json, rep->status);
-        df_jbuf_raw(out_json, ",\"pregate_executed\":");
-        df_jbuf_bool(out_json, rep->pregate_executed);
-        df_jbuf_raw(out_json, ",\"pregate_passed\":");
-        df_jbuf_bool(out_json, rep->pregate_passed);
-        df_jbuf_raw(out_json, ",\"pregate_aborted\":");
-        df_jbuf_bool(out_json, rep->pregate_aborted);
-        df_jbuf_raw(out_json, ",\"pregate_ms\":");
-        df_jbuf_f64(out_json, rep->pregate_ms);
-        df_jbuf_raw(out_json, ",\"push_ms\":");
-        df_jbuf_f64(out_json, rep->push_ms);
-        df_jbuf_raw(out_json, ",\"elapsed_ms\":");
-        df_jbuf_f64(out_json, rep->total_ms);
-        df_jbuf_raw(out_json, ",\"server_elapsed_ms\":");
-        df_jbuf_f64(out_json, rep->server_elapsed_ms);
-        df_jbuf_raw(out_json, ",\"mod_dir\":");
-        df_jbuf_str(out_json, (req && req->mod_dir) ? req->mod_dir : "");
+        df_jbuf_bool(out_json, ok);
+        df_jbuf_raw(out_json, ",\"command\":\"save-as\",\"src_mod_dir\":");
+        df_jbuf_str(out_json, src_mod_dir ? src_mod_dir : "");
+        df_jbuf_raw(out_json, ",\"dst_mod_dir\":");
+        df_jbuf_str(out_json, dst_mod_dir ? dst_mod_dir : "");
+        df_jbuf_raw(out_json, ",\"clean\":");
+        df_jbuf_bool(out_json, clean_export ? 1 : 0);
+        df_jbuf_raw(out_json, ",\"files_copied\":");
+        df_jbuf_i64(out_json, files_copied);
         df_jbuf_raw(out_json, ",\"id\":");
-        df_jbuf_str(out_json, rep->mod_id);
+        df_jbuf_str(out_json, sum.id);
         df_jbuf_raw(out_json, ",\"hash\":");
-        df_jbuf_str(out_json, rep->mod_hash);
-        df_jbuf_raw(out_json, ",\"renderer\":");
-        df_jbuf_str(out_json, rep->renderer);
-        df_jbuf_raw(out_json, ",\"pipe\":");
-        df_jbuf_str(out_json, rep->pipe_path[0] ? rep->pipe_path : "\\\\.\\pipe\\snapmap-plus-livelink*");
-        if (rep->raw_reply[0]) {
-            df_jbuf_raw(out_json, ",\"reply\":");
-            df_jbuf_str(out_json, rep->raw_reply);
-        }
-        df_jbuf_append_diag_fields(out_json, eff_diags);
+        df_jbuf_str(out_json, sum.hash);
+        df_jbuf_append_diag_fields(out_json, diags);
         df_jbuf_raw(out_json, "}");
     }
-
-    if (!diags) df_diag_list_free(&local_diags);
     return ok;
 }
 
-int df_cli_do_reload_live(const char *mod_dir, uint32_t target_pid, uint32_t timeout_ms,
-                          df_jbuf_t *out_json, int *out_connected)
-{
-    df_livelink_req_t req;
-    df_livelink_report_t rep;
-    int ok;
-
-    memset(&req, 0, sizeof(req));
-    req.mod_dir = mod_dir;
-    req.target_pid = target_pid;
-    req.timeout_ms = timeout_ms > 0 ? timeout_ms : 250;
-    req.preserve_state = 1;
-    req.skip_pregate = 0;
-
-    ok = df_cli_do_reload_live_ex(NULL, &req, &rep, out_json, NULL);
-    if (out_connected) *out_connected = rep.connected;
-    return ok;
-}
-
-/* ---------------- `episode`, `sandbox`, and `debug` operations ---------------- */
+/* ---------------- `episode` and `sandbox` operations ---------------- */
 
 int df_cli_do_episode_init(const char *episode_dir, const char *episode_id,
                            const char *title, const char *author,
@@ -1065,39 +1126,6 @@ int df_cli_do_sandbox(df_core_ctx_t *core_opt, const df_sandbox_req_t *req,
         df_jbuf_append_diag_fields(out_json, diags);
         df_jbuf_raw(out_json, "}");
     }
-    return ok;
-}
-
-int df_cli_do_debug(const df_dap_req_t *req, df_dap_report_t *out_rep,
-                    df_jbuf_t *out_json, df_diag_list_t *diags)
-{
-    df_dap_report_t local_rep;
-    df_dap_report_t *rep = out_rep ? out_rep : &local_rep;
-    int ok;
-
-    memset(rep, 0, sizeof(*rep));
-    ok = df_dap_request(req, rep, diags);
-
-    if (out_json) {
-        df_jbuf_raw(out_json, "{\"ok\":");
-        df_jbuf_bool(out_json, ok);
-        df_jbuf_raw(out_json, ",\"command\":\"debug\",\"op\":");
-        df_jbuf_str(out_json, rep->command);
-        df_jbuf_raw(out_json, ",\"connected\":");
-        df_jbuf_bool(out_json, rep->connected);
-        df_jbuf_raw(out_json, ",\"pipe\":");
-        df_jbuf_str(out_json, rep->pipe_path);
-        df_jbuf_raw(out_json, ",\"elapsed_ms\":");
-        df_jbuf_f64(out_json, rep->elapsed_ms);
-        if (rep->response_json && rep->response_json[0]) {
-            df_jbuf_raw(out_json, ",\"response\":");
-            df_jbuf_raw(out_json, rep->response_json);
-        }
-        df_jbuf_append_diag_fields(out_json, diags);
-        df_jbuf_raw(out_json, "}");
-    }
-
-    if (!out_rep) df_dap_report_free(&local_rep);
     return ok;
 }
 
@@ -2337,12 +2365,10 @@ static void print_usage(void)
            "  doomforge frontier <list|init|preview|compile> <mod-dir> [options] [--json]\n"
            "  doomforge tune <material-paint|choreo|skin-matrix> <mod-dir> [options] [--json]\n"
            "  doomforge sandbox [<mod-dir>] [--preset <auto|enemy|weapon|prop|gui|module>] [--target <def>] [--out <rawmap>] [--json]\n"
-           "  doomforge reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--json]\n"
-           "  doomforge debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json]\n"
+           "  doomforge save-as <src-mod-dir> <dst-mod-dir> [--clean] [--json]\n"
            "  doomforge render-sheet <mod-dir> [<target>] [--preset <name>] [--out <png>] [--json]\n"
            "  doomforge bake-icon <mod-dir> [<target>] [--size <px>] [--json]\n"
            "  doomforge import <kind> <source> [--into <mod-dir>] [--as <name>] [--json]\n"
-           "  doomforge publish <mod-dir> [--notes <text>] [--dry-run] [--json]\n"
            "  doomforge mcp [--doom <root>] [--mods <root>]\n",
            DOOMFORGE_VERSION);
 }
@@ -2687,60 +2713,41 @@ int df_cli_run(int argc, char **argv)
         return ok ? 0 : 1;
     }
 
-    /* 8. reload-live [<mod-dir>] [--pid <u32>] [--pipe <path>] [--timeout <ms>] [--no-preserve] [--skip-pregate] [--domain <d> ...] [--json] */
-    if (strcmp(cmd, "reload-live") == 0) {
-        df_livelink_req_t lreq;
-        df_livelink_report_t lrep;
-        const char *doms[16];
-        size_t dom_count = 0;
+    /* 8. save-as <src-mod-dir> <dst-mod-dir> [--clean] [--json] */
+    if (strcmp(cmd, "save-as") == 0) {
+        const char *src_dir = "";
+        const char *dst_dir = "";
+        int clean_export = 0;
+        int files_copied = 0;
+        df_core_ctx_t core;
         df_jbuf_t jb;
         int ok;
 
-        memset(&lreq, 0, sizeof(lreq));
-        lreq.mod_dir = "";
-        lreq.timeout_ms = 4000;
-        lreq.preserve_state = 1;
-
         for (i = 2; i < argc; i++) {
             if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-                printf("Usage: doomforge reload-live [<mod-dir>] [--pid <pid>] [--pipe <path>] "
-                       "[--timeout <ms>] [--no-preserve] [--domain <name> ...] [--json]\n");
+                printf("Usage: doomforge save-as <src-mod-dir> <dst-mod-dir> [--clean] [--json]\n");
                 df_diag_list_free(&diags);
                 return 0;
             }
             if (strcmp(argv[i], "--json") == 0) continue;
             else if ((strcmp(argv[i], "--doom") == 0 || strcmp(argv[i], "--mods") == 0) && i + 1 < argc) { i++; continue; }
-            else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) lreq.target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (strcmp(argv[i], "--pipe") == 0 && i + 1 < argc) lreq.pipe_override = argv[++i];
-            else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) lreq.timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (strcmp(argv[i], "--no-preserve") == 0) lreq.preserve_state = 0;
-            else if (strcmp(argv[i], "--skip-pregate") == 0) lreq.skip_pregate = 1;
-            else if (strcmp(argv[i], "--domain") == 0 && i + 1 < argc && dom_count < 16) doms[dom_count++] = argv[++i];
-            else if (argv[i][0] != '-' && !lreq.mod_dir[0]) lreq.mod_dir = argv[i];
-        }
-        if (dom_count > 0) {
-            lreq.domains = doms;
-            lreq.domain_count = dom_count;
+            else if (strcmp(argv[i], "--clean") == 0) clean_export = 1;
+            else if (argv[i][0] != '-') {
+                if (!src_dir[0]) src_dir = argv[i];
+                else if (!dst_dir[0]) dst_dir = argv[i];
+            }
         }
 
         df_jbuf_init(&jb);
-        if (lreq.mod_dir[0] && !lreq.skip_pregate && doom_root) {
-            df_core_ctx_t core;
-            df_core_init(&core, doom_root, mods_root, &diags);
-            ok = df_cli_do_reload_live_ex(&core, &lreq, &lrep, json_out ? &jb : NULL, &diags);
-            df_core_shutdown(&core);
-        } else {
-            ok = df_cli_do_reload_live_ex(NULL, &lreq, &lrep, json_out ? &jb : NULL, &diags);
-        }
+        df_core_init(&core, doom_root, mods_root, &diags);
+        ok = df_cli_do_save_as(&core, src_dir, dst_dir, clean_export, &files_copied, json_out ? &jb : NULL, &diags);
+        df_core_shutdown(&core);
         if (json_out) {
             printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
-        } else if (!ok) {
-            fprintf(stderr, "reload-live aborted (%s): %s\n",
-                    lrep.status, diags.count > 0 ? diags.items[0].message : "error");
+        } else if (ok) {
+            printf("saved %d files to %s%s\n", files_copied, dst_dir, clean_export ? " (clean mod folder)" : "");
         } else {
-            printf("reload-live: %s (%.1f ms)\n",
-                   lrep.connected ? "sent reload frame to running DOOM 2016" : "DOOM 2016 live-link offline",
-                   lrep.total_ms);
+            fprintf(stderr, "save-as failed: %s\n", diags.count > 0 ? diags.items[0].message : "error");
         }
         df_jbuf_free(&jb);
         df_diag_list_free(&diags);
@@ -3195,66 +3202,6 @@ int df_cli_run(int argc, char **argv)
         return ok ? 0 : 1;
     }
 
-    /* 8a3. debug <op> [--pid <u32>] [--pipe <path>] [--mod <id>] [--file <lua>] [--line <n> ...] [--expr <lua>] [--json] */
-    if (strcmp(cmd, "debug") == 0) {
-        df_dap_req_t dreq;
-        int lines[64];
-        size_t line_count = 0;
-        df_jbuf_t jb;
-        int ok;
-
-        if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
-            printf("Usage: doomforge debug <setBreakpoints|continue|next|stepIn|stepOut|stackTrace|scopes|variables|evaluate|netWireStats> "
-                   "[--pid <pid>] [--pipe <path>] [--mod <id>] [--file <lua-rel>] [--line <n> ...] [--condition <expr>] "
-                   "[--expr <lua>] [--frame <id>] [--var-ref <id>] [--thread <id>] [--timeout <ms>] [--json]\n");
-            df_diag_list_free(&diags);
-            return argc < 3 ? 2 : 0;
-        }
-
-        memset(&dreq, 0, sizeof(dreq));
-        dreq.op = (argv[2][0] != '-') ? argv[2] : "netWireStats";
-        dreq.timeout_ms = 1000;
-        dreq.seq = 1;
-        dreq.thread_id = 1;
-        dreq.variables_reference = 1;
-
-        for (i = (argv[2][0] != '-' ? 3 : 2); i < argc; i++) {
-            if (strcmp(argv[i], "--json") == 0) continue;
-            else if (strcmp(argv[i], "--op") == 0 && i + 1 < argc) dreq.op = argv[++i];
-            else if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) dreq.target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (strcmp(argv[i], "--pipe") == 0 && i + 1 < argc) dreq.pipe_override = argv[++i];
-            else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) dreq.timeout_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
-            else if (strcmp(argv[i], "--seq") == 0 && i + 1 < argc) dreq.seq = atoi(argv[++i]);
-            else if (strcmp(argv[i], "--content-length") == 0) dreq.use_content_length = 1;
-            else if (strcmp(argv[i], "--mod") == 0 && i + 1 < argc) dreq.mod_id = argv[++i];
-            else if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) dreq.source_path = argv[++i];
-            else if (strcmp(argv[i], "--line") == 0 && i + 1 < argc && line_count < 64) lines[line_count++] = atoi(argv[++i]);
-            else if (strcmp(argv[i], "--condition") == 0 && i + 1 < argc) dreq.condition = argv[++i];
-            else if ((strcmp(argv[i], "--expr") == 0 || strcmp(argv[i], "--expression") == 0) && i + 1 < argc) dreq.expression = argv[++i];
-            else if (strcmp(argv[i], "--frame") == 0 && i + 1 < argc) dreq.frame_id = atoi(argv[++i]);
-            else if (strcmp(argv[i], "--var-ref") == 0 && i + 1 < argc) dreq.variables_reference = atoi(argv[++i]);
-            else if (strcmp(argv[i], "--thread") == 0 && i + 1 < argc) dreq.thread_id = atoi(argv[++i]);
-        }
-        if (line_count > 0) {
-            dreq.lines = lines;
-            dreq.line_count = line_count;
-        }
-
-        df_jbuf_init(&jb);
-        ok = df_cli_do_debug(&dreq, NULL, json_out ? &jb : NULL, &diags);
-        if (json_out) {
-            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
-        } else if (ok) {
-            printf("debug %s succeeded\n", dreq.op);
-        } else {
-            fprintf(stderr, "debug %s failed: %s\n",
-                    dreq.op, diags.count > 0 ? diags.items[0].message : "offline");
-        }
-        df_jbuf_free(&jb);
-        df_diag_list_free(&diags);
-        return ok ? 0 : 1;
-    }
-
     /* 8b. Phase 2 Desktop IDE Shell: `doomforge ui [<mod-dir>]` */
     if (strcmp(cmd, "ui") == 0 || strcmp(cmd, "--ui") == 0) {
         df_ui_opts_t uopts;
@@ -3495,14 +3442,13 @@ int df_cli_run(int argc, char **argv)
         return ok ? 0 : 1;
     }
 
-    /* 10. Forward-compatible Phase 3 verbs: import, publish */
-    if (strcmp(cmd, "import") == 0 || strcmp(cmd, "publish") == 0) {
+    /* 10. Clean-room local asset importer: import */
+    if (strcmp(cmd, "import") == 0) {
         const char *pos0 = "";
         const char *pos1 = "";
         const char *preset = "default-sheet";
         const char *out_path = "";
         const char *into_dir = "";
-        const char *notes = "";
         int size_px = 256;
         df_jbuf_t jb;
 
@@ -3517,42 +3463,11 @@ int df_cli_run(int argc, char **argv)
             else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_path = argv[++i];
             else if (strcmp(argv[i], "--into") == 0 && i + 1 < argc) into_dir = argv[++i];
             else if (strcmp(argv[i], "--as") == 0 && i + 1 < argc) { i++; }
-            else if (strcmp(argv[i], "--notes") == 0 && i + 1 < argc) notes = argv[++i];
             else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) size_px = atoi(argv[++i]);
             else if (argv[i][0] != '-') {
                 if (!pos0[0]) pos0 = argv[i];
                 else if (!pos1[0]) pos1 = argv[i];
             }
-        }
-
-        if (strcmp(cmd, "publish") == 0 && pos0[0]) {
-            df_core_ctx_t core;
-            df_build_summary_t sum;
-            int ok;
-            df_core_init(&core, doom_root, mods_root, &diags);
-            ok = df_core_build_mod(&core, pos0, 0, &sum, &diags);
-            df_core_shutdown(&core);
-            if (json_out) {
-                df_jbuf_init(&jb);
-                df_jbuf_raw(&jb, "{\"ok\":");
-                df_jbuf_bool(&jb, ok);
-                df_jbuf_raw(&jb, ",\"command\":\"publish\",\"status\":\"staged_offline\",\"mod_dir\":");
-                df_jbuf_str(&jb, pos0);
-                df_jbuf_raw(&jb, ",\"notes\":");
-                df_jbuf_str(&jb, notes);
-                df_jbuf_raw(&jb, ",\"build\":");
-                df_jbuf_append_build_obj(&jb, &sum);
-                df_jbuf_append_diag_fields(&jb, &diags);
-                df_jbuf_raw(&jb, "}");
-                printf("%s\n", jb.p ? jb.p : "{}");
-                df_jbuf_free(&jb);
-            } else if (ok) {
-                printf("publish preflight passed for %s (%s)\n", sum.id, sum.hash);
-            } else if (diags.count > 0) {
-                fprintf(stderr, "publish preflight failed: %s\n", diags.items[0].message);
-            }
-            df_diag_list_free(&diags);
-            return ok ? 0 : 1;
         }
 
         if (strcmp(cmd, "import") == 0) {

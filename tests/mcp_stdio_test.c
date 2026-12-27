@@ -276,17 +276,17 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 28 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 27 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[28] = {
-            "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
-            "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
-            "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload",
+        static const char *const k_expected_tools[27] = {
+            "project_init", "project_inspect", "project_patch", "project_undo", "project_save_as",
+            "asset_cook", "asset_convert", "mod_build", "mod_audit", "mod_sim",
+            "doomforge_episode_audit", "doomforge_sandbox",
             "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect",
             "doomforge_world_builder", "doomforge_compose_entity",
             "doomforge_code_intel", "doomforge_frontier_studio", "doomforge_deep_tune",
@@ -294,8 +294,8 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
             "mount_list", "mount_packages", "mount_catalog", "mount_import", "mount_build"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 28, "tools/list exposes all 28 tools");
-        for (kj = 0; kj < 28; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 27, "tools/list exposes all 27 tools");
+        for (kj = 0; kj < 27; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {
@@ -426,7 +426,7 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
     }
     df_json_free(resp);
 
-    /* 10. tools/call: project_inspect, asset_convert (dry_run), and live_reload */
+    /* 10. tools/call: project_inspect, asset_convert (dry_run), and project_save_as */
     df_jbuf_init(&req);
     df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/call\","
                       "\"params\":{\"name\":\"project_inspect\",\"arguments\":{\"path\":");
@@ -457,15 +457,27 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
     CHECK(res && df_json_bool(res, "isError", 1) == 0, "asset_convert dry_run isError == false");
     df_json_free(resp);
 
-    CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"tools/call\","
-                          "\"params\":{\"name\":\"live_reload\",\"arguments\":{\"pid\":999992,\"timeout_ms\":15}}}") == 1,
-          "sent tools/call live_reload");
-    resp = recv_fn(&child);
-    res = df_json_get(resp, "result");
-    CHECK(res && df_json_bool(res, "isError", 1) == 0, "live_reload isError == false");
-    df_json_free(resp);
+    {
+        char save_dst[1200];
+        snprintf(save_dst, sizeof(save_dst), "%s_saved_clean", mod_dir);
+        remove_tree_ascii(save_dst);
+        df_jbuf_init(&req);
+        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"tools/call\","
+                          "\"params\":{\"name\":\"project_save_as\",\"arguments\":{\"src_mod_dir\":");
+        df_jbuf_str(&req, mod_dir);
+        df_jbuf_raw(&req, ",\"dst_mod_dir\":");
+        df_jbuf_str(&req, save_dst);
+        df_jbuf_raw(&req, ",\"clean\":true}}}");
+        CHECK(send_fn(&child, req.p) == 1, "sent tools/call project_save_as");
+        df_jbuf_free(&req);
+        resp = recv_fn(&child);
+        res = df_json_get(resp, "result");
+        CHECK(res && df_json_bool(res, "isError", 1) == 0, "project_save_as isError == false");
+        df_json_free(resp);
+        remove_tree_ascii(save_dst);
+    }
 
-    /* 10b. tools/call: doomforge_sandbox, doomforge_live_reload, and doomforge_episode_audit */
+    /* 10b. tools/call: doomforge_sandbox and doomforge_episode_audit */
     {
         char sb_out[1200];
         char ep_dir[1200];
@@ -491,18 +503,6 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
         CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_sandbox isError == false");
         df_json_free(resp);
         DeleteFileA(sb_out);
-
-        df_jbuf_init(&req);
-        df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"tools/call\","
-                          "\"params\":{\"name\":\"doomforge_live_reload\",\"arguments\":{\"mod_dir\":");
-        df_jbuf_str(&req, mod_dir);
-        df_jbuf_raw(&req, ",\"pid\":999993,\"timeout_ms\":15}}}");
-        CHECK(send_fn(&child, req.p) == 1, "sent tools/call doomforge_live_reload");
-        df_jbuf_free(&req);
-        resp = recv_fn(&child);
-        res = df_json_get(resp, "result");
-        CHECK(res && df_json_bool(res, "isError", 1) == 0, "doomforge_live_reload isError == false");
-        df_json_free(resp);
 
         df_jbuf_init(&req);
         df_jbuf_raw(&req, "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"tools/call\","
