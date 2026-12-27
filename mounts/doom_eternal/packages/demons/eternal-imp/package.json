@@ -1,0 +1,73 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-imp",
+  "name": "Imp",
+  "description": "This Imp can throw a mean fastball. Keep moving.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/imp"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-imp/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-imp/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground",
+        "perch"
+      ],
+      "perch": {
+        "idle": {
+          "wall": "wallclimb_hangout/idle",
+          "ledge": "upright_hangout/idle"
+        },
+        "attack": {
+          "wall": "wallclimb_hangout/throw",
+          "ledge": "upright_hangout/throw"
+        },
+        "weapon": "weapon/ai/imp/fireball"
+      }
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/impcombat.decl",
+      "graph_evidence": "behaviors/imp/demon_imp selects imp in states/behaviors_combat.",
+      "spec": "doomforge/demons/eternal-imp/lua/imp_brain.lua",
+      "entry": "doomforge/demons/eternal-imp/lua/mod/imp.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

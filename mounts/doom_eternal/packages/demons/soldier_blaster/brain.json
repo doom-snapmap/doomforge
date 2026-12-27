@@ -1,0 +1,34 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "soldier_blaster",
+  "note": "the Soldier's script brain: entry file, library file, the Eternal decls its data modules are made from, and the modules the folder carries (read by doomforge.eternal.rules.brain.scripts and pack with --brain)",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {"soldier.lua": "mod/soldier.lua"},
+  "library": ["soldier_brain.lua"],
+  "positionings": "soldier_positionings.lua",
+  "generated": [
+    "plasmacombat.lua", "soldier_attackgraph.lua", "soldier_positioning.lua", "soldier_component.lua", "ai_tokens.lua",
+    "soldier_damagestates.lua",
+    "soldier_tags.lua", "soldier_fk.lua", "soldier_web.lua", "soldier_entity.lua", "soldier_behavior.lua",
+    "ai_monster_types.lua", "soldier_positionings.lua", "soldier_positionawareness.lua"
+  ],
+  "sources": [
+    {"output": "plasmacombat.lua", "candidates": ["aifsmmanager/states/aitypes/plasmacombat.decl"], "mode": "fsm", "rules": "FSM_UNIT_RULES"},
+    {"output": "soldier_attackgraph.lua", "candidates": ["attackgraph/ai/soldier_blaster.decl"], "mode": "raw", "rules": "ATTACKGRAPH_UNIT_RULES"},
+    {"output": "soldier_positioning.lua", "candidates": ["aipositioningparms/soldier_blaster/default.decl"], "mode": "raw", "rules": "POSITIONING_UNIT_RULES"},
+    {"output": "soldier_component.lua", "candidates": ["aicomponent_prototypes/aicomponent/soldier_blaster.decl"], "mode": "raw", "rules": null},
+    {"output": "soldier_damagestates.lua", "candidates": ["aidamagestategraph/monsters/soldier_blaster.decl"], "mode": "raw", "rules": null},
+    {"output": "soldier_paingraph.lua", "candidates": ["aipaingraph/soldier_blaster.decl"], "mode": "raw", "rules": null},
+    {"output": "ai_tokens.lua", "candidates": ["aiglobalsettings/default.decl"], "mode": "tokens", "rules": null},
+    {"output": "soldier_positionawareness.lua", "candidates": ["aicomponent_positionawareness/aicomponent/positionawareness/soldier_blaster/base.decl"], "mode": "raw", "rules": null},
+    {"output": "soldier_entity.lua", "candidates": ["entitydef/ai/fodder/soldier_blaster.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.actorConstants.footstepEffectTable", "edit.actorConstants.footstepEffectTable_Sprint",
+              "edit.actorConstants.footstepEffectTable_SlowWalk", "edit.aiEditable.spawnSettings.entranceAnimPath"]},
+    {"output": "soldier_behavior.lua", "candidates": ["aibehavior/behaviors/soldier_blaster/soldier_blaster.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.weaponUseBehaviors.recoilAnimAlias", "edit.animation.aliasRemappings"]}
+  ],
+  "tags": {"output": "soldier_tags.lua", "candidates": ["md6def/md6def/characters/monsters/soldier_blaster/base/soldier_blaster.md6.decl"]},
+  "fk": {"output": "soldier_fk.lua", "candidates": ["fkgraph/soldier_blaster.decl"]},
+  "web": {"output": "soldier_web.lua", "root": "animweb/characters/monsters/soldier_blaster",
+          "candidates": ["animweb/animweb/characters/monsters/soldier_blaster.decl"]}
+}

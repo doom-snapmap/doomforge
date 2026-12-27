@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-whiplash",
+  "name": "Whiplash",
+  "description": "The Whiplash slithers under your sights and sends a shock wave along the ground. Watch your feet.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/heavy/whiplash"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-whiplash/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-whiplash/closure.json",
+      "inventory": "sources:inventory.json",
+      "textures": "own-board"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/whiplash.decl",
+      "spec": "doomforge/demons/eternal-whiplash/lua/whiplash_brain.lua",
+      "entry": "doomforge/demons/eternal-whiplash/lua/mod/whiplash.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "tyrant",
+  "note": "the Tyrant's animation-layer sources: every Eternal decl and tag the layer is built from (read by doomforge.eternal.rules.animation.table; named by the recipe's animlayer_table)",
+  "md6def_sources": [
+    "md6def/characters/monsters/tyrant/base/tyrant.md6",
+    "md6def/characters/monsters/tyrant/gore/death/tyrant_gore.md6",
+    "md6def/characters/monsters/tyrant/gore/chainsaw/tyrant_cstorsohorizontal.md6",
+    "md6def/objects/weapons/ai/tyrant_rocket_base.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/tyrant/base/tyrant.md6",
+  "animweb": "animweb/characters/monsters/tyrant",
+  "mesh": "md6/characters/monsters/tyrant/base/assets/mesh/tyrant.md6mesh",
+  "decl_stem": "tyrant",
+  "pain_graph": "aipaingraph/tyrant",
+  "twitch_pain": "twitchpain/twitchpain/tyrant",
+  "voiceover": "aivoiceover/tyrant",
+  "editor": {
+    "md6def": "characters/monsters/tyrant/base/tyrant_snapeditor.md6",
+    "animweb": "snapmap/demons/tyrant_snapeditor",
+    "idle_clip": "md6/characters/monsters/tyrant/base/motion/combat/idle_01.md6anim"
+  },
+  "skeleton_filter": "/tyrant/",
+  "engine_tags": [
+    ["aimassist_head", {"parent": "head_part01_md"}],
+    ["aimassist_body", {"parent": "spine_part04_md"}],
+    ["target_origin", {"parent": "origin"}],
+    ["fx_arm_left", {"parent": "arm_lower_lf"}],
+    ["fx_arm_right", {"parent": "arm_lower_rt"}],
+    ["focus_aim_precise", {"copy": "rocket"}],
+    ["focus_look_precise", {"copy": "focus_look"}],
+    ["focus_aim_walking", {"copy": "rocket"}],
+    ["focus_aim_idle", {"copy": "rocket"}],
+    ["fx_chest", {"parent": "spine_part04_md"}],
+    ["arm_lower_chunk_lf_base", {"parent": "arm_lower_lf"}]
+  ],
+  "engine_tags_note": {
+    "focus_aim_walking/focus_aim_idle": "Eternal fkgraph effectors with tag 'rocket'; 2016 looks an effector's tag up in _info, and 'rocket' is only in the weapon attachment prop, so each effector names an _info copy of it",
+    "fx_chest": "TRANSLATION: Eternal's Tyrant md6Def defines no fx_chest (only the player md6Defs do), so its plasma-stun light starts at the feet; the chest tag is placed on the TORSO aim joint (spine_part04_md) with no offset",
+    "arm_lower_chunk_lf_base": "The gun wound's gore spray names the severed forearm tag. Eternal defines it on the death model, and the corresponding joint on the Tyrant is arm_lower_lf (as gun_destructable)."
+  },
+  "engine_tags_by_md6def": {
+    "md6def/objects/weapons/ai/tyrant_rocket_base.md6": [
+      ["muzzle_3rd", {"copy": "muzzle"}],
+      ["rocket", {"copy": "muzzle"}]
+    ],
+    "md6def/characters/monsters/tyrant/gore/death/tyrant_gore.md6": [
+      ["fx_ai_on_fire", {"parent": "spine_part03_md"}]
+    ]
+  },
+  "engine_tags_by_md6def_note": {
+    "muzzle_3rd": "TRANSLATION: no Eternal md6Def defines muzzle_3rd; it is the engine-reserved name of a weapon's third-person muzzle. The Tyrant's rocket launch point is its 'rocket' tag (the weapon is attached there), which is the weapon model's own origin: the weapon md6Def's muzzle tag (0 0 0, parent origin). muzzle_3rd is therefore a copy of muzzle",
+    "rocket": "Eternal's fx item rocket_thurst names 'rocket'; on the weapon entity it resolved nowhere (the tag is the owner's attachment point). Same point as muzzle: the weapon origin",
+    "fx_ai_on_fire": "Eternal's tyrant_gore md6Def lacks it (its fx resolve at the origin there); the Tyrant md6Def puts it on spine_part03_md, which the gore model's ribs_low_sigdeath tag also uses"
+  }
+}

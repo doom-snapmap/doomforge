@@ -1,0 +1,200 @@
+{
+ "family": "mods/soldier/soldier",
+ "square": 1,
+ "quality": 30,
+ "note": "Every lit Soldier surface its Base body kit draws (doomforge.eternal.rules.model.kits), at its DOOM Eternal resolution: rect w, h = the albedo image's size. kind picks the stock demon program (body skinvmtr, wound skinvmtrwounds). emissive_colour is the material's surfaceemissivecolor (the eyes' 0, 0.18, 0.18); a material whose bloommaskmap is Eternal's black constant (body, armor, head, legs) has no emissive here although a _e image ships. head and gore are template/boss_character (MATERIAL_IS_MULTILAYER): the bake draws Eternal's blend of their layers (doomforge/eternal/rules/board/multilayer.py). sockets is the gore-sock material the Soldier mesh names (soldier_chaingunner_gore, Eternal's own binding: the blaster entity remaps none). cs and gore take Eternal's flat specular and smoothness (flatspec_60, smoothness_10). The hair is template/hair, off the board: the stage draws it on 2016's own hair programs (hairprez, hairnew, hairblending, hairshadow) with its albedo and alpha test, its anisotropic shading and its shift mask (doomforge.eternal.rules.board.hair).",
+ "open": [],
+ "materials": [
+  {
+   "name": "body",
+   "material": "models/monsters/soldier/soldier_blaster_body",
+   "kind": "body",
+   "rect": [
+    0,
+    0,
+    2048,
+    2048
+   ],
+   "albedo": "blaster_body_albedo.png",
+   "normal": "blaster_body_normal.png",
+   "specular": "blaster_body_specular.png",
+   "smoothness": "blaster_body_smoothness.png",
+   "sss": "blaster_body_sss.png"
+  },
+  {
+   "name": "armor",
+   "material": "models/monsters/soldier/soldier_blaster_armor",
+   "kind": "body",
+   "rect": [
+    2160,
+    0,
+    2048,
+    2048
+   ],
+   "albedo": "blaster_armor_albedo.png",
+   "normal": "blaster_armor_normal.png",
+   "specular": "blaster_armor_specular.png",
+   "smoothness": "blaster_armor_smoothness.png"
+  },
+  {
+   "name": "gun",
+   "material": "models/monsters/soldier/soldier_blaster_gun",
+   "kind": "body",
+   "rect": [
+    0,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "blaster_gun_albedo.png",
+   "normal": "blaster_gun_normal.png",
+   "specular": "blaster_gun_specular.png",
+   "smoothness": "blaster_gun_smoothness.png",
+   "emissive": [
+    [
+     "blaster_gun_emissive.png",
+     "srgb"
+    ]
+   ]
+  },
+  {
+   "name": "head",
+   "material": "models/monsters/soldier/soldier_blaster_head",
+   "kind": "body",
+   "rect": [
+    1080,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "blaster_head_albedo.png",
+   "normal": "blaster_head_normal.png",
+   "specular": "blaster_head_specular.png",
+   "smoothness": "blaster_head_smoothness.png",
+   "sss": "blaster_head_sss.png"
+  },
+  {
+   "name": "legs",
+   "material": "models/monsters/soldier/soldier_blaster_legs",
+   "kind": "body",
+   "rect": [
+    2160,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "blaster_legs_albedo.png",
+   "normal": "blaster_legs_normal.png",
+   "specular": "blaster_legs_specular.png",
+   "smoothness": "blaster_legs_smoothness.png",
+   "sss": "blaster_legs_sss.png"
+  },
+  {
+   "name": "eyes",
+   "material": "models/monsters/soldier/soldier_eyes",
+   "kind": "body",
+   "rect": [
+    3240,
+    2160,
+    512,
+    512
+   ],
+   "albedo": "eyes_albedo.png",
+   "normal": "eyes_normal.png",
+   "emissive": [
+    [
+     "eyes_emissive.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    0.0,
+    0.180392,
+    0.180392
+   ]
+  },
+  {
+   "name": "gore",
+   "material": "models/monsters/soldier/soldier_gore",
+   "kind": "wound",
+   "rect": [
+    0,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "gore_albedo.png",
+   "normal": "gore_normal.png",
+   "sss": "gore_sss.png",
+   "blood": "gore_blood.png"
+  },
+  {
+   "name": "cs",
+   "material": "models/monsters/soldier/soldier_cs",
+   "kind": "wound",
+   "rect": [
+    1080,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "cs_albedo.png",
+   "normal": "cs_normal.png",
+   "blood": "cs_blood.png"
+  },
+  {
+   "name": "sockets",
+   "material": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore",
+   "kind": "wound",
+   "rect": [
+    2160,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "sockets_albedo.png",
+   "normal": "sockets_normal.png",
+   "specular": "sockets_specular.png",
+   "smoothness": "sockets_smoothness.png",
+   "sss": "sockets_sss.png"
+  },
+  {
+   "name": "gorekit",
+   "material": "models/monsters/gorekit/gorekit",
+   "kind": "wound",
+   "rect": [
+    3240,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "gorekit_albedo.png",
+   "normal": "gorekit_normal.png",
+   "specular": "gorekit_specular.png",
+   "smoothness": "gorekit_smoothness.png",
+   "sss": "gorekit_sss.png"
+  }
+ ],
+ "sources": [
+  {
+   "prefix": "models/monsters/soldier/soldier_",
+   "parts": "blaster_armor,blaster_body,blaster_gun,blaster_head,blaster_legs,cs,gore"
+  },
+  {
+   "prefix": "models/monsters/gorekit/",
+   "parts": "gorekit"
+  },
+  {
+   "images": {
+    "eyes_albedo": "models/monsters/soldier/soldier_eyes.tga$bc3srgb$streamed",
+    "eyes_normal": "models/monsters/soldier/soldier_eyes_n.tga$bc5$streamed",
+    "eyes_emissive": "models/monsters/soldier/soldier_eyes_e.tga$bc1srgb$streamed",
+    "sockets_albedo": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore.tga$streamed$mtlkind=albedo",
+    "sockets_normal": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore_n.tga$streamed$mtlkind=normal",
+    "sockets_specular": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore_s.tga$streamed$mtlkind=specular",
+    "sockets_smoothness": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore_g.tga$smoothnessnormal=models/monsters/soldier_chaingunner/soldier_chaingunner_gore_n.tga$streamed$mtlkind=smoothness",
+    "sockets_sss": "models/monsters/soldier_chaingunner/soldier_chaingunner_gore_sss.tga$streamed$mtlkind=sssmask"
+   }
+  }
+ ]
+}

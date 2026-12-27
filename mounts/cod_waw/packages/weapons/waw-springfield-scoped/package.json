@@ -1,0 +1,67 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-springfield-scoped",
+  "name": "Scoped Springfield",
+  "description": "Long-range sniper rifle equipped with classic American crosshair optics.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common"
+    ],
+    "zone": "mak",
+    "patches": [],
+    "weapon": "springfield_scoped",
+    "variants": [],
+    "hands": "viewmodel_usa_raider_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "springfield_scoped": {
+        "tile": "springfield_scoped",
+        "title": "Scoped Springfield"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

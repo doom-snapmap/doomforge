@@ -1,0 +1,61 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-chaingunner",
+  "name": "Chaingunner",
+  "description": "The Chaingunner keeps his shield up and his gun spinning. Try a grenade behind him.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/soldier_chaingun"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-chaingunner/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-chaingunner/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ],
+      "legs": "the clips' own legs: 2016's two-bone solve does not reproduce them (its median clip 180 degrees over at the thigh), so the leg rig is not carried (emit report leg_rig)"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/soldier_chaingun.decl",
+      "spec": "doomforge/demons/eternal-chaingunner/lua/chaingunner_brain.lua",
+      "entry": "doomforge/demons/eternal-chaingunner/lua/mod/chaingunner.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

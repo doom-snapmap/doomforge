@@ -1,0 +1,52 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "cosmic-cacodemon",
+  "name": "Cosmic Cacodemon",
+  "description": "A monstrous hybrid Cacodemon with an exposed brain and trailing tentacles. Its psionic eye locks on from afar, and its appetite hasn't shrunk a bit.",
+  "source": {
+    "game": "doom-the-dark-ages",
+    "entity": "ai/heavy/cacodemon",
+    "resource_group": "game/sp/m10_cosmic_b/m10_cosmic_b"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "open",
+      "provider": "emit"
+    },
+    "motion": {
+      "status": "open",
+      "provider": "emit",
+      "locomotion": [
+        "fly"
+      ]
+    },
+    "voice": {
+      "status": "open",
+      "provider": "emit"
+    },
+    "combat": {
+      "status": "open",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "open",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "open",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "open",
+      "provider": "emit"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": "doomforge.mount.v1",
+  "id": "doom_eternal",
+  "title": "DOOM Eternal",
+  "engine": "idTech 7",
+  "source_game_id": "doom-eternal",
+  "native_kind": "eternal",
+  "adapter": "mounts.doom_eternal.eternal.source",
+  "description": "DOOM Eternal IDCL v12 containers, BIM v21 textures, UI catalog, demons, and weapons.",
+  "aliases": [
+    "eternal",
+    "doom-eternal"
+  ],
+  "env_vars": [
+    "ETERNAL_INSTALL",
+    "ETERNAL_ROOT"
+  ],
+  "local_path_vars": [
+    "ETERNAL_INSTALL"
+  ],
+  "steam_app_ids": [
+    782330
+  ],
+  "signatures": [
+    "DOOMEternalx64vk.exe",
+    "base/gameresources.resources"
+  ],
+  "codec_notes": [
+    "oo2core_8_win64.dll (runtime-loaded from your own install)"
+  ],
+  "supports_ui_catalog": true
+}

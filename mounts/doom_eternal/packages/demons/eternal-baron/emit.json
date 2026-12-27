@@ -1,0 +1,141 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-baron",
+  "inventory": "sources:inventory.json",
+  "name": "Baron of Hell",
+  "description": "The Baron of Hell from DOOM Eternal.",
+  "non_inventory_damage": [
+    "damage/ai/baron/projectile",
+    "damage/ai/baron/projectile_king",
+    "damage/ai/baron/projectile_splash",
+    "damage/ai/baron/projectile_king_splash"
+  ],
+  "string_keys": {
+    "name": "baron_name",
+    "desc": "baron_desc",
+    "toybox": "baron_toybox"
+  },
+  "strings": {
+    "baron_name": "Baron of Hell",
+    "baron_desc": "The Baron of Hell brings two flaming blades to a gunfight. Keep your distance and watch for fireballs.",
+    "baron_toybox": "The Baron of Hell brings two flaming blades to a gunfight. Keep your distance and watch for fireballs."
+  },
+  "skeletons": [
+    "md6/characters/monsters/baron/base/assets/mesh/baron.md6skl",
+    "md6/characters/monsters/baron/gore/chainsaw/assets/mesh/baron_cstorsohorizontal.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/baron/base/assets/mesh/baron.md6mesh",
+    "md6/characters/monsters/baron/gore/chainsaw/assets/mesh/baron_cstorsohorizontal.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "baron.md6": {
+      "mesh": "md6/characters/monsters/baron/base/assets/mesh/baron.md6mesh"
+    },
+    "baron_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/baron/gore/chainsaw/assets/mesh/baron_cstorsohorizontal.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/superheavy/baron",
+  "entity": {
+    "entitydef": "ai/demon/baron",
+    "model": "characters/monsters/baron/base/baron.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/baron",
+    "toybox": "demons/baron_enc",
+    "encounter": "single_baron",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips",
+      "AIMPOINT_TORSO": "Spine1",
+      "AIMPOINT_HEAD": "head"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "baron",
+    "bank": "baron"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "materials": {
+      "models/monsters/baron/baron_fbg": {"kind": "gib"},
+      "models/monsters/baron/baron_nuggets": {"kind": "gib"},
+      "models/monsters/baron/baron_cs": {"kind": "wound"},
+      "models/monsters/baron/baron_face_wound": {"kind": "wound"},
+      "models/monsters/baron/baron_gore": {"kind": "wound"},
+      "models/monsters/baron/baron_wounds": {"kind": "wound"}
+    },
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-baron/emit.json"
+      },
+      "contrib": "cache:baron_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-baron/brain.json"
+    ],
+    "folder": "cache:baron_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-baron/animation.json"
+}

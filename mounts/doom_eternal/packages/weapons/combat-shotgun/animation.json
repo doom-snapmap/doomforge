@@ -1,0 +1,44 @@
+{
+  "schema": "doomforge.weapon-animation.v1",
+  "owner": "combat-shotgun",
+  "hands_base_md6": "player/fp_hands.md6",
+  "hands_skeleton": "md6/player/human/base/assets/mesh/marine.md6skl",
+  "attach_tag": "right_hand",
+  "parent_joint": "righthandattach",
+  "weapon_models": {
+    "first_person": {
+      "md6def": "objects/weapons/combat_shotgun/shotgun.md6",
+      "source_md6def": "md6def/objects/weapons/shotguns/shotgun.md6",
+      "mesh": "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6mesh",
+      "skeleton": "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6skl"
+    },
+    "third_person": {
+      "md6def": "objects/weapons/combat_shotgun/shotgun_3p.md6",
+      "source_md6def": "md6def/objects/weapons/shotguns/shotgun_3p.md6",
+      "mesh": "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6mesh",
+      "skeleton": "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6skl"
+    },
+    "sticky_ammo": {
+      "md6def": "objects/weapons/combat_shotgun/shotgun_poprocket_ammo.md6",
+      "source_md6def": "md6def/objects/weapons/shotguns/shotgun_poprocket_ammo.md6",
+      "mesh": "md6/objects/weapons/shotguns/shotgun_poprocket_ammo/assets/mesh/shotgun_poprocket_ammo.md6mesh",
+      "skeleton": "md6/objects/weapons/shotguns/shotgun_poprocket_ammo/assets/mesh/shotgun_poprocket_ammo.md6skl"
+    }
+  },
+  "hands_subweb": {
+    "source_animweb": "animweb/player/fp_hands",
+    "source_subweb": "shotgun",
+    "variants": [
+      {
+        "name": "eternal_combat_shotgun_sticky",
+        "mod_index": 2,
+        "description": "Sticky Bombs (WEAPON_MOD_SELECT_2)"
+      },
+      {
+        "name": "eternal_combat_shotgun_fullauto",
+        "mod_index": 1,
+        "description": "Full Auto (WEAPON_MOD_SELECT_1)"
+      }
+    ]
+  }
+}

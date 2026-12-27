@@ -1,0 +1,141 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "arachnotron",
+  "inventory": "sources:inventory.json",
+  "author_references": {
+    "non_inventory_damage": [
+      "damage/ai/arachnotron/grenade",
+      "damage/ai/arachnotron/grenade_splash"
+    ]
+  },
+  "name": "Arachnotron",
+  "description": "The DOOM Eternal Arachnotron, converted for DOOM 2016: its own mesh, skeleton, animation set, textures, voice, gore and brain.",
+  "string_keys": {
+    "name": "arachnotron_name",
+    "desc": "arachnotron_desc",
+    "toybox": "arachnotron_toybox"
+  },
+  "strings": {
+    "arachnotron_name": "Arachnotron",
+    "arachnotron_desc": "The Arachnotron from DOOM Eternal: its own model, skeleton and animations.",
+    "arachnotron_toybox": "The Arachnotron packs a turret and a grenade launcher. All that and legs, too."
+  },
+  "skeletons": [
+    "md6/characters/monsters/arachnotron/base/assets/mesh/arachnotron.md6skl",
+    "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_cshorizontal.md6skl",
+    "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_csvertical.md6skl",
+    "md6/objects/props/arachnotron_grenade/base/assets/mesh/arachnotron_grenade.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/arachnotron/base/assets/mesh/arachnotron.md6mesh",
+    "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_cshorizontal.md6mesh",
+    "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_csvertical.md6mesh",
+    "md6/objects/props/arachnotron_grenade/base/assets/mesh/arachnotron_grenade.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "arachnotron.md6": {
+      "mesh": "md6/characters/monsters/arachnotron/base/assets/mesh/arachnotron.md6mesh"
+    },
+    "arachnotron_cshorizontal.md6": {
+      "mesh": "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_cshorizontal.md6mesh"
+    },
+    "arachnotron_csvertical.md6": {
+      "mesh": "md6/characters/monsters/arachnotron/gore/chainsaw/assets/mesh/arachnotron_csvertical.md6mesh"
+    },
+    "arachnotron_grenade.md6": {
+      "mesh": "md6/objects/props/arachnotron_grenade/base/assets/mesh/arachnotron_grenade.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/arachnotron",
+  "entity": {
+    "entitydef": "ai/demon/arachnotron",
+    "model": "characters/monsters/arachnotron/base/arachnotron.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/arachnotron",
+    "toybox": "demons/arachnotron_enc",
+    "encounter": "single_arachnotron",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "brain_part01_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "arachnotron",
+    "bank": "arachnotron"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/arachnotron/animation.json",
+  "sound": {"trims": {"1213002874": -13.55, "3414193464": 6.72, "3858746980": 4.4, "1812909925": 4.4, "default": -3.84}, "codec": "adpcm", "extra_events": [], "vgmstream": "tools/sound/bin/vgmstream-cli.exe", "note": "trims: the platform's per Eternal bus dB calibration (the same table every Eternal demon takes; work/TY7/calibration.json); the bank is sound/soundbanks/pc/<salt>_<slots.bank>.bnk"},
+  "vt": {"layout": "doomforge/demons/arachnotron/board.json", "renderers": ["vulkan", "opengl"], "psnr": 25.0, "fallback_max": 128, "wounds": ["wounds", "face_wounds", "glorykill", "cs"], "bloomscale": 1.0, "note": "one board for this demon: family mods/<salt>/arachnotron; every material's kind, emissive colour and scale are in the layout"},
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/arachnotron/emit.json"
+      },
+      "contrib": "cache:arachnotron_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/arachnotron/brain.json"
+    ],
+    "folder": "cache:arachnotron_scripts",
+    "note": "the brain: scripts/arachnotron.lua and scripts/lib/*.lua; the generated modules are converted Eternal decls, so the folder is outside the repository"
+  },
+  "known_open": [
+    {
+      "what": "entity.size is not written here: the emit takes the Eternal clipModelInfo size (1.5 x 1.5 x 2 m) at 52.4934 units per metre (79 x 79 x 105); not checked against the 2016 capsule rules",
+      "slot": "live check with the real body"
+    },
+    {
+      "what": "entity names (ai/demon/arachnotron, snapmaps/placeablesnapaiencounter/arachnotron, demons/arachnotron_enc, single_arachnotron): by analogy with the Tyrant",
+      "slot": "authoring"
+    },
+    {
+      "what": "animlayer engine_tags: aimassist_head on head_part01_md, aimassist_body on brain_part01_md, focus_*_precise as copies of focus_aim and focus_look; the Tyrant's fx_arm_left and fx_arm_right have no Arachnotron counterpart and are omitted",
+      "slot": "authoring (targeting decl's tag names, once the decl generator exists)"
+    },
+    {
+      "what": "the grenade lob and the projectile dodge: Eternal's classes are stubs (Shared_CanThrowProjectile, idShared_ThrowProjectile, Shared_ShouldDeflectProjectile)",
+      "slot": "R-AR1 gaps G1, G2"
+    },
+    {
+      "what": "aim_points: Eternal has no aim point list; the three joints are an authoring choice (the chassis root, the brain, the head)",
+      "slot": "live check (other actors aiming at it)"
+    }
+  ]
+}

@@ -1,0 +1,535 @@
+{
+  "family": "mods/marauder/marauder",
+  "square": 1,
+  "quality": 30,
+  "materials": [
+    {
+      "name": "supershotgun_marauder_base",
+      "material": "art/weapons/supershotgun/supershotgun_marauder_base",
+      "kind": "gun",
+      "surfacetype": "surftype_metal",
+      "albedo": "8c59e1a5c0d2dc335baa1487b8592578813ce6d3a15d734ac18e504ab36c7ba6.png",
+      "normal": "e058eabcf7f40f1cded001a7925f103489e3cef71ffb15210c081cf75fca57f6.png",
+      "specular": "24774f517844b76eadd6f66ea4ba766e438e98768983824a8a272a24fef1e5d4.png",
+      "smoothness": "9ec49dfcec32711ab715f6c1964758b48b61e529030427e82e57d1a456dfa8cf.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "rect": [
+        0,
+        0,
+        4096,
+        4096
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "gorekit",
+      "material": "models/monsters/gorekit/gorekit",
+      "kind": "wound",
+      "albedo": "36cc41bd46b16453f8aa0ae360826403bb2babf8e56d1de0d1f830edcb8878e8.png",
+      "normal": "7ebb435d9c82c0dc5e7c4fea94fe4607efb25271c585ee207b1cb1e8eecf2418.png",
+      "specular": "fe4968e2853db304a1407df435033b1559b7d426d4aacfcb13e63ac05ecd2b7d.png",
+      "smoothness": "a6c239bcae867b2aebb90fa3cc4daedf59faff35c19a1730a8d75f3ad404a8de.png",
+      "sss": "abf48e427e528e51e294a604ac0ce2d316e47accd54fc5ca28f53cb847af56fe.png",
+      "rect": [
+        10680,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "armor_arm",
+      "material": "models/monsters/marauder/marauder_armor_arm",
+      "kind": "body",
+      "albedo": "47270eacaa6a7f38ec9cdb97448f76b897d4fd0e04d2169d384bfdea7882a9d6.png",
+      "normal": "2749cfc81c4335656654b806476db1090b48bfa2b84b43fc1305513973fc1ea1.png",
+      "specular": "e78afeaa58d5486bebb507456743a4ba2c6e61673c1a34f77505321bd631ffc9.png",
+      "smoothness": "5c0e5cf0264d0414d73f57b3637760e5a9a37a9f3fdffe5bef8d30c839a101aa.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        11760,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "armor_body",
+      "material": "models/monsters/marauder/marauder_armor_body",
+      "kind": "body",
+      "albedo": "27af18b1f9678c14ad4c0dbaf8dea3bee3a307e3710d8849edbdb073c4b8103a.png",
+      "normal": "9d1d1053a57542d953a49d08ebb3217b02d2735bbee2784c362e5bca0a3ae1be.png",
+      "specular": "7f22a4789b3c144157aa7b97b5fa7466fac549e29b08884ebc76b6c699493333.png",
+      "smoothness": "c40de015e3d9e09cf423eb26036c003cbf95e7213fb5583e20d3c7c85ca72f4d.png",
+      "emissive": [
+        [
+          "b6bf68a23cef42abbfcf61d826c9244b22f768d1cf7b108214a6f9e1a7ad94df.png",
+          "srgb"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 14.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        4200,
+        0,
+        2048,
+        2048
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "axe",
+      "material": "models/monsters/marauder/marauder_axe",
+      "kind": "gun",
+      "surfacetype": "surftype_metal",
+      "albedo": "1179dc03bfcf852f882179158f665fbe6fefaf2c897c2c524d5cc4066bb0a218.png",
+      "normal": "0198f432a8150a533831f21bcb968d74f596de7e6c93f18b574b0429519262bd.png",
+      "specular": "67a1fff8e004fe3293234700294de58b86995019682bb11b6829ae7cd6523717.png",
+      "smoothness": "33256170ab1e30afd43af2a9e4692f56d6a43f2628941c3992773d0567df4aac.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "rect": [
+        12840,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "belt",
+      "material": "models/monsters/marauder/marauder_belt",
+      "kind": "body",
+      "albedo": "5f1b3cb47f58166cf18d521840fcbca31d0054cd40bf48aa7d18b91f74b7fec1.png",
+      "normal": "bd4edb98c397ab9095d2cbdf42c37477613ce6d52eafff8ec9bc6762f6cab14a.png",
+      "specular": "499fb8ac0ae6021af47fa1e383a7ea640bbe820d84d4ebfaa8256ce8dd0839f4.png",
+      "smoothness": "d0acaef2c29718082f75420bd074ac346d63e304ff75578388e3b2737fa03127.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 29.7910004,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        16080,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "body",
+      "material": "models/monsters/marauder/marauder_body",
+      "kind": "body",
+      "albedo": "b5feca21be0fcf14af07d6c9179dc3169eb00c9bc2429f9ba66d4397d0d0b040.png",
+      "normal": "2dd1340f4cf4edf4846731f2d05c1cd3b4ac1a4ba25ba141354eb7d7e8c45cf7.png",
+      "specular": "49fbc75734e571ef0ff2dfe6ffe0cd7757bd4be4f12c9a5ac1dbe36f77d88214.png",
+      "smoothness": "6d0acd0a85d684491f0e1c9501bb046e8fb86cd9075c652b1c78e2848f36fd85.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "9320f940bf02d0f86e38f760398bc59aaf148abe779df16d379d17551e5d0409.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        6360,
+        0,
+        2048,
+        2048
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "eyes",
+      "material": "models/monsters/marauder/marauder_eyes",
+      "kind": "body",
+      "albedo": "0c1f597be10a1931e26d4cb842b6fbc9d8e9bae2b8d99b97e70bda8e63b53072.png",
+      "normal": "2aa714bd38dd2e8cee6dc04e79e298fa9af0155fd566ca4069be573dbcc70f29.png",
+      "specular": "5265a65e3bbe5fe3cce8d1bb2b267b35bb9da99b0422bacd11ac0ac31db96791.png",
+      "smoothness": "6540a7b0a512d8eb48d1dec1ad2845d40ed7790281aa4529656a9cc936612365.png",
+      "emissive": [
+        [
+          "a5ed5ef4b4826ca6bce6499c15e11d62bcefe49d7a8eccd58da5847ad11c2d34.png",
+          "srgb"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.8823530077934265,
+        0.14117646217346191
+      ],
+      "bloomscale": 3.0,
+      "rect": [
+        24240,
+        0,
+        256,
+        256
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "head",
+      "material": "models/monsters/marauder/marauder_head",
+      "kind": "body",
+      "albedo": "adbf97eb51a70a8233efd742d6284336d7d6fb6cf453b90012066628efb47509.png",
+      "normal": "0b8c4154dd567f470e81fa66b94b4c14a959897290315339756f3542ac4046da.png",
+      "specular": "e3b022244847e93da5edd09bc84130e932a2a16d50183cbd540fa0e1a89ace5d.png",
+      "smoothness": "e8412571dd5421bdd4f536f58c8d0aacd7ef58571fd6808661a9d41bf1a05c3e.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "15f77cec258c5bf4529509af696ac72dbd4b45989d4aa28649afa0600add4969.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        17160,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "legs",
+      "material": "models/monsters/marauder/marauder_legs",
+      "kind": "body",
+      "albedo": "48d7aa1b88d5f5197e62b2037d2a29dfac03545381f9764a3f680eefe41ce37b.png",
+      "normal": "4069a43309d5f8c174c0f522d35ae208e0681645fcc7504fe3adce144bbb3396.png",
+      "specular": "c9dabe23e227273adcdac2234cf71151b131e416a13ed93c76edda03142d7f29.png",
+      "smoothness": "afb007b4bcf5112cd24d57e99d15d905713743b31ac424c3eb26257107489ea7.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 29.7910004,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        18240,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "mask",
+      "material": "models/monsters/marauder/marauder_mask",
+      "kind": "body",
+      "albedo": "3e1a28dc555a6e60b86e843019ecd07e217ffa0413f327502f340c7d836a2cd8.png",
+      "normal": "badd785d740e1bc5008487fdde16d83e9d8041b83a2c743f76c601f661dd962c.png",
+      "specular": "397359d60fb8d9afa373dd43a03eb42404c23c7346d6979fc3a8d8cffba35399.png",
+      "smoothness": "dbb16704a77381825f2b0e4bef3b48378f4ec52646bc69cd9d0637ac15f68b0a.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        19320,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "skirt",
+      "material": "models/monsters/marauder/marauder_skirt",
+      "kind": "body",
+      "albedo": "fc34dcb47a203e4ceff8d9b1f8259b3fd6943b65ebc453910225a2bc9c94429f.png",
+      "normal": "8e723b0b2fca387fddb76644d5b318063a530d256ea066bcd62b3d8293d66680.png",
+      "specular": "6de23d0248961989158fd1e9cc49eb2faa4070eb094f3a874be3f07b99c34ed1.png",
+      "smoothness": "b035752d3b9912ddd830d2e5deec92fd7440ed5da0b2198188e42aecfcf4037c.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 29.7910004,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85.png",
+      "rect": [
+        20400,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "nuggets",
+      "material": "models/monsters/generic_nuggets/nuggets",
+      "kind": "gib",
+      "albedo": "698450f6c22a3f84edb41373485f51faf4a13217ddc215fe50a86f716211c950.png",
+      "normal": "a48a19ca30086b3dba5c2eb7703ff7a770cd736b5e4327021247c84f1f4225fe.png",
+      "specular": "e43f112290a2c1b6118551bbdeaf2fc5ac9565d27e771f8dab0020654cc4e334.png",
+      "smoothness": "3e2529a13f182ff0faa8cd7ebbf9cb90cdbca5de68722ed9ee98f78a806a9a01.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.047058798372745514,
+        0.0
+      ],
+      "bloomscale": 2.0,
+      "sss": "0cf8b1d1670993548fc054ceb1b474d7d99c988ab6ad9a7cfde6bcad1b8a8678.png",
+      "blood": "8517b1a38b506d16da15b8e555ba02332b4dc4c96c85fe9ae85b39055526d105.png",
+      "rect": [
+        23640,
+        0,
+        512,
+        512
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "cs",
+      "material": "models/monsters/marauder/marauder_cs",
+      "kind": "wound",
+      "albedo": "8f71aeb7bd0e7f685789defb9facd0281cbd76e8afb54ecbdeb82c0c3ced7e89.png",
+      "normal": "1d976052624fae95adfa8e1de3d4bb888929d71a67114cb91b4486746e57205f.png",
+      "specular": "f0e60a7f977648f34a64d8fab5f11dc7b60886e3b5626af5650f2437766d9e92.png",
+      "smoothness": "cd0ca80391fff70ef0280087701ed5a894987d5abcd8a039b80c2019559d8e4a.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3.png",
+      "blood": "e14420c67f573382817d7b0af2c5c5f1f08fb3bf6ffcdbb60a6acea92844006d.png",
+      "rect": [
+        21480,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    },
+    {
+      "name": "wounds",
+      "material": "models/monsters/marauder/marauder_wounds",
+      "kind": "wound",
+      "albedo": "df7fb9811d8e79fe2b0ad5cd06b145f0ad50f5e15d030c5118822be4c3c1a1bd.png",
+      "normal": "4f71c82e59eff6b8f5497155a32421c2e7258adca9879ad4f9edbc77e764e94f.png",
+      "specular": "f0e60a7f977648f34a64d8fab5f11dc7b60886e3b5626af5650f2437766d9e92.png",
+      "smoothness": "534cbe7cf268bb864c7533d9aac048168f24c774eea83ad7214ee0124fbc802e.png",
+      "emissive": [
+        [
+          "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3.png",
+          "linear"
+        ]
+      ],
+      "emissive_colour": [
+        0.9999999403953552,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "bloomscale": 1.0,
+      "sss": "4874f54e05a380022023d2712f2df4ed6240a906b5f9d139eed5b45b4f7c4fa0.png",
+      "blood": "204a62bb9995ade39f3f378708f9c55290ef431803db4b521643fad6e70f1359.png",
+      "rect": [
+        22560,
+        0,
+        1024,
+        1024
+      ],
+      "place": true,
+      "square": 1
+    }
+  ],
+  "sources": [
+    {
+      "images": {
+        "8c59e1a5c0d2dc335baa1487b8592578813ce6d3a15d734ac18e504ab36c7ba6": "art/weapons/supershotgun/supershotgun_marauder_base.tga$streamed$mtlkind=albedo",
+        "e058eabcf7f40f1cded001a7925f103489e3cef71ffb15210c081cf75fca57f6": "art/weapons/supershotgun/supershotgun_marauder_base_n.tga$streamed$mtlkind=normal",
+        "24774f517844b76eadd6f66ea4ba766e438e98768983824a8a272a24fef1e5d4": "art/weapons/supershotgun/supershotgun_marauder_base_s.tga$streamed$mtlkind=specular",
+        "9ec49dfcec32711ab715f6c1964758b48b61e529030427e82e57d1a456dfa8cf": "art/weapons/supershotgun/supershotgun_marauder_base_g.tga$smoothnessnormal=art/weapons/supershotgun/supershotgun_marauder_base_n.tga$streamed$mtlkind=smoothness",
+        "560853ebfce60af2f2ee9f820d42ef034d234138fd645e85febe0357f2269ec3": "textures/system/constant_color/black_noalpha.tga$bc4$streamed$mtlkind=bloommask",
+        "746fd44865c09bbb8f7b9e1ef5017b82c85bbad41cb22a61349134c828490fd3": "textures/system/constant_color/white.tga$streamed$mtlkind=sssmask",
+        "36cc41bd46b16453f8aa0ae360826403bb2babf8e56d1de0d1f830edcb8878e8": "models/monsters/gorekit/gorekit.tga$streamed$mtlkind=albedo",
+        "7ebb435d9c82c0dc5e7c4fea94fe4607efb25271c585ee207b1cb1e8eecf2418": "models/monsters/gorekit/gorekit_n.tga$streamed$mtlkind=normal",
+        "fe4968e2853db304a1407df435033b1559b7d426d4aacfcb13e63ac05ecd2b7d": "models/monsters/gorekit/gorekit_s.tga$streamed$mtlkind=specular",
+        "a6c239bcae867b2aebb90fa3cc4daedf59faff35c19a1730a8d75f3ad404a8de": "models/monsters/gorekit/gorekit_g.tga$smoothnessnormal=models/monsters/gorekit/gorekit_n.tga$streamed$mtlkind=smoothness",
+        "abf48e427e528e51e294a604ac0ce2d316e47accd54fc5ca28f53cb847af56fe": "models/monsters/gorekit/gorekit_sss.tga$streamed$mtlkind=sssmask",
+        "f02a6b3ce55d87d760a7d63addef5ae76517af81950292758a5227a34e38bb85": "textures/system/constant_color/black_noalpha.tga$bc3$streamed",
+        "47270eacaa6a7f38ec9cdb97448f76b897d4fd0e04d2169d384bfdea7882a9d6": "models/monsters/marauder/marauder_armor_arm.tga$streamed$mtlkind=albedo",
+        "2749cfc81c4335656654b806476db1090b48bfa2b84b43fc1305513973fc1ea1": "models/monsters/marauder/marauder_armor_arm_n.tga$streamed$mtlkind=normal",
+        "e78afeaa58d5486bebb507456743a4ba2c6e61673c1a34f77505321bd631ffc9": "models/monsters/marauder/marauder_armor_arm_s.tga$streamed$mtlkind=specular",
+        "5c0e5cf0264d0414d73f57b3637760e5a9a37a9f3fdffe5bef8d30c839a101aa": "models/monsters/marauder/marauder_armor_arm_g.tga$smoothnessnormal=models/monsters/marauder/marauder_armor_arm_n.tga$streamed$mtlkind=smoothness",
+        "27af18b1f9678c14ad4c0dbaf8dea3bee3a307e3710d8849edbdb073c4b8103a": "models/monsters/marauder/marauder_armor_body.tga$streamed$mtlkind=albedo",
+        "9d1d1053a57542d953a49d08ebb3217b02d2735bbee2784c362e5bca0a3ae1be": "models/monsters/marauder/marauder_armor_body_n.tga$streamed$mtlkind=normal",
+        "7f22a4789b3c144157aa7b97b5fa7466fac549e29b08884ebc76b6c699493333": "models/monsters/marauder/marauder_armor_body_s.tga$streamed$mtlkind=specular",
+        "c40de015e3d9e09cf423eb26036c003cbf95e7213fb5583e20d3c7c85ca72f4d": "models/monsters/marauder/marauder_armor_body_g.tga$smoothnessnormal=models/monsters/marauder/marauder_armor_body_n.tga$streamed$mtlkind=smoothness",
+        "b6bf68a23cef42abbfcf61d826c9244b22f768d1cf7b108214a6f9e1a7ad94df": "models/monsters/marauder/marauder_armor_body_e.tga$bc1srgb$streamed$mtlkind=bloommask",
+        "1179dc03bfcf852f882179158f665fbe6fefaf2c897c2c524d5cc4066bb0a218": "models/monsters/marauder/marauder_axe.tga$streamed$mtlkind=albedo",
+        "0198f432a8150a533831f21bcb968d74f596de7e6c93f18b574b0429519262bd": "models/monsters/marauder/marauder_axe_n.tga$streamed$mtlkind=normal",
+        "67a1fff8e004fe3293234700294de58b86995019682bb11b6829ae7cd6523717": "models/monsters/marauder/marauder_axe_s.tga$streamed$mtlkind=specular",
+        "33256170ab1e30afd43af2a9e4692f56d6a43f2628941c3992773d0567df4aac": "models/monsters/marauder/marauder_axe_g.tga$smoothnessnormal=models/monsters/marauder/marauder_axe_n.tga$streamed$mtlkind=smoothness",
+        "5f1b3cb47f58166cf18d521840fcbca31d0054cd40bf48aa7d18b91f74b7fec1": "models/monsters/marauder/marauder_belt.tga$streamed$mtlkind=albedo",
+        "bd4edb98c397ab9095d2cbdf42c37477613ce6d52eafff8ec9bc6762f6cab14a": "models/monsters/marauder/marauder_belt_n.tga$streamed$mtlkind=normal",
+        "499fb8ac0ae6021af47fa1e383a7ea640bbe820d84d4ebfaa8256ce8dd0839f4": "models/monsters/marauder/marauder_belt_s.tga$streamed$mtlkind=specular",
+        "d0acaef2c29718082f75420bd074ac346d63e304ff75578388e3b2737fa03127": "models/monsters/marauder/marauder_belt_g.tga$smoothnessnormal=models/monsters/marauder/marauder_belt_n.tga$streamed$mtlkind=smoothness",
+        "b5feca21be0fcf14af07d6c9179dc3169eb00c9bc2429f9ba66d4397d0d0b040": "models/monsters/marauder/marauder_body.tga$streamed$mtlkind=albedo",
+        "2dd1340f4cf4edf4846731f2d05c1cd3b4ac1a4ba25ba141354eb7d7e8c45cf7": "models/monsters/marauder/marauder_body_n.tga$streamed$mtlkind=normal",
+        "49fbc75734e571ef0ff2dfe6ffe0cd7757bd4be4f12c9a5ac1dbe36f77d88214": "models/monsters/marauder/marauder_body_s.tga$streamed$mtlkind=specular",
+        "6d0acd0a85d684491f0e1c9501bb046e8fb86cd9075c652b1c78e2848f36fd85": "models/monsters/marauder/marauder_body_g.tga$smoothnessnormal=models/monsters/marauder/marauder_body_n.tga$streamed$mtlkind=smoothness",
+        "9320f940bf02d0f86e38f760398bc59aaf148abe779df16d379d17551e5d0409": "models/monsters/marauder/marauder_body_sss.tga$streamed$mtlkind=sssmask",
+        "0c1f597be10a1931e26d4cb842b6fbc9d8e9bae2b8d99b97e70bda8e63b53072": "models/monsters/marauder/marauder_eyes.tga$bc3srgb$streamed",
+        "2aa714bd38dd2e8cee6dc04e79e298fa9af0155fd566ca4069be573dbcc70f29": "models/monsters/marauder/marauder_eyes_n.tga$bc5$streamed",
+        "5265a65e3bbe5fe3cce8d1bb2b267b35bb9da99b0422bacd11ac0ac31db96791": "models/monsters/marauder/marauder_eyes_s.tga$bc1srgb$streamed",
+        "6540a7b0a512d8eb48d1dec1ad2845d40ed7790281aa4529656a9cc936612365": "textures/system/pbr_ref/smoothness_6.tga$bc4$streamed",
+        "a5ed5ef4b4826ca6bce6499c15e11d62bcefe49d7a8eccd58da5847ad11c2d34": "models/monsters/marauder/marauder_eyes_e.tga$bc1srgb$streamed",
+        "adbf97eb51a70a8233efd742d6284336d7d6fb6cf453b90012066628efb47509": "models/monsters/marauder/marauder_head.tga$streamed$mtlkind=albedo",
+        "0b8c4154dd567f470e81fa66b94b4c14a959897290315339756f3542ac4046da": "models/monsters/marauder/marauder_head_n.tga$streamed$mtlkind=normal",
+        "e3b022244847e93da5edd09bc84130e932a2a16d50183cbd540fa0e1a89ace5d": "models/monsters/marauder/marauder_head_s.tga$streamed$mtlkind=specular",
+        "e8412571dd5421bdd4f536f58c8d0aacd7ef58571fd6808661a9d41bf1a05c3e": "models/monsters/marauder/marauder_head_g.tga$smoothnessnormal=models/monsters/marauder/marauder_head_n.tga$streamed$mtlkind=smoothness",
+        "15f77cec258c5bf4529509af696ac72dbd4b45989d4aa28649afa0600add4969": "models/monsters/marauder/marauder_head_sss.tga$streamed$mtlkind=sssmask",
+        "48d7aa1b88d5f5197e62b2037d2a29dfac03545381f9764a3f680eefe41ce37b": "models/monsters/marauder/marauder_legs.tga$streamed$mtlkind=albedo",
+        "4069a43309d5f8c174c0f522d35ae208e0681645fcc7504fe3adce144bbb3396": "models/monsters/marauder/marauder_legs_n.tga$streamed$mtlkind=normal",
+        "c9dabe23e227273adcdac2234cf71151b131e416a13ed93c76edda03142d7f29": "models/monsters/marauder/marauder_legs_s.tga$streamed$mtlkind=specular",
+        "afb007b4bcf5112cd24d57e99d15d905713743b31ac424c3eb26257107489ea7": "models/monsters/marauder/marauder_legs_g.tga$smoothnessnormal=models/monsters/marauder/marauder_legs_n.tga$streamed$mtlkind=smoothness",
+        "3e1a28dc555a6e60b86e843019ecd07e217ffa0413f327502f340c7d836a2cd8": "models/monsters/marauder/marauder_mask.tga$streamed$mtlkind=albedo",
+        "badd785d740e1bc5008487fdde16d83e9d8041b83a2c743f76c601f661dd962c": "models/monsters/marauder/marauder_mask_n.tga$streamed$mtlkind=normal",
+        "397359d60fb8d9afa373dd43a03eb42404c23c7346d6979fc3a8d8cffba35399": "models/monsters/marauder/marauder_mask_s.tga$streamed$mtlkind=specular",
+        "dbb16704a77381825f2b0e4bef3b48378f4ec52646bc69cd9d0637ac15f68b0a": "models/monsters/marauder/marauder_mask_g.tga$smoothnessnormal=models/monsters/marauder/marauder_mask_n.tga$streamed$mtlkind=smoothness",
+        "fc34dcb47a203e4ceff8d9b1f8259b3fd6943b65ebc453910225a2bc9c94429f": "models/monsters/marauder/marauder_skirt.tga$streamed$mtlkind=albedo",
+        "8e723b0b2fca387fddb76644d5b318063a530d256ea066bcd62b3d8293d66680": "models/monsters/marauder/marauder_skirt_n.tga$streamed$mtlkind=normal",
+        "6de23d0248961989158fd1e9cc49eb2faa4070eb094f3a874be3f07b99c34ed1": "models/monsters/marauder/marauder_skirt_s.tga$streamed$mtlkind=specular",
+        "b035752d3b9912ddd830d2e5deec92fd7440ed5da0b2198188e42aecfcf4037c": "models/monsters/marauder/marauder_skirt_g.tga$smoothnessnormal=models/monsters/marauder/marauder_skirt_n.tga$streamed$mtlkind=smoothness",
+        "698450f6c22a3f84edb41373485f51faf4a13217ddc215fe50a86f716211c950": "models/monsters/generic_nuggets/nuggets.tga$streamed$mtlkind=albedo",
+        "a48a19ca30086b3dba5c2eb7703ff7a770cd736b5e4327021247c84f1f4225fe": "models/monsters/generic_nuggets/nuggets_n.tga$streamed$mtlkind=normal",
+        "e43f112290a2c1b6118551bbdeaf2fc5ac9565d27e771f8dab0020654cc4e334": "textures/system/specular/flatspec_44.tga$streamed$mtlkind=specular",
+        "3e2529a13f182ff0faa8cd7ebbf9cb90cdbca5de68722ed9ee98f78a806a9a01": "models/monsters/generic_nuggets/nuggets_g.tga$smoothnessnormal=models/monsters/generic_nuggets/nuggets_n.tga$streamed$mtlkind=smoothness",
+        "0cf8b1d1670993548fc054ceb1b474d7d99c988ab6ad9a7cfde6bcad1b8a8678": "models/monsters/prowler/prowler_nuggets.tga$streamed$mtlkind=sssmask",
+        "8517b1a38b506d16da15b8e555ba02332b4dc4c96c85fe9ae85b39055526d105": "models/monsters/generic_nuggets/nuggets_blood.tga$bc3srgb$streamed",
+        "8f71aeb7bd0e7f685789defb9facd0281cbd76e8afb54ecbdeb82c0c3ced7e89": "models/monsters/marauder/marauder_cs.tga$streamed$mtlkind=albedo",
+        "1d976052624fae95adfa8e1de3d4bb888929d71a67114cb91b4486746e57205f": "models/monsters/marauder/marauder_cs_n.tga$streamed$mtlkind=normal",
+        "f0e60a7f977648f34a64d8fab5f11dc7b60886e3b5626af5650f2437766d9e92": "textures/system/specular/flatspec_60.tga$streamed$mtlkind=specular",
+        "cd0ca80391fff70ef0280087701ed5a894987d5abcd8a039b80c2019559d8e4a": "textures/system/specular/flatspec_155.tga$smoothnessnormal=models/monsters/marauder/marauder_cs_n.tga$streamed$mtlkind=smoothness",
+        "e14420c67f573382817d7b0af2c5c5f1f08fb3bf6ffcdbb60a6acea92844006d": "models/monsters/marauder/marauder_cs_blood.tga$bc7srgb$streamed",
+        "df7fb9811d8e79fe2b0ad5cd06b145f0ad50f5e15d030c5118822be4c3c1a1bd": "models/monsters/marauder/marauder_wounds.tga$streamed$mtlkind=albedo",
+        "4f71c82e59eff6b8f5497155a32421c2e7258adca9879ad4f9edbc77e764e94f": "models/monsters/marauder/marauder_wounds_n.tga$streamed$mtlkind=normal",
+        "534cbe7cf268bb864c7533d9aac048168f24c774eea83ad7214ee0124fbc802e": "textures/system/specular/flatspec_155.tga$smoothnessnormal=models/monsters/marauder/marauder_wounds_n.tga$streamed$mtlkind=smoothness",
+        "4874f54e05a380022023d2712f2df4ed6240a906b5f9d139eed5b45b4f7c4fa0": "models/monsters/marauder/marauder_wounds_sss.tga$streamed$mtlkind=sssmask",
+        "204a62bb9995ade39f3f378708f9c55290ef431803db4b521643fad6e70f1359": "models/monsters/marauder/marauder_wounds_blood.tga$bc7srgb$streamed"
+      }
+    }
+  ]
+}

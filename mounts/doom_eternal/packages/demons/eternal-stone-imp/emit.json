@@ -1,0 +1,227 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-stone-imp",
+  "inventory": "sources:inventory.json",
+  "name": "Stone Imp",
+  "description": "A Stone Imp is tough to crack. Watch out when it starts to spin.",
+  "string_keys": {
+    "name": "imp_stone_name",
+    "desc": "imp_stone_desc",
+    "toybox": "imp_stone_toybox"
+  },
+  "strings": {
+    "imp_stone_name": "Stone Imp",
+    "imp_stone_desc": "A Stone Imp is tough to crack. Watch out when it starts to spin.",
+    "imp_stone_toybox": "A Stone Imp is tough to crack. Watch out when it starts to spin."
+  },
+  "skeletons": [
+    "md6/characters/monsters/imp/base/assets/mesh/imp.md6skl",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsorighttoleft.md6skl",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsovertical.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/imp/base/assets/mesh/imp.md6mesh",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsorighttoleft.md6mesh",
+    "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsovertical.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "imp.md6": {
+      "mesh": "md6/characters/monsters/imp/base/assets/mesh/imp.md6mesh"
+    },
+    "imp_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsohorizontal.md6mesh"
+    },
+    "imp_cstorsolefttoright.md6": {
+      "mesh": "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsolefttoright.md6mesh"
+    },
+    "imp_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsorighttoleft.md6mesh"
+    },
+    "imp_cstorsovertical.md6": {
+      "mesh": "md6/characters/monsters/imp/gore/chainsaw/assets/mesh/imp_cstorsovertical.md6mesh"
+    },
+    "imp_stone.md6": {
+      "mesh": "md6/characters/monsters/imp/base/assets/mesh/imp.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/fodder/imp_stone",
+  "entity": {
+    "entitydef": "ai/demon/imp_stone",
+    "model": "characters/monsters/imp_stone/base/imp_stone.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/imp_stone",
+    "toybox": "demons/imp_stone_enc",
+    "encounter": "single_imp_stone",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips",
+      "AIMPOINT_TORSO": "Spine3",
+      "AIMPOINT_HEAD": "head"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "imp_stone",
+    "bank": "imp_stone"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-stone-imp/animation.json",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe",
+    "clip_event_fallbacks": {
+      "play_gore_blood_explosion_glory_switch": "play_glory_gore_blood_spray_big",
+      "play_gore_gib_explosion_glory_switch": "play_glory_large_gore_explosion",
+      "play_sfx_bone_snap_switch": "play_glory_gore_bone_snap",
+      "play_gore_large_explosoin": "play_gore_large_explosion",
+      "play_imp_attack_pain": "play_monster_imp_hurt",
+      "play_imp_attack_pain_glory": "play_monster_imp_hurt_glory_kill",
+      "play_imp_breathe": "play_monster_imp_breathe",
+      "play_imp_chatter": "play_monster_imp_chatter",
+      "play_imp_alert": "play_monster_imp_reinforcement",
+      "play_imp_alert_loud": "play_monster_imp_reinforcement",
+      "play_imp_call": "play_imp_trill"
+    }
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/imp/imp_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/imp/imp_wounds": {
+        "kind": "wound"
+      },
+      "models/monsters/imp/imp_cs": {
+        "kind": "wound"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-stone-imp/emit.json"
+      },
+      "contrib": "cache:imp_stone_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-stone-imp/brain.json"
+    ],
+    "folder": "cache:imp_stone_scripts"
+  },
+  "known_open": [],
+  "gore_mask_order": "parent_then_children",
+  "weapon_damage_aliases": {
+    "damage/firearm/12_gauge_full_auto": [
+      "damage/zion/firearm/sp/12_gauge_burst"
+    ],
+    "damage/firearm/12_gauge_full_auto_ammo_giveback": [
+      "damage/zion/firearm/sp/12_gauge_burst_mastery"
+    ],
+    "damage/firearm/pop_rocket_splash": [
+      "damage/zion/firearm/sp/pop_rocket_splash",
+      "damage/zion/firearm/sp/pop_rocket_splash_larger_explosion"
+    ],
+    "damage/firearm/12_gauge_double": [
+      "damage/zion/firearm/sp/12_gauge_double",
+      "damage/zion/firearm/sp/12_gauge_double_mastery"
+    ],
+    "damage/firearm/chaingun": [
+      "damage/zion/firearm/sp/chaingun",
+      "damage/zion/firearm/sp/chaingun_gatling",
+      "damage/zion/firearm/sp/chaingun_gatling_mastery",
+      "damage/zion/firearm/sp/chaingun_gatling_mastery_full_spin"
+    ],
+    "damage/firearm/chaingun_turret": [
+      "damage/zion/firearm/sp/chaingun_turret"
+    ],
+    "damage/firearm/plasma_rifle_secondary_aoe": [
+      "damage/zion/firearm/sp/plasma_rifle_secondary_aoe"
+    ],
+    "damage/firearm/gauss_rifle_cylindrical": [
+      "damage/zion/firearm/sp/gauss_rifle_cylindrical"
+    ],
+    "damage/firearm/gauss_rifle_ballista": [],
+    "damage/firearm/gauss_rifle_ballista_splash_larger_explosion": [],
+    "damage/firearm/rocket_launcher": [
+      "damage/zion/firearm/sp/rocket_launcher"
+    ],
+    "damage/firearm/rocket_launcher_splash": [
+      "damage/zion/firearm/sp/rocket_launcher_splash"
+    ],
+    "damage/firearm/rocket_launcher_lockon": [
+      "damage/zion/firearm/sp/rocket_launcher_lockon"
+    ],
+    "damage/firearm/rocket_launcher_lockon_splash": [
+      "damage/zion/firearm/sp/rocket_launcher_lockon_splash"
+    ],
+    "damage/firearm/bfg_charge_sphere_arc": [
+      "damage/zion/firearm/sp/bfg_charge_sphere_arc"
+    ],
+    "damage/firearm/bfg_charge_sphere_arc_splash": [
+      "damage/zion/firearm/sp/bfg_charge_sphere_arc_splash"
+    ],
+    "damage/firearm/bfg_charge_sphere_arc_zapping": [
+      "damage/zion/firearm/sp/bfg_charge_sphere_arc_zapping"
+    ],
+    "damage/firearm/unmaykr": [],
+    "damage/firearm/equipment_flame_belch": [],
+    "damage/firearm/equipment_flame_belch_dot": [],
+    "damage/melee/hammer_slam_aoe_super": []
+  }
+}

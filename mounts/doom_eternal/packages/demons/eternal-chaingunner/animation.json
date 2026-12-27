@@ -1,0 +1,41 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-chaingunner",
+  "md6def_sources": [
+    "md6def/characters/monsters/soldier_chaingunner/base/soldier_chaingunner.md6",
+    "md6def/characters/monsters/soldier_chaingunner/gore/chainsaw/soldier_chaingunner_cstorsohorizontal.md6",
+    "md6def/characters/monsters/soldier_chaingunner/gore/chainsaw/soldier_chaingunner_cstorsolefttoright.md6",
+    "md6def/characters/monsters/soldier_chaingunner/gore/chainsaw/soldier_chaingunner_cstorsorighttoleft.md6",
+    "md6def/objects/weapons/ai/soldier_blaster_rifle.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/soldier_chaingunner/base/soldier_chaingunner.md6",
+  "animweb": "animweb/characters/monsters/soldier_chaingun",
+  "mesh": "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+  "decl_stem": "soldier_chaingun",
+  "pain_graph": "aipaingraph/soldier_chaingun",
+  "twitch_pain": "twitchpain/twitchpain/soldier_chaingun",
+  "inherited_voiceovers": ["soldier_blaster", "soldier_shield"],
+  "voiceover": "aivoiceover/soldier_chaingun",
+  "editor": {
+    "md6def": "characters/monsters/soldier_chaingunner/base/soldier_chaingunner_snapeditor.md6",
+    "animweb": "snapmap/demons/soldier_chaingunner_snapeditor",
+    "idle_clip": "md6/characters/monsters/soldier_shield/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/soldier_blaster/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ]
+  ],
+  "script_commands": [
+    "ae_showShieldAttachment",
+    "ae_hideShieldAttachment",
+    "ae_rechargeShield",
+    "ae_aIPullTrigger",
+    "ae_aIReleaseTrigger"
+  ],
+  "interrupt_node": "stagger/shield_blown"
+}

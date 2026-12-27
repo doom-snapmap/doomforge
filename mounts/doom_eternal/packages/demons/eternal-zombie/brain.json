@@ -1,0 +1,114 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-zombie",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "zombie.lua": "mod/zombie.lua"
+  },
+  "library": [
+    "zombie_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua"
+  ],
+  "generated": [
+    "zombie_combat.lua",
+    "zombie_attackgraph.lua",
+    "zombie_damagestates.lua",
+    "ai_tokens.lua",
+    "zombie_entity.lua",
+    "zombie_behavior.lua",
+    "ai_monster_types.lua",
+    "zombie_tags.lua",
+    "zombie_fk.lua",
+    "zombie_web.lua"
+  ],
+  "sources": [
+    {
+      "output": "zombie_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/zombiecombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "zombie_behavior.lua"
+    },
+    {
+      "output": "zombie_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/zombie_tier_1.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "zombie_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/zombie.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "zombie_paingraph.lua",
+      "candidates": [
+        "aipaingraph/zombie_tier_1.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "zombie_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/zombie_tier_1.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "zombie_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/zombie/tier_1.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "zombie_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/zombie_tier1/base/zombie_tier1.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "zombie_fk.lua",
+    "candidates": [
+      "fkgraph/zombie_tier_1.decl"
+    ]
+  },
+  "web": {
+    "output": "zombie_web.lua",
+    "root": "animweb/characters/monsters/zombie_tier_1",
+    "candidates": [
+      "animweb/animweb/characters/monsters/zombie_tier_1.decl"
+    ]
+  }
+}

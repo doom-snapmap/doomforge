@@ -1,0 +1,130 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "soldier_blaster",
+  "inventory": "sources:inventory.json",
+  "author_references": {
+    "wound_kits": {
+      "folder": "wounds/soldier_blaster",
+      "models": "characters/monsters/soldier_blaster",
+      "optional_suffixes": [
+        "_csverticala",
+        "_csverticalb"
+      ]
+    },
+    "inherited_fx_tags": {
+      "characters/monsters/soldier_shield/gore/chainsaw/soldier_shield_cstorsohorizontal.md6": [
+        "fx_torso_top",
+        "fx_torso_bottom"
+      ]
+    }
+  },
+  "name": "Soldier",
+  "description": "The DOOM Eternal Soldier (the blaster soldier), converted for DOOM 2016: its own mesh, skeleton, animation set, textures, voice, gore and brain.",
+  "string_keys": {
+    "name": "soldier_name",
+    "desc": "soldier_desc",
+    "toybox": "soldier_toybox"
+  },
+  "strings": {
+    "soldier_name": "Soldier",
+    "soldier_desc": "The Soldier from DOOM Eternal.",
+    "soldier_toybox": "The Soldier fires a blaster in short bursts. Take cover between salutes."
+  },
+  "skeletons": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "soldier_blaster.md6": {
+      "mesh": "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh"
+    },
+    "soldier_blaster_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6mesh"
+    },
+    "soldier_blaster_cstorsolefttoright.md6": {
+      "mesh": "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6mesh"
+    },
+    "soldier_blaster_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/fodder/soldier",
+  "entity": {
+    "entitydef": "ai/demon/soldier",
+    "model": "characters/monsters/soldier_blaster/base/soldier_blaster.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/soldier",
+    "toybox": "demons/soldier_enc",
+    "encounter": "single_soldier",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "soldier",
+    "bank": "soldier"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/soldier_blaster/animation.json",
+  "sound": {"trims": {"1213002874": -13.55, "3414193464": 6.72, "3858746980": 4.4, "1812909925": 4.4, "default": -3.84}, "codec": "adpcm", "extra_events": [], "vgmstream": "tools/sound/bin/vgmstream-cli.exe", "note": "trims: the platform's per Eternal bus dB calibration (the same table every Eternal demon takes; work/TY7/calibration.json); the bank is sound/soundbanks/pc/<salt>_<slots.bank>.bnk"},
+  "vt": {"layout": "doomforge/demons/soldier_blaster/board.json", "renderers": ["vulkan", "opengl"], "psnr": 25.0, "fallback_max": 128, "wounds": ["wounds"], "bloomscale": 1.0, "note": "one board for this demon: family mods/<salt>/soldier"},
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/soldier_blaster/emit.json"
+      },
+      "contrib": "cache:soldier_blaster_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/soldier_blaster/brain.json"
+    ],
+    "folder": "cache:soldier_blaster_scripts",
+    "note": "the brain: scripts/soldier.lua and scripts/lib/*.lua; the generated modules are converted Eternal decls, so the folder is outside the repository"
+  },
+  "known_open": []
+}

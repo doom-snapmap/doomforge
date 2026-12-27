@@ -1,0 +1,62 @@
+# DOOM 3 Weapons for SnapMap
+
+The `doom3-weapons` pack contains twelve weapons from the original Doom 3 single-player campaign, including fists and the flashlight, plus the three weapons from Resurrection of Evil. The PDA is excluded. In SnapMap, each weapon has its own **DOOM 3** entry in the Weapons category. A placed pickup points to private weapon, ammo, damage, projectile and model definitions. A stock weapon keeps its own family.
+
+Press **R** to reload with the default SnapMap keyboard layout. The pack also accepts the normal reload button and requests a reload when the magazine empties. The reload animation controls when rounds move from the reserve into the magazine. Hold Shift while moving to sprint. Secondary fire stays in hipfire.
+
+Equipping a pickup installs its crosshair and lower-right display independently of the player's skin. The two counts are loaded rounds and reserve. The BFG adds charge cells, the grenade shows its remaining fuse and the Soul Cube shows progress toward five kills. Switching away releases this weapon's claims on the stock reticle and weapon panel. The host sends changed magazine and special state to the owning client. A newly equipped full grenade pool starts with the pickup quantity (five). Later refills and holsters preserve the pool. This rule also applies if a map explicitly gives a full pool before first use.
+
+## Resurrection of Evil
+
+- **Double Barrel Shotgun** fires both shells together and reloads after a shot. The retail script fires eight pellets in a narrow ellipse and twelve in a wider one. SnapMap tracks the double barrel's reserve independently.
+- **Grabber** catches an incoming projectile or grabs a light target under the reticle while you hold primary fire. Aim and release to throw it. After three seconds the Grabber launches a caught projectile or drops a held object. Allow one second to recharge.
+- **Artifact** spends one soul for 15 seconds of Helltime. The second power tier adds Berserk and the third adds invulnerability. The HUD tracks up to three charges. Kill enemies while carrying it or approach a corpse with the Artifact equipped to collect a soul. Each victim counts once. The default is three charges and tier three. Override `starting_charges` (0?3) and `power_tier` (1?3) in the weapon properties before first use, or change the defaults in [the package](../weapons/doom3-artifact/package.json) before emitting. Powers continue through weapon switches and clear on death, expiry and map end.
+
+## Build offline
+
+Use the primary research checkout's Python environment from the root of the research worktree. The source reader uses the original PC edition's `base/pak000.pk4` and subsequent numbered patches. The full pack also needs `d3xp/pak000.pk4`. Each expansion package mounts that layer over the base archives. Base-only package builds still work with just the originals. The optional BFG inventory test reads `DOOM3_BFG_INSTALL`. Set `DOOM3_INSTALL` in the environment or local path map if Doom 3 and DOOM 2016 are in separate Steam libraries. No source game install is modified.
+
+Use a Snapmap+ checkout with `hud.weapon_hud`, `player_skins` support and the server hook `on.weapon_projectile`. It reports only shots carrying this mod's projectile declarations. The hook provides the handle for the grenade fuse, BFG beams and Soul Cube guidance. An older installed backend will not run the pack correctly. The following commands assume the two isolated worktrees sit next to each other under the primary checkout's `.claude/worktrees/`.
+
+```powershell
+$py = (Resolve-Path ../../../.venv/Scripts/python.exe).Path
+$env:SNAPMAP_SDK_LUA = (Resolve-Path ../sp-d3-dlc-weapons/src/sdk/lua).Path
+$env:SNAPHAK_PRODUCT_ROOT = (Resolve-Path ../sp-d3-dlc-weapons).Path
+& $py -m doomforge emit doom3-weapons
+& $py -m doomforge gate doom3-weapons
+```
+
+The gate uses the repository's Lua 5.4 host and that product checkout's `tests/obj/served_cli.exe` and `tests/obj/parity_test.exe`. If the native tools need rebuilding, run `& ../sp-d3-dlc-weapons/tests/run-tests.ps1 -Only served_cli,parity_test` from the same PowerShell session before running the gate.
+
+The mod, `.emit.json` and `.gate.json` go to the main research checkout's ignored `.local/doomforge/mods/` folder. Keep the folder's `mod.json` on rebuild to preserve its salt. Neither emit nor gate installs files into the game, launches it or uses the network.
+
+The matching Snapmap+ development build consists of `build/XINPUT1_4.dll` and `build/webview/snapmap-plus-ui.dll` in the product worktree. Build the pair together with that checkout's `build.ps1`. Its UI build needs the WebView2 SDK in the local build cache for offline use.
+
+For a single weapon use its package ID from [the manifest](../weapons/doom3-weapons.mod.json). For example, `doomforge extract doom3-shotgun` captures its source definitions, scripts, meshes and clips in the private object store. Emitting reads the mounted archives directly, including materials, images and sound samples.
+
+## Player skin and weapon motion
+
+The pack adds **DOOM 3 Marine** to the Player Skin picker. The selected skin supplies the player's arms for all fifteen weapons. The module key is `mods/<salt>/player_skins/doom3_marine`. A map can use the skin independently of the weapon pickups. Each weapon's entry script owns its weapon, tile, spawner and both pickup entities. Only these entries require `scripts/lib/doom3_weapon.lua`. An individual weapon build leaves the player's skin selection alone.
+
+- **Tree 0** plays the player's 91-joint Marine clips. [The MD5 adapter](hands.py) identifies the limbs, including grouped fingers, and converts authored poses into camera coordinates. For forward grips with shoulders closer to eye height than half the Marine's bind shoulder drop, it lowers the shoulder to bind height at idle. The same offset applies to the shoulder and elbow hint in every clip, preserving the wrist targets. [The shared retargeter](../doom2016/weapon/retarget.py) measures palm and finger axes on both rigs. It solves each shoulder inside the arm's reach, measures elbow swivel against the zero-pole solve and writes wrist targets and 30 finger rotations. A source hand below the camera follows its animation. A missing arm stays bent below the camera. The chaingun has no arms. The chainsaw's rigid left grip is estimated from the corresponding fist vertices.
+- **Tree 1** keeps weapon parts and their original joint hierarchy. Its attachment and both wrist targets follow the same decoded stock tracks on jumps, falls and landings. The fists have an empty mesh with a melee trace and two punch actions. The host keeps its normal melee and equipment actions. The legacy combined-viewmodel mode requires `custom_hands_only=True`.
+- [The Marine writer](marine.py) fits the machinegun's two individually rigged arms and the multiplayer Marine's armor and helmet to the corresponding stock bind poses. The first-person model inherits `player/fp_hands.md6` and carries all 68 props, including a repeated entry. The body inherits `player/mp/tp_body_mp.md6` and keeps all 56 effective props. The skin references the game's existing Marine and MP skeletons. No stock skeleton is redistributed.
+
+## What the conversion preserves
+
+- The [MD5 renderer](https://github.com/id-Software/DOOM-3/blob/master/neo/renderer/Model_md5.cpp) and [animation code](https://github.com/id-Software/DOOM-3/blob/master/neo/game/anim/Anim.cpp) define the skin and motion conventions. The adapter reads parent-relative channels and one local point per weight, recovers a common bind frame for multi-joint vertices, and applies the model definition's visual offset. It maps one source inch to 4/3 target units. The mount uses the stock right attachment. [View framing](models.py) moves the entire rig forward by a third of its reference depth for the change from 4:3 to 16:9. The reference is the farther of the visible grips and half the bore depth. This is a fixed composition chosen for 90 degrees. The bore and ejection tags retain animated translation and cancel the idle joint rotation.
+- Weapon definitions supply clip counts, pickup ammo, single-player damage, pellet count, spread and projectile speed. Source scripts give fire and reload timing. The shotgun fires 13 pellets and reloads two shells per insert. The chaingun winds up for 0.4 seconds and fires every seven 16 ms simulation ticks. Damage uses one factor of three for direct hits, splash and special damage. This preserves integer ratios and approximates the geometric mean health ratio (3.45) across seven shared demons. Individual enemy health ratios range from 1.15 to 10, so kill times vary by target.
+- [Weapon.cpp](https://github.com/id-Software/DOOM-3/blob/master/neo/game/Weapon.cpp) and [Projectile.cpp](https://github.com/id-Software/DOOM-3/blob/master/neo/game/Projectile.cpp) inform the Lua rules. The BFG charges for two seconds, allows half a second of grace, caps its power at the remaining cells and pulses every 333 ms. Grenades keep time spent cooking against the three-second fuse. The Soul Cube charges on five kills and seeks a visible demon. Local weapon effects use converted nonmusical sound samples.
+- The [image programs](https://github.com/id-Software/DOOM-3/blob/master/neo/renderer/Image_program.cpp) inform height-to-normal conversion. The [sound parser](https://github.com/id-Software/DOOM-3/blob/master/neo/sound/snd_shader.cpp) supplies the sound shader conventions. Source art and audio come from the user's archives. No game files belong in Git.
+
+## Evidence and remaining differences
+
+The gate reads back the meshes, pickup surfaces, clips, images, sound bank, weapon graph and source archive checksums. It checks the emitted files against their hashes, runs the product's declaration and Lua API checks, composes both stock hands graphs, compares asset serving in seven simulated modes, and runs the generated entries under scripted input in Lua. These are offline checks. They do not establish in-game appearance, playback, damage timing or co-op behavior.
+
+For each first-person action clip, the gate compares the positions of the converted vertices against the original MD5 weight points at every authored frame. It decodes the target mesh, inverse binds and animation tracks from disk. The regression limit is 0.25 DOOM 2016 units. The chaingun holds its first firing pose and has a separate check for the rotating barrel. See `pose_checks` in the gate report for the worst clip per weapon and `members`, `materials` and `sound` in the emit report for the exact bindings and omissions.
+
+The hands gate reconstructs both native two-bone jobs on every decoded frame, including borrowed motion. It checks the mount, wrist position (under 0.01 target units), wrist rotation (under 0.5 degrees), elbow planes, finger directions and finite unit rotations. The skin gate reads back the draw palettes, packed weights, UVs, images, model references and ordered props. It measures foot and helmet placement against the stock MP bind, whose head joint is at z = 90.38. The helmet reaches z = 100.22.
+
+- Twenty shotgun vertices require reducing five influences to four. The third-person grip is inferred from the player aim or idle pose. Fists have a glove pickup and use the player's own third-person hands. Third-person motion follows the host player.
+- DOOM 2016 supplies muzzle and collision effects, recoil and the spread distribution. The adapter retains 26 conditional effect surfaces. Weapon events control their visibility and animated strips use their brightest cell. The flashlight combines its scrolling beam with a moving pool of light. Four weapon screens use source backgrounds and two live digit meshes. The combat cursor uses the retail cursor GUI's four layers. Selected alternate takes, scripted skin changes, source GUI interactions, debris and special power-up poses remain unmatched.
+- The target mixer approximates Doom 3 attenuation and variant selection. The Soul Cube uses a direct steering and return path and restores health in one step. BFG tracking uses visible demons and the stock beam renderer. A shot that impacts before the server queue drains can miss the scripted flight behavior. The host owns flight, damage and charge logic. Some presentation, including special attack hand actions and sounds, runs only for a local host. Simulated network tests cover the HUD contract. A two-machine session is still needed to measure remote presentation.

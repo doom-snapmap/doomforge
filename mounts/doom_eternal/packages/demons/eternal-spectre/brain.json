@@ -1,0 +1,149 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-spectre",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "spectre.lua": "mod/spectre.lua"
+  },
+  "library": [
+    "spectre_brain.lua",
+    "eternal_cloak.lua",
+    "eternal_charge.lua"
+  ],
+  "positionings": "spectre_positionings.lua",
+  "generated": [
+    "spectre_combat.lua",
+    "spectre_attackgraph.lua",
+    "spectre_positioning.lua",
+    "ai_tokens.lua",
+    "spectre_damagestates.lua",
+    "spectre_tags.lua",
+    "spectre_fk.lua",
+    "spectre_web.lua",
+    "spectre_entity.lua",
+    "spectre_behavior.lua",
+    "ai_monster_types.lua",
+    "spectre_positionings.lua",
+    "spectre_positionawareness.lua",
+    "spectre_charge.lua"
+  ],
+  "sources": [
+    {
+      "output": "spectre_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/pinkycombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "spectre_behavior.lua"
+    },
+    {
+      "output": "spectre_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/pinky.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "spectre_positioning.lua",
+      "candidates": [
+        "aipositioningparms/pinky/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "spectre_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/pinky_spectre.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "spectre_paingraph.lua",
+      "candidates": [
+        "aipaingraph/pinky.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "spectre_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/pinky/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "spectre_entity.lua",
+      "candidates": [
+        "entitydef/ai/heavy/pinky_spectre.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "spectre_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/pinky/spectre.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.isSpectre",
+        "edit.autoSphereModelTraces",
+        "edit.movementBehaviors.walkStateTurnRateConfigs"
+      ]
+    },
+    {
+      "output": "spectre_charge.lua",
+      "candidates": [
+        "aibehavior/behaviors/pinky/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.damageBehaviors.staggerLength_Vulnerable",
+        "edit.damageBehaviors.staggerLength"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "spectre_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/pinky/base/pinky.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "spectre_fk.lua",
+    "candidates": [
+      "fkgraph/pinky.decl"
+    ]
+  },
+  "web": {
+    "output": "spectre_web.lua",
+    "root": "animweb/characters/monsters/pinky",
+    "candidates": [
+      "animweb/animweb/characters/monsters/pinky.decl"
+    ]
+  }
+}

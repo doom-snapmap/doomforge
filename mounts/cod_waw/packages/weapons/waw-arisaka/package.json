@@ -1,0 +1,68 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-arisaka",
+  "name": "Arisaka",
+  "description": "Crisp bolt-action infantry rifle with clean sights and high per-round stopping power.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_sumpf"
+    ],
+    "zone": "nazi_zombie_sumpf",
+    "patches": [],
+    "weapon": "zombie_type99_rifle",
+    "variants": [],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "zombie_type99_rifle": {
+        "tile": "arisaka",
+        "title": "Arisaka"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

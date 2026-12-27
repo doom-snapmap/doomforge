@@ -1,0 +1,76 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-wunderwaffe",
+  "name": "Wunderwaffe DG-2",
+  "description": "Element 115 lightning cannon that arcs lethal voltage across an entire room. Upgrades into Wunderwaffe DG-3 JZ.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_factory"
+    ],
+    "zone": "nazi_zombie_factory",
+    "patches": [
+      "nazi_zombie_factory_patch"
+    ],
+    "weapon": "tesla_gun",
+    "variants": [
+      "tesla_gun_upgraded"
+    ],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "tesla_gun": {
+        "tile": "wunderwaffe",
+        "title": "Wunderwaffe DG-2"
+      },
+      "tesla_gun_upgraded": {
+        "tile": "wunderwaffe_mastered",
+        "title": "Wunderwaffe DG-3 JZ"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

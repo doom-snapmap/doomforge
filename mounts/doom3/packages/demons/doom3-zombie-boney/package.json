@@ -1,0 +1,55 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-zombie-boney",
+  "name": "DOOM 3 Boney Zombie",
+  "description": "A Zombie down to skin and bones. The hands still work.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_zombie_boney",
+    "archetype": "ground"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "zombie_boney",
+    "slot": 17
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

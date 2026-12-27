@@ -1,0 +1,73 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-stone-imp",
+  "name": "Stone Imp",
+  "description": "A Stone Imp is tough to crack. Watch out when it starts to spin.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/imp_stone"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-stone-imp/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-stone-imp/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground",
+        "perch"
+      ],
+      "perch": {
+        "idle": {
+          "wall": "wallclimb_hangout/idle",
+          "ledge": "upright_hangout/idle"
+        },
+        "attack": {
+          "wall": "wallclimb_hangout/throw",
+          "ledge": "upright_hangout/throw"
+        },
+        "weapon": "weapon/ai/imp_stone/fireball"
+      }
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/imp_stone.decl",
+      "graph_evidence": "behaviors/imp_stone/default selects imp_stone in states/behaviors_combat.",
+      "spec": "doomforge/demons/eternal-stone-imp/lua/imp_stone_brain.lua",
+      "entry": "doomforge/demons/eternal-stone-imp/lua/mod/imp_stone.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

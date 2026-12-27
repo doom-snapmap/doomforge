@@ -1,0 +1,62 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "marauder",
+  "name": "Marauder",
+  "description": "A Marauder and his summoned Wolf from DOOM Eternal.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/superheavy/marauder"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/marauder/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/marauder/closure.json",
+      "inventory": "sources:inventory.json",
+      "textures": "own-board"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "open",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks",
+      "open": "Verify shield interception, the counter window, projectile delivery and the summoned Wolf in Play on both renderers."
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "open",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/marauder.decl",
+      "spec": "doomforge/demons/marauder/lua/marauder_brain.lua",
+      "open": "Both graphs resolve offline. Verify transitions and helper navigation in Play.",
+      "entry": "doomforge/demons/marauder/lua/mod/marauder.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

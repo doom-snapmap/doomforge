@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-cursed-prowler",
+  "md6def_sources": [
+    "md6def/characters/monsters/prowler_cursed/base/prowler_cursed.md6",
+    "md6def/characters/monsters/prowler/base/prowler.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsohorizontal.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsolefttoright.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsorighttoleft.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsovertical.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/prowler_cursed/base/prowler_cursed.md6",
+  "animweb": "animweb/characters/monsters/prowler",
+  "mesh": "md6/characters/monsters/prowler/base/assets/mesh/prowler.md6mesh",
+  "decl_stem": "prowler_cursed",
+  "pain_graph": "aipaingraph/prowler",
+  "twitch_pain": "twitchpain/twitchpain/prowler",
+  "voiceover": "aivoiceover/prowler",
+  "editor": {
+    "md6def": "characters/monsters/prowler_cursed/base/prowler_cursed_snapeditor.md6",
+    "animweb": "snapmap/demons/prowler_cursed_snapeditor",
+    "idle_clip": "md6/characters/monsters/prowler/base/motion/combat/idle.md6anim",
+    "events": {
+      "hoveredEvent": "play_prowler_projectile_charge",
+      "selectedEvent": "play_prowler_melee_swipe",
+      "placedEvent": "play_prowler_spawn"
+    }
+  },
+  "skeleton_filter": "/prowler/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "fx_chest",
+      {
+        "parent": "spine_part4_md"
+      }
+    ],
+    [
+      "fx_stomach_stab",
+      {
+        "copy": "fx_stomach"
+      }
+    ]
+  ],
+  "script_commands": [
+    "ae_launchItem",
+    "ae_phaseShift",
+    "ae_updateTrajectories"
+  ],
+  "voiceover_stem": "prowler",
+  "engine_tags_note": {
+    "fx_chest": "Death light at the source torso joint shared by chest_chunk_base and back_chunk_base. The source omits this named socket.",
+    "fx_stomach_stab": "The inherited stomach tag already has its authored spine_part3_md offset. Bind the stab effect there."
+  }
+}

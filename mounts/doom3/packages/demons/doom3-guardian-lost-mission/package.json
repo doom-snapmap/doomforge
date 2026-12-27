@@ -1,0 +1,57 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-guardian-lost-mission",
+  "name": "DOOM 3 Lost Mission Guardian",
+  "description": "This Guardian can see you just fine. Jump clear when he pounds the ground.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_boss_guardian2",
+    "archetype": "boss",
+    "campaign": "d3le"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "guardian_lost_mission",
+    "slot": 47,
+    "chainsaw_fuel": 10
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

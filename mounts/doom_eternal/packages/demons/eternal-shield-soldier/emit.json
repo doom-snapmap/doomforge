@@ -1,0 +1,166 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-shield-soldier",
+  "inventory": "sources:inventory.json",
+  "fx_script_raised": ["FX_CINEMATIC_10"],
+  "fx_script_starts": {"FX_SHIELD_EXPLODE": "FX_CINEMATIC_10"},
+  "gore_mask_order": "parent_then_children",
+  "author_references": {
+    "wound_kits": {
+      "folder": "wounds/soldier_blaster",
+      "models": "characters/monsters/soldier_blaster",
+      "optional_suffixes": [
+        "_csverticala",
+        "_csverticalb"
+      ]
+    },
+    "inherited_fx_tags": {
+      "characters/monsters/soldier_shield/gore/chainsaw/soldier_shield_cstorsohorizontal.md6": [
+        "fx_torso_top",
+        "fx_torso_bottom"
+      ]
+    }
+  },
+  "name": "Shield Soldier",
+  "description": "The Shield Soldier hides behind a plasma shield. Hit it with plasma to give him a real blast.",
+  "string_keys": {
+    "name": "shield_soldier_name",
+    "desc": "shield_soldier_desc",
+    "toybox": "shield_soldier_toybox"
+  },
+  "strings": {
+    "shield_soldier_name": "Shield Soldier",
+    "shield_soldier_desc": "The Shield Soldier hides behind a plasma shield. Hit it with plasma to give him a real blast.",
+    "shield_soldier_toybox": "The Shield Soldier hides behind a plasma shield. Hit it with plasma to give him a real blast."
+  },
+  "skeletons": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/fodder/shield_soldier",
+  "entity": {
+    "entitydef": "ai/demon/shield_soldier",
+    "model": "characters/monsters/soldier_shield/base/soldier_shield.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/shield_soldier",
+    "toybox": "demons/shield_soldier_enc",
+    "encounter": "single_shield_soldier",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    },
+    "shield_component": "soldier_shield"
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "bank": "shield_soldier",
+    "vt_family": "shield_soldier"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-shield-soldier/animation.json",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [
+      "play_hell_soldier_shield_on",
+      "play_sfx_powershield_fail",
+      "play_plasma_shield_explode_mono"
+    ],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/generic_nuggets/nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier_shield/soldier_shield_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_body_upper": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_body_lower": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_fbg": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-shield-soldier/emit.json"
+      },
+      "contrib": "cache:shield_soldier_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-shield-soldier/brain.json"
+    ],
+    "folder": "cache:shield_soldier_scripts"
+  },
+  "known_open": [],
+  "non_inventory_damage": [
+    "damage/ai/soldier_shield/shield_explode"
+  ]
+}

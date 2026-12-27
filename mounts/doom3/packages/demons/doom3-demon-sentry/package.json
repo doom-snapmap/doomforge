@@ -1,0 +1,56 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-demon-sentry",
+  "name": "DOOM 3 Demon Sentry",
+  "description": "The Demon Sentry brought a flashlight and a machine gun. Stay out of the light.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_demon_sentry",
+    "archetype": "ground",
+    "campaign": "d3xp"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "demon_sentry",
+    "slot": 37
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

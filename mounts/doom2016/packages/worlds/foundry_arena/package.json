@@ -1,0 +1,12 @@
+{
+  "title": "Foundry Arena",
+  "description": "Catwalks and machinery over a molten industrial pit.",
+  "map": "maps/game/sp/resource_ops_foundry/resource_ops_foundry",
+  "crop": [2304, 2304, -1280, 5376, 4864, 640],
+  "cut_material": "textures/common/black",
+  "speaker_events": {
+    "effects/fire_flame/fire_inferno_st_01": "play_fx_fire_inferno_st_01",
+    "sound/soundscape/_vs_unsorted/st_amb_industrial_airtone_lo_02.wav": "play_st_amb_industrial_airtone_lo_02"
+  },
+  "destination": "modern"
+}

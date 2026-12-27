@@ -1,0 +1,187 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-imp",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "imp.lua": "mod/imp.lua"
+  },
+  "library": [
+    "imp_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_throws.lua"
+  ],
+  "generated": [
+    "imp_combat.lua",
+    "imp_attackgraph.lua",
+    "imp_damagestates.lua",
+    "ai_tokens.lua",
+    "imp_entity.lua",
+    "imp_behavior.lua",
+    "ai_monster_types.lua",
+    "imp_tags.lua",
+    "imp_fk.lua",
+    "imp_web.lua",
+    "imp_positioning.lua",
+    "imp_positioning_hangout.lua",
+    "imp_positionings.lua",
+    "imp_positionawareness.lua",
+    "imp_fireball.lua",
+    "imp_fireball_fastball.lua"
+  ],
+  "sources": [
+    {
+      "output": "imp_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/impcombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "imp_behavior.lua",
+      "imports": [
+        {
+          "source": "aifsmmanager/states/hangout.decl",
+          "name": "fsm_imp_hangout"
+        }
+      ]
+    },
+    {
+      "output": "imp_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/imp.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "imp_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/imp.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "imp_paingraph.lua",
+      "candidates": [
+        "aipaingraph/imp.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "imp_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/imp.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "imp_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/imp/demon_imp.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.monsterType",
+        "edit.declRemaps",
+        "edit.extraProjectileInfos",
+        "edit.rageBehaviors",
+        "edit.predictionBehaviors",
+        "edit.autoSphereModelTraces",
+        "edit.damageBehaviors.damageMitigationInfo"
+      ]
+    },
+    {
+      "output": "imp_positioning.lua",
+      "candidates": [
+        "aipositioningparms/imp/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "imp_positioning_hangout.lua",
+      "candidates": [
+        "aipositioningparms/imp/default_hangout.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "imp_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/imp/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "imp_fireball.lua",
+      "candidates": [
+        "projectile/projectile/ai/imp/fireball.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "imp_fireball_fastball.lua",
+      "candidates": [
+        "projectile/projectile/ai/imp/fireball_fastball.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "imp_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/imp/base/imp.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "imp_fk.lua",
+    "candidates": [
+      "fkgraph/imp.decl"
+    ]
+  },
+  "web": {
+    "output": "imp_web.lua",
+    "root": "animweb/characters/monsters/imp",
+    "candidates": [
+      "animweb/animweb/characters/monsters/imp.decl"
+    ]
+  },
+  "positionings": "imp_positionings.lua"
+}

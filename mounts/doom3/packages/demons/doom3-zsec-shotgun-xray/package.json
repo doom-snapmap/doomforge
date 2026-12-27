@@ -1,0 +1,56 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-zsec-shotgun-xray",
+  "name": "DOOM 3 X-Ray Z-Sec Shotgunner",
+  "description": "An X-Ray Z-Sec guard covers the door with a shotgun. His aim survived.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_zsec_shotgun_xray",
+    "archetype": "ground",
+    "campaign": "d3xp"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "zsec_shotgun_xray",
+    "slot": 42
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

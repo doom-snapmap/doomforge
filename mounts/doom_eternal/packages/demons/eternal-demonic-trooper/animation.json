@@ -1,0 +1,68 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-demonic-trooper",
+  "md6def_sources": [
+    "md6def/characters/monsters/demonic_troops/base/demonic_troops.md6",
+    "md6def/objects/weapons/ai/demonic_trooper_energy_assault_rifle.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/demonic_troops/base/demonic_troops.md6",
+  "animweb": "animweb/characters/ambient/demonic_trooper",
+  "mesh": "md6/characters/monsters/demonic_troops/base/assets/mesh/demonic_troops.md6mesh",
+  "decl_stem": "demonic_trooper",
+  "automatic_pose": {"behavior": "behaviors/demonic_trooper/default", "key": "gun_down"},
+  "walk_ik_joints": {
+    "hips": "hips_part01_md",
+    "leftupleg": "leg_upper_lf",
+    "leftleg": "leg_lower_lf",
+    "leftfoot": "leg_foot_lf",
+    "lefttoebase": "leg_ball_lf",
+    "rightupleg": "leg_upper_rt",
+    "rightleg": "leg_lower_rt",
+    "rightfoot": "leg_foot_rt",
+    "righttoebase": "leg_ball_rt"
+  },
+  "pain_graph": "aipaingraph/demonic_trooper",
+  "twitch_pain": "twitchpain/twitchpain/demonic_trooper",
+  "voiceover": "aivoiceover/soldier_blaster",
+  "editor": {
+    "md6def": "characters/monsters/demonic_troops/base/demonic_troops_snapeditor.md6",
+    "animweb": "snapmap/demons/demonic_trooper_snapeditor",
+    "idle_clip": "md6/characters/monsters/demonic_troops/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/demonic_troops/",
+  "engine_tags": [
+    ["fx_stomach", {"parent": "spine_part03_md"}],
+    ["fx_jetpack_left", {"parent": "spine_part05_md", "trans": [-0.254, 0.165, -0.2], "rot": [0, -1, 0, 0]}],
+    ["fx_jetpack_right", {"parent": "spine_part05_md", "trans": [-0.254, -0.165, -0.2], "rot": [0, 1, 0, 0]}],
+    [
+      "target_origin",
+      {
+        "parent": "origin"
+      }
+    ],
+    [
+      "aimassist_head",
+      {
+        "parent": "head_part01_md"
+      }
+    ],
+    [
+      "aimassist_body",
+      {
+        "parent": "spine_part03_md"
+      }
+    ],
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ]
+  ]
+}

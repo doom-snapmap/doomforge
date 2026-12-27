@@ -1,0 +1,61 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-mecha-zombie",
+  "name": "Mecha Zombie",
+  "description": "The Mecha Zombie has a plasma cannon for an arm. Waving back is optional.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/zombie_tier_3"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-mecha-zombie/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-mecha-zombie/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/zombiecombat.decl",
+      "graph_evidence": "behaviors/zombie/tier_3 selects zombie_tier_3 in the shared combat graph.",
+      "spec": "doomforge/demons/eternal-mecha-zombie/lua/mecha_zombie_brain.lua",
+      "entry": "doomforge/demons/eternal-mecha-zombie/lua/mod/mecha_zombie.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

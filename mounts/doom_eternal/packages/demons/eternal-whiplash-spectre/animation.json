@@ -1,0 +1,110 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-whiplash-spectre",
+  "md6def_sources": [
+    "md6def/characters/monsters/whiplash/base/whiplash_spectre.md6",
+    "md6def/characters/monsters/whiplash/base/whiplash.md6",
+    "md6def/characters/monsters/whiplash/gore/chainsaw/whiplash_cstorsohorizontal.md6",
+    "md6def/characters/monsters/whiplash/gore/chainsaw/whiplash_cstorsorighttoleft.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/whiplash/base/whiplash_spectre.md6",
+  "animweb": "animweb/characters/monsters/whiplash",
+  "mesh": "md6/characters/monsters/whiplash/base/assets/mesh/whiplash.md6mesh",
+  "decl_stem": "whiplash_spectre",
+  "pain_graph": "aipaingraph/whiplash",
+  "twitch_pain": "twitchpain/twitchpain/whiplash",
+  "voiceover": "aivoiceover/whiplash",
+  "editor": {
+    "md6def": "characters/monsters/whiplash/base/whiplash_spectre_snapeditor.md6",
+    "animweb": "snapmap/demons/whiplash_spectre_snapeditor",
+    "idle_clip": "md6/characters/monsters/whiplash/base/motion/combat/idle.md6anim",
+    "events": {
+      "hoveredEvent": "play_whiplash_vox_short",
+      "selectedEvent": "play_whiplash_scream_short",
+      "placedEvent": "play_whiplash_buildup_long"
+    }
+  },
+  "skeleton_filter": "/whiplash/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ],
+    [
+      "aimassist_body",
+      {
+        "parent": "spine_part03_md"
+      }
+    ],
+    [
+      "aimassist_head",
+      {
+        "copy": "focus_look_head"
+      }
+    ],
+    [
+      "fx_forearm_left",
+      {
+        "copy": "fx_fire_arm_lower_l"
+      }
+    ],
+    [
+      "fx_leg_left",
+      {
+        "copy": "fx_fire_tail_01"
+      }
+    ],
+    [
+      "fx_calf_left",
+      {
+        "copy": "fx_fire_tail_03"
+      }
+    ],
+    [
+      "fx_foot_left",
+      {
+        "parent": "tail_part14_md"
+      }
+    ],
+    [
+      "fx_forearm_right",
+      {
+        "copy": "fx_fire_arm_lower_r"
+      }
+    ],
+    [
+      "fx_leg_right",
+      {
+        "copy": "fx_fire_tail_02"
+      }
+    ],
+    [
+      "fx_calf_right",
+      {
+        "copy": "fx_fire_tail_04"
+      }
+    ],
+    [
+      "fx_foot_right",
+      {
+        "parent": "tail_part16_md"
+      }
+    ]
+  ],
+  "voiceover_stem": "whiplash",
+  "script_commands": [
+    "ae_whiplash_WhipEvent",
+    "ae_whiplash_WhipJointKeyframe",
+    "ae_waveBlast",
+    "ae_setContextFlags",
+    "ae_clearContextFlags"
+  ]
+}

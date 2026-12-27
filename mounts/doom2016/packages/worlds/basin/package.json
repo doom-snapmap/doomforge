@@ -1,0 +1,6 @@
+{
+  "title": "Basin",
+  "description": "An isolated ocean mining complex. Reach it through a teleporter.",
+  "map": "maps/game/mp/mp_basin/mp_basin",
+  "destination": "modern"
+}

@@ -1,0 +1,67 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-mosin-scoped",
+  "name": "Scoped Mosin-Nagant",
+  "description": "Stalingrad-born bolt-action sniper rifle topped with Soviet PU sniper optics.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common"
+    ],
+    "zone": "sniper",
+    "patches": [],
+    "weapon": "mosin_rifle_scoped",
+    "variants": [],
+    "hands": "viewmodel_rus_guard_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "mosin_rifle_scoped": {
+        "tile": "mosin_scoped",
+        "title": "Scoped Mosin-Nagant"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

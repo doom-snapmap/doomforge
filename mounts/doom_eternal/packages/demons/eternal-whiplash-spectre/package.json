@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-whiplash-spectre",
+  "name": "Whiplash Spectre",
+  "description": "Look for the ripple in the air. The Whiplash Spectre can hide its scales, but it can't hide those whips.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/heavy/whiplash_spectre"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-whiplash-spectre/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-whiplash-spectre/closure.json",
+      "inventory": "sources:inventory.json",
+      "textures": "own-board"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/whiplash.decl",
+      "spec": "doomforge/demons/eternal-whiplash-spectre/lua/whiplash_spectre_brain.lua",
+      "entry": "doomforge/demons/eternal-whiplash-spectre/lua/mod/whiplash_spectre.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

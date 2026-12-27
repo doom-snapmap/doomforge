@@ -1,0 +1,7 @@
+{
+  "title": "Modern Four Way",
+  "description": "A clean test room with a skylight, a lift, a launch pad and four exits.",
+  "size": [2560, 2560, 640],
+  "lift": [512, 512, 12],
+  "destination": "basin"
+}

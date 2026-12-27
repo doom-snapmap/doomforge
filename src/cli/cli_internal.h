@@ -20,6 +20,7 @@
 #include "../workbenches/df_deep_tune.h"
 #include "../workbenches/df_workbenches.h"
 #include "../importers/df_importers.h"
+#include "../mounts/df_mounts.h"
 #include "df_cli.h"
 
 #ifdef __cplusplus

@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-pinky",
+  "name": "Pinky",
+  "description": "If Pinky charges, step aside and give him both barrels in the tail.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/heavy/pinky"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-pinky/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-pinky/closure.json",
+      "inventory": "sources:inventory.json",
+      "textures": "own-board"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/pinkycombat.decl",
+      "spec": "doomforge/demons/eternal-pinky/lua/pinky_brain.lua",
+      "entry": "doomforge/demons/eternal-pinky/lua/mod/pinky.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

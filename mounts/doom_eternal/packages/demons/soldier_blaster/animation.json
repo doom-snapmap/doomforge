@@ -1,0 +1,28 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "soldier_blaster",
+  "note": "the Soldier's animation-layer sources (named by the recipe's animlayer_table). Its md6Def defines aimassist_head, aimassist_body, target_origin, focus_look_precise and focus_aim itself; the one engine tag it lacks is copied from its own focus_aim",
+  "md6def_sources": [
+    "md6def/characters/monsters/soldier_blaster/base/soldier_blaster.md6",
+    "md6def/characters/monsters/soldier_blaster/gore/chainsaw/soldier_blaster_cstorsohorizontal.md6",
+    "md6def/characters/monsters/soldier_blaster/gore/chainsaw/soldier_blaster_cstorsolefttoright.md6",
+    "md6def/characters/monsters/soldier_blaster/gore/chainsaw/soldier_blaster_cstorsorighttoleft.md6",
+    "md6def/objects/weapons/ai/soldier_blaster_rifle.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/soldier_blaster/base/soldier_blaster.md6",
+  "animweb": "animweb/characters/monsters/soldier_blaster",
+  "mesh": "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+  "decl_stem": "soldier_blaster",
+  "pain_graph": "aipaingraph/soldier_blaster",
+  "twitch_pain": "twitchpain/twitchpain/soldier_blaster",
+  "voiceover": "aivoiceover/soldier_blaster",
+  "editor": {
+    "md6def": "characters/monsters/soldier_blaster/base/soldier_blaster_snapeditor.md6",
+    "animweb": "snapmap/demons/soldier_blaster_snapeditor",
+    "idle_clip": "md6/characters/monsters/soldier_blaster/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/soldier_blaster/",
+  "engine_tags": [
+    ["focus_aim_precise", {"copy": "focus_aim"}]
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "cosmic-baron",
+  "name": "Cosmic Baron",
+  "description": "An eldritch cousin of the Baron of Hell armed with twin bone-cleaver limbs. It closes distance fast and prefers to settle disagreements at arm's length.",
+  "source": {
+    "game": "doom-the-dark-ages",
+    "entity": "ai/superheavy/baron",
+    "combat_exchange": {
+      "subgraph": "combo_1",
+      "node": "first_right",
+      "attack": "150_right"
+    }
+  },
+  "target": {
+    "game": "doom-2016",
+    "execution_fit": {
+      "donor_model": "zion/characters/monsters/baron/base/baron.md6",
+      "split_model": "characters/baron/base/baron_cshead",
+      "detached_joint_prefix": "cshead_",
+      "leg_wound": "rt_leg_severed_base",
+      "cuts": {
+        "gore/death/chainsaw_head_rleg_body.md6": "body_without_head_and_leg",
+        "gore/death/chainsaw_head_rleg_leg.md6": "leg",
+        "gore/death/chainsaw_head_rleg_skull.md6": "head",
+        "gore/death/death2_body.md6": "body_without_head",
+        "gore/death/death2_head.md6": "fractured_head"
+      },
+      "wounds": {
+        "leg_right": "gore_rt_leg_lower_chunk_base",
+        "leg_left": "gore_lf_leg_lower_chunk_base",
+        "head_loss": "gore_md_head_severed_base",
+        "head_back": "gore_md_head_chunk_base",
+        "chest_right": "gore_rt_chest_chunk_base"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "partial",
+      "provider": "emit",
+      "open": "Dark Ages scattering and per-pass shading"
+    },
+    "motion": {
+      "status": "partial",
+      "provider": "emit",
+      "locomotion": [
+        "ground"
+      ],
+      "open": "unmounted source clips"
+    },
+    "voice": {
+      "status": "partial",
+      "provider": "emit",
+      "open": "event names missing from the installed source banks"
+    },
+    "combat": {
+      "status": "partial",
+      "provider": "enemy-sdk",
+      "open": "projectile formation spacing, curve interpolation and source player equipment"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit",
+      "open": "source twitch strength and concurrency, execution lighting and remote player presentation"
+    },
+    "mind": {
+      "status": "partial",
+      "provider": "enemy-sdk",
+      "open": "campaign group roles and token arbitration"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/baron_enc"
+    }
+  }
+}

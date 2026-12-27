@@ -1,0 +1,41 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-baron",
+  "md6def_sources": [
+    "md6def/characters/monsters/baron/base/baron.md6",
+    "md6def/characters/monsters/baron/gore/chainsaw/baron_cstorsohorizontal.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/baron/base/baron.md6",
+  "animweb": "animweb/characters/monsters/baron",
+  "mesh": "md6/characters/monsters/baron/base/assets/mesh/baron.md6mesh",
+  "decl_stem": "baron",
+  "pain_graph": "aipaingraph/baron",
+  "twitch_pain": "twitchpain/twitchpain/baron",
+  "voiceover": "aivoiceover/baron",
+  "editor": {
+    "md6def": "characters/monsters/baron/base/baron_snapeditor.md6",
+    "animweb": "snapmap/demons/baron_snapeditor",
+    "idle_clip": "md6/characters/monsters/baron/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/baron/",
+  "engine_tags": [
+    [
+      "target_origin",
+      {
+        "parent": "origin"
+      }
+    ],
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ]
+  ]
+}

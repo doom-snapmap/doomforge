@@ -1,0 +1,61 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-zombie",
+  "name": "Zombie",
+  "description": "The Zombie would love to pick your brain. Keep out of biting distance.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/zombie_tier_1"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-zombie/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-zombie/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/zombiecombat.decl",
+      "graph_evidence": "behaviors/zombie/tier_1 selects zombie_tier_1 in the shared combat graph.",
+      "spec": "doomforge/demons/eternal-zombie/lua/zombie_brain.lua",
+      "entry": "doomforge/demons/eternal-zombie/lua/mod/zombie.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

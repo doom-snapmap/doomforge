@@ -1,0 +1,68 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-kar98k-scoped",
+  "name": "Scoped Kar98k",
+  "description": "Marksman bolt-action rifle fitted with German sniper optics and single-round loading.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_asylum"
+    ],
+    "zone": "nazi_zombie_asylum",
+    "patches": [],
+    "weapon": "kar98k_scoped_zombie",
+    "variants": [],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "kar98k_scoped_zombie": {
+        "tile": "kar98k_scoped",
+        "title": "Scoped Kar98k"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

@@ -25,6 +25,8 @@ Follow `third_party/snapmap-plus/docs/contributing.md`: imperative subject line 
 - `src/sim/` -- embedded C Lua 5.4.9 engine-parity & 2-peer Host/Client co-op chaos simulator coupled to skeletal `.bmd6anim` poses.
 - `src/render/` -- D3D11 + `WARP` 7-`.rp` HLSL SM5 shader renderer (`DirectComposition` interactive viewport + `15-80 ms` offscreen `render-sheet` PNG/JSON oracle + exact-alpha `bake-icon`).
 - `src/importers/` -- clean-room local game archive importers (`stock2016`, `eternal`, `darkages`, `doom3`, `codwaw`) populating `.studio/` projects.
-- `src/cli/` -- headless `--json` CLI (`init`, `inspect`, `patch`, `import`, `cook`, `build`, `audit`, `sim`, `render-sheet`, `bake-icon`, `reload-live`, `publish`, `convert <17-shims>`) and resident `doomforge mcp` JSON-RPC 2.0 server.
+- `src/mounts/` -- s&box-style Game Mount registry (`df_mounts.h`, `mnt_registry.cpp`) discovering `mounts/*/mount.json`, resolving local installs via `.local/local-paths.md` and Steam VDF, enumerating packages/packs, and invoking recipe builds gated by native audit + co-op sim.
+- `mounts/` -- modular, community-contributable Game Mounts (`doom2016`, `doom_eternal`, `doom_dark_ages`, `doom3`, `cod_waw`) over source-neutral `mounts/sdk/` (see `mounts/README.md`).
+- `src/cli/` -- headless `--json` CLI (`init`, `inspect`, `patch`, `mount`, `import`, `cook`, `build`, `audit`, `sim`, `render-sheet`, `bake-icon`, `reload-live`, `publish`, `convert <17-shims>`) and resident `doomforge mcp` JSON-RPC 2.0 server.
 - `src/ui/` -- Win32/C++20 WebView2 desktop IDE host and 8 native visual authoring workbenches.
 - `integrations/` -- Blender `4.2-5.3+` live-sync extension (`io_snapmap_studio`) and TrenchBroom `GameConfig.cfg` + `SnapmapPlus.fgd`.

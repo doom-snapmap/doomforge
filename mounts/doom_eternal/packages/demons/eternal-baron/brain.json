@@ -1,0 +1,139 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-baron",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "baron.lua": "mod/baron.lua"
+  },
+  "library": [
+    "baron_brain.lua"
+  ],
+  "positionings": "baron_positionings.lua",
+  "generated": [
+    "baroncombat.lua",
+    "baron_attackgraph.lua",
+    "baron_positioning.lua",
+    "baron_component.lua",
+    "ai_tokens.lua",
+    "baron_damagestates.lua",
+    "baron_tags.lua",
+    "baron_fk.lua",
+    "baron_web.lua",
+    "baron_entity.lua",
+    "baron_behavior.lua",
+    "ai_monster_types.lua",
+    "baron_positionings.lua",
+    "baron_positionawareness.lua"
+  ],
+  "sources": [
+    {
+      "output": "baroncombat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/baroncombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "baron_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/baron.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "baron_positioning.lua",
+      "candidates": [
+        "aipositioningparms/baron/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "baron_component.lua",
+      "candidates": [
+        "aicomponent_hellknight/aicomponent/baron.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "baron_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/baron.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "baron_paingraph.lua",
+      "candidates": [
+        "aipaingraph/baron.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "baron_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/baron/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "baron_entity.lua",
+      "candidates": [
+        "entitydef/ai/superheavy/baron.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "baron_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/baron/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "baron_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/baron/base/baron.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "baron_fk.lua",
+    "candidates": [
+      "fkgraph/baron.decl"
+    ]
+  },
+  "web": {
+    "output": "baron_web.lua",
+    "root": "animweb/characters/monsters/baron",
+    "candidates": [
+      "animweb/animweb/characters/monsters/baron.decl"
+    ]
+  }
+}

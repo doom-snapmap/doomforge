@@ -1,0 +1,38 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-hellknight",
+  "md6def_sources": [
+    "md6def/characters/monsters/hellknight/base/hellknight.md6",
+    "md6def/characters/monsters/hellknight/gore/chainsaw/hellknight_cs_horizontal.md6",
+    "md6def/characters/monsters/hellknight/gore/chainsaw/hellknight_cs_lefttoright.md6",
+    "md6def/characters/monsters/hellknight/gore/chainsaw/hellknight_cs_righttoleft.md6",
+    "md6def/characters/monsters/hellknight/gore/chainsaw/hellknight_cs_vertical.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/hellknight/base/hellknight.md6",
+  "animweb": "animweb/characters/monsters/hellknight",
+  "mesh": "md6/characters/monsters/hellknight/base/assets/mesh/hellknight.md6mesh",
+  "decl_stem": "hellknight",
+  "pain_graph": "aipaingraph/hellknight",
+  "twitch_pain": "twitchpain/twitchpain/hellknight",
+  "voiceover": "aivoiceover/hellknight",
+  "editor": {
+    "md6def": "characters/monsters/hellknight/base/hellknight_snapeditor.md6",
+    "animweb": "snapmap/demons/hellknight_snapeditor",
+    "idle_clip": "md6/characters/monsters/hellknight/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/hellknight/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ]
+  ]
+}

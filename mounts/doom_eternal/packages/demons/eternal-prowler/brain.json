@@ -1,0 +1,195 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-prowler",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "prowler.lua": "mod/prowler.lua"
+  },
+  "library": [
+    "prowler_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_throws.lua",
+    "eternal_phase.lua"
+  ],
+  "generated": [
+    "prowler_combat.lua",
+    "prowler_attackgraph.lua",
+    "prowler_damagestates.lua",
+    "ai_tokens.lua",
+    "prowler_entity.lua",
+    "prowler_behavior.lua",
+    "ai_monster_types.lua",
+    "prowler_tags.lua",
+    "prowler_fk.lua",
+    "prowler_web.lua",
+    "prowler_positioning.lua",
+    "prowler_positioning_hangout.lua",
+    "prowler_positionings.lua",
+    "prowler_positionawareness.lua",
+    "prowler_shadow_bolt_single.lua",
+    "prowler_shadow_bolt_multi.lua",
+    "prowler_path.lua"
+  ],
+  "sources": [
+    {
+      "output": "prowler_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/prowler.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "prowler_behavior.lua"
+    },
+    {
+      "output": "prowler_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/prowler.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "prowler_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/prowler.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "prowler_paingraph.lua",
+      "candidates": [
+        "aipaingraph/prowler.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "prowler_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/prowler.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "prowler_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/prowler/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.monsterType",
+        "edit.declRemaps",
+        "edit.extraProjectileInfos",
+        "edit.rageBehaviors",
+        "edit.predictionBehaviors",
+        "edit.autoSphereModelTraces",
+        "edit.damageBehaviors.damageMitigationInfo"
+      ]
+    },
+    {
+      "output": "prowler_positioning.lua",
+      "candidates": [
+        "aipositioningparms/prowler/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_positioning_hangout.lua",
+      "candidates": [
+        "aipositioningparms/prowler/default_hangout.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/prowler/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "prowler_shadow_bolt_single.lua",
+      "candidates": [
+        "projectile/projectile/ai/prowler/shadow_bolt_single.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "prowler_shadow_bolt_multi.lua",
+      "candidates": [
+        "projectile/projectile/ai/prowler/shadow_bolt_multi.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "prowler_path.lua",
+      "candidates": [
+        "aicomponent_pathmanager/aicomponent/pathmanager/prowler.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.fakePathData",
+        "edit.phaseShiftData"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "prowler_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/prowler/base/prowler.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "prowler_fk.lua",
+    "candidates": [
+      "fkgraph/prowler.decl"
+    ]
+  },
+  "web": {
+    "output": "prowler_web.lua",
+    "root": "animweb/characters/monsters/prowler",
+    "candidates": [
+      "animweb/animweb/characters/monsters/prowler.decl"
+    ]
+  },
+  "positionings": "prowler_positionings.lua"
+}

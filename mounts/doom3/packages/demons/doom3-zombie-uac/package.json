@@ -1,0 +1,55 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-zombie-uac",
+  "name": "DOOM 3 UAC Zombie",
+  "description": "A UAC employee still on the clock. Keep out of arm's reach.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_zombie_jumpsuit",
+    "archetype": "ground"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "zombie_uac",
+    "slot": 14
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

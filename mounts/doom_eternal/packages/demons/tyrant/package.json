@@ -1,0 +1,27 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "tyrant",
+  "name": "Tyrant",
+  "description": "The DOOM Eternal Tyrant in DOOM 2016: its own model, skeleton, animations, sounds and brain.",
+  "source": { "game": "doom-eternal", "entity": "ai/superheavy/tyrant" },
+  "target": { "game": "doom-2016" },
+  "facets": {
+    "identity": { "status": "ported", "provider": "emit", "recipe": "doomforge/demons/tyrant/emit.json" },
+    "body": { "status": "ported", "provider": "emit", "recipe": "doomforge/demons/tyrant/emit.json",
+              "closure": "doomforge/demons/tyrant/closure.json", "textures": "own-board" },
+    "motion": { "status": "ported", "provider": "animlayer", "recipe": "doomforge/demons/tyrant/emit.json",
+                "locomotion": ["ground"], "turns": "stepping" },
+    "voice": { "status": "partial", "provider": "sound", "recipe": "doomforge/demons/tyrant/emit.json",
+               "open": "emitted, not heard in the game" },
+    "combat": { "status": "partial", "provider": "enemy-sdk", "attacks": "eternal_attacks",
+                "open": "the arm cannon's break is tested offline only" },
+    "reactions": { "status": "partial", "provider": "emit",
+                   "open": "gore chunk meshes warn at load; stagger, glory kill and ragdoll not seen live" },
+    "mind": { "status": "ported", "provider": "enemy-sdk",
+              "graph": "aifsmmanager/states/aitypes/tyrantcombat.decl",
+              "spec": "doomforge/demons/tyrant/lua/tyrant_brain.lua", "entry": "doomforge/demons/tyrant/lua/mod/tyrant.lua" },
+    "editor": { "status": "partial", "provider": "emit", "base": "demons/demon_base",
+                "open": "Toybox icon and description" }
+  }
+}

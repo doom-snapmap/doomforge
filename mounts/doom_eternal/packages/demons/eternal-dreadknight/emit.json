@@ -1,0 +1,148 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-dreadknight",
+  "inventory": "sources:inventory.json",
+  "name": "Dread Knight",
+  "description": "Dodge the Dread Knight's blades and get clear when he lands. The floor will be a little warm.",
+  "string_keys": {
+    "name": "dreadknight_name",
+    "desc": "dreadknight_desc",
+    "toybox": "dreadknight_toybox"
+  },
+  "strings": {
+    "dreadknight_name": "Dread Knight",
+    "dreadknight_desc": "Dodge the Dread Knight's blades and get clear when he lands. The floor will be a little warm.",
+    "dreadknight_toybox": "Dodge the Dread Knight's blades and get clear when he lands. The floor will be a little warm."
+  },
+  "skeletons": [
+    "md6/characters/monsters/dreadknight/base/assets/mesh/dreadknight.md6skl",
+    "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsorighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/dreadknight/base/assets/mesh/dreadknight.md6mesh",
+    "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsorighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "dreadknight.md6": {
+      "mesh": "md6/characters/monsters/dreadknight/base/assets/mesh/dreadknight.md6mesh"
+    },
+    "dreadknight_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsohorizontal.md6mesh"
+    },
+    "dreadknight_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/dreadknight/gore/chainsaw/assets/mesh/dreadknight_cstorsorighttoleft.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/dreadknight",
+  "entity": {
+    "entitydef": "ai/demon/dreadknight",
+    "model": "characters/monsters/dreadknight/base/dreadknight.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/dreadknight",
+    "toybox": "demons/dreadknight_enc",
+    "encounter": "single_dreadknight",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "dreadknight",
+    "bank": "dreadknight"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/dreadknight/dreadknight_nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/dreadknight/dreadknight_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/dreadknight/dreadknight_hoses_no_glow": {
+        "kind": "gib"
+      }
+    },
+    "quality": 20
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-dreadknight/emit.json"
+      },
+      "contrib": "cache:dreadknight_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-dreadknight/brain.json"
+    ],
+    "folder": "cache:dreadknight_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-dreadknight/animation.json",
+  "non_inventory_damage": [
+    "damage/ai/dreadknight/scythe"
+  ],
+  "gore_mask_order": "parent_then_children"
+}

@@ -1,0 +1,160 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-mecha-zombie",
+  "inventory": "sources:inventory.json",
+  "name": "Mecha Zombie",
+  "description": "The Mecha Zombie has a plasma cannon for an arm. Waving back is optional.",
+  "string_keys": {
+    "name": "mecha_zombie_name",
+    "desc": "mecha_zombie_desc",
+    "toybox": "mecha_zombie_toybox"
+  },
+  "strings": {
+    "mecha_zombie_name": "Mecha Zombie",
+    "mecha_zombie_desc": "The Mecha Zombie has a plasma cannon for an arm. Waving back is optional.",
+    "mecha_zombie_toybox": "The Mecha Zombie has a plasma cannon for an arm. Waving back is optional."
+  },
+  "skeletons": [
+    "md6/characters/monsters/zombie_tier3/base/assets/mesh/zombie_tier3.md6skl",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsorighttoleft.md6skl",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsovertical.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/zombie_tier3/base/assets/mesh/zombie_tier3.md6mesh",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsorighttoleft.md6mesh",
+    "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsovertical.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "zombie_tier3.md6": {
+      "mesh": "md6/characters/monsters/zombie_tier3/base/assets/mesh/zombie_tier3.md6mesh"
+    },
+    "zombie_tier3_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsohorizontal.md6mesh"
+    },
+    "zombie_tier3_cstorsolefttoright.md6": {
+      "mesh": "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsolefttoright.md6mesh"
+    },
+    "zombie_tier3_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsorighttoleft.md6mesh"
+    },
+    "zombie_tier3_cstorsovertical.md6": {
+      "mesh": "md6/characters/monsters/zombie_tier3/gore/chainsaw/assets/mesh/zombie_tier3_cstorsovertical.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/fodder/zombie_t3",
+  "entity": {
+    "entitydef": "ai/demon/mecha_zombie",
+    "model": "characters/monsters/zombie_tier3/base/zombie_tier3.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/mecha_zombie",
+    "toybox": "demons/mecha_zombie_enc",
+    "encounter": "single_mecha_zombie",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "mecha_zombie",
+    "bank": "mecha_zombie"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-mecha-zombie/animation.json",
+  "sound": {
+    "voice_category_fallbacks": {
+      "THROW_ATTACK": "THROW_ATTACK_SPECIAL"
+    },
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/zombie_tier1/zombie_tier1_wounds": {
+        "kind": "wound"
+      },
+      "models/monsters/zombie_tier3/zombie_tier3_cs": {
+        "kind": "wound"
+      },
+      "models/monsters/zombie_tier3/zombie_tier3_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/zombie_tier3/zombie_tier3_wounds": {
+        "kind": "wound"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-mecha-zombie/emit.json"
+      },
+      "contrib": "cache:mecha_zombie_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-mecha-zombie/brain.json"
+    ],
+    "folder": "cache:mecha_zombie_scripts"
+  },
+  "known_open": [],
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "gore_mask_order": "parent_then_children"
+}

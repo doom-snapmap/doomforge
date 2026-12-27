@@ -610,6 +610,31 @@ static const char k_mcp_tools_list_json[] =
         "},"
         "\"required\":[\"op\"]"
       "}"
+    "},"
+    "{"
+      "\"name\":\"mount_list\","
+      "\"description\":\"List all discovered s&box-style game mounts, local install detection status, codec status, and package/pack counts.\","
+      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"mounts_dir\":{\"type\":\"string\",\"description\":\"Optional override for mounts/ directory.\"}}}"
+    "},"
+    "{"
+      "\"name\":\"mount_packages\","
+      "\"description\":\"List declarative packages and multi-member packs across all mounts or one mount id/alias.\","
+      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"mount\":{\"type\":\"string\",\"description\":\"Optional mount id or alias.\"},\"mounts_dir\":{\"type\":\"string\"}}}"
+    "},"
+    "{"
+      "\"name\":\"mount_catalog\","
+      "\"description\":\"Browse a mounted game's native archive or UI catalog.\","
+      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"mount\":{\"type\":\"string\"},\"source_root\":{\"type\":\"string\"},\"ui_only\":{\"type\":\"boolean\"},\"ui_category\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\"}},\"required\":[\"mount\"]}"
+    "},"
+    "{"
+      "\"name\":\"mount_import\","
+      "\"description\":\"Import an asset from a mounted local game install into a Rule-46 mod workspace.\","
+      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"mount\":{\"type\":\"string\"},\"asset\":{\"type\":\"string\"},\"into_mod_dir\":{\"type\":\"string\"},\"as_name\":{\"type\":\"string\"},\"source_root\":{\"type\":\"string\"}},\"required\":[\"mount\",\"asset\",\"into_mod_dir\"]}"
+    "},"
+    "{"
+      "\"name\":\"mount_build\","
+      "\"description\":\"Build a mount package or multi-member pack via python -m mounts emit and run native 7-layer audit + 2-peer co-op sim.\","
+      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"mount\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"out_mod_dir\":{\"type\":\"string\"},\"editor_preview\":{\"type\":\"boolean\"},\"run_audit\":{\"type\":\"boolean\"}},\"required\":[\"mount\",\"target\"]}"
     "}"
     "]";
 
@@ -1120,6 +1145,71 @@ static void handle_tools_call(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
         }
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
     }
+    else if (strcmp(tool_name, "mount_list") == 0) {
+        char *out_j = NULL;
+        ok = df_mount_list(core, df_json_str(args, "mounts_dir", NULL), &out_j, &diags);
+        df_jbuf_raw(&payload, out_j ? out_j : "{\"ok\":false}");
+        if (out_j) free(out_j);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mount_packages") == 0) {
+        char *out_j = NULL;
+        ok = df_mount_list_packages(df_json_str(args, "mounts_dir", NULL),
+                                    df_json_str(args, "mount", NULL), &out_j, &diags);
+        df_jbuf_raw(&payload, out_j ? out_j : "{\"ok\":false}");
+        if (out_j) free(out_j);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mount_catalog") == 0) {
+        char *out_j = NULL;
+        ok = df_mount_catalog(core, df_json_str(args, "mounts_dir", NULL),
+                              df_json_str(args, "mount", ""),
+                              df_json_str(args, "source_root", NULL),
+                              df_json_bool(args, "ui_only", 0),
+                              df_json_str(args, "ui_category", NULL),
+                              df_json_str(args, "filter", NULL),
+                              &out_j, &diags);
+        if (ok && out_j) {
+            df_jbuf_raw(&payload, out_j);
+        } else {
+            df_jbuf_raw(&payload, "{\"ok\":false");
+            df_jbuf_append_diag_fields(&payload, &diags);
+            df_jbuf_raw(&payload, "}");
+        }
+        if (out_j) free(out_j);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mount_import") == 0) {
+        df_import_report_t irep;
+        memset(&irep, 0, sizeof(irep));
+        ok = df_mount_import(core, df_json_str(args, "mounts_dir", NULL),
+                             df_json_str(args, "mount", ""),
+                             df_json_str(args, "source_root", NULL),
+                             df_json_str(args, "asset", ""),
+                             df_json_str(args, "into_mod_dir", ""),
+                             df_json_str(args, "as_name", NULL),
+                             &irep, &diags);
+        df_jbuf_raw(&payload, "{\"ok\":"); df_jbuf_bool(&payload, ok);
+        df_jbuf_raw(&payload, ",\"op\":\"mount_import\",\"primary_decl\":"); df_jbuf_str(&payload, irep.primary_decl_rel);
+        df_jbuf_raw(&payload, ",\"recipe\":"); df_jbuf_str(&payload, irep.recipe_rel);
+        df_jbuf_printf(&payload, ",\"files_written\":%d", irep.files_written);
+        df_jbuf_append_diag_fields(&payload, &diags);
+        df_jbuf_raw(&payload, "}");
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
+    else if (strcmp(tool_name, "mount_build") == 0) {
+        char *out_j = NULL;
+        ok = df_mount_build_package(core, df_json_str(args, "mounts_dir", NULL),
+                                    df_json_str(args, "mount", ""),
+                                    df_json_str(args, "target", ""),
+                                    df_json_str(args, "out_mod_dir", NULL),
+                                    df_json_bool(args, "editor_preview", 0),
+                                    df_json_bool(args, "run_audit", 1),
+                                    &out_j, &diags);
+        df_jbuf_raw(&payload, out_j ? out_j : "{\"ok\":false}");
+        if (out_j) free(out_j);
+        wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);
+    }
     else {
         build_rpc_error(rpc_out, id_val, -32602, "Unknown MCP tool name");
     }
@@ -1162,7 +1252,7 @@ static void handle_resources_read(const df_core_ctx_t *core, const df_jval_t *id
         df_jbuf_str(&text_jb, core ? core->doom_root : "");
         df_jbuf_raw(&text_jb, ",\"mods_root\":");
         df_jbuf_str(&text_jb, core ? core->mods_root : "");
-        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":23}");
+        df_jbuf_raw(&text_jb, ",\"converter_count\":17,\"tool_count\":28}");
     } else if (strcmp(uri, "doomforge://catalog/converters") == 0) {
         df_cli_convert_catalog_json(&text_jb);
     } else if (strcmp(uri, "doomforge://catalog/templates") == 0) {

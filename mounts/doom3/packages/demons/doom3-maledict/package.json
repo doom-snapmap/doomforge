@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "doom3-maledict",
+  "name": "DOOM 3 Maledict",
+  "description": "Maledict rains fire and calls up flaming skulls. Give those wings plenty of room.",
+  "source": {
+    "game": "doom3",
+    "entity": "monster_boss_d3xp_maledict",
+    "archetype": "boss",
+    "campaign": "d3xp",
+    "flight": true,
+    "arena_flight": true,
+    "summon": "forgotten_one"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-demons",
+    "slug": "maledict",
+    "slot": 46,
+    "chainsaw_fuel": 10
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "md5anim",
+      "locomotion": [
+        "fly"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound-shader"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "partial",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

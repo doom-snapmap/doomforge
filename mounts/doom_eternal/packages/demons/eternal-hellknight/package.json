@@ -1,0 +1,60 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-hellknight",
+  "name": "Hell Knight",
+  "description": "The Hell Knight likes to close the distance. Shoot him before he lands on you.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/heavy/hellknight"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-hellknight/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-hellknight/closure.json",
+      "inventory": "sources:inventory.json",
+      "textures": "own-board"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/hellknightcombat.decl",
+      "spec": "doomforge/demons/eternal-hellknight/lua/hellknight_brain.lua",
+      "entry": "doomforge/demons/eternal-hellknight/lua/mod/hellknight.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "cosmic-super-tentacle",
+  "name": "Super Tentacle",
+  "description": "A colossal spiked ambush stalk that towers over its smaller kin. It bursts from the ground to slam nearby intruders before slipping back below.",
+  "source": {
+    "game": "doom-the-dark-ages",
+    "entity": "ai/ambient/super_tentacle"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "emit",
+      "locomotion": [
+        "stationary"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

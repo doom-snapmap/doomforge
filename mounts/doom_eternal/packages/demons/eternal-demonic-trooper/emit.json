@@ -1,0 +1,134 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-demonic-trooper",
+  "inventory": "sources:inventory.json",
+  "name": "Demonic Trooper",
+  "description": "The Demonic Trooper from DOOM Eternal.",
+  "string_keys": {
+    "name": "demonic_trooper_name",
+    "desc": "demonic_trooper_desc",
+    "toybox": "demonic_trooper_toybox"
+  },
+  "strings": {
+    "demonic_trooper_name": "Demonic Trooper",
+    "demonic_trooper_desc": "The Demonic Trooper from DOOM Eternal.",
+    "demonic_trooper_toybox": "The Demonic Trooper brought an energy rifle to the fight. He should have brought a little more armor."
+  },
+  "skeletons": [
+    "md6/characters/monsters/demonic_troops/base/assets/mesh/demonic_troops.md6skl",
+    "md6/objects/weapons/assaultrifles/reaper_3p/assets/mesh/reaper_3p.md6skl"
+  ],
+  "clip_skeleton_aliases": {
+    "md6/characters/humans/soldiers_2016/base/assets/mesh/soldiers_2016.md6skl": "md6/characters/monsters/demonic_troops/base/assets/mesh/demonic_troops.md6skl"
+  },
+  "meshes": [
+    "md6/characters/monsters/demonic_troops/base/assets/mesh/demonic_troops.md6mesh",
+    "md6/objects/weapons/assaultrifles/reaper_3p/assets/mesh/reaper_3p.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "demonic_troops.md6": {
+      "mesh": "md6/characters/monsters/demonic_troops/base/assets/mesh/demonic_troops.md6mesh"
+    },
+    "demonic_trooper_energy_assault_rifle.md6": {
+      "mesh": "md6/objects/weapons/assaultrifles/reaper_3p/assets/mesh/reaper_3p.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "textures/guis/codex_images/entries/hell/demonic_trooper",
+  "entity": {
+    "entitydef": "ai/demon/demonic_trooper",
+    "model": "characters/monsters/demonic_troops/base/demonic_troops.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/demonic_trooper",
+    "toybox": "demons/demonic_trooper_enc",
+    "encounter": "single_demonic_trooper",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "demonic_trooper",
+    "bank": "demonic_trooper"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-demonic-trooper/animation.json",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "materials": {
+      "models/monsters/demonic_troops/demonic_troops_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/gorekit/ice_shards": {
+        "kind": "gib"
+      }
+    },
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds"
+    ],
+    "bloomscale": 1.0
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-demonic-trooper/emit.json"
+      },
+      "contrib": "cache:demonic_trooper_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-demonic-trooper/brain.json"
+    ],
+    "folder": "cache:demonic_trooper_scripts"
+  },
+  "known_open": []
+}

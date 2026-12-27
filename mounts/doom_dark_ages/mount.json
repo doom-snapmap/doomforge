@@ -1,0 +1,34 @@
+{
+  "schema": "doomforge.mount.v1",
+  "id": "doom_dark_ages",
+  "title": "DOOM: The Dark Ages",
+  "engine": "idTech 8",
+  "source_game_id": "doom-the-dark-ages",
+  "native_kind": "darkages",
+  "adapter": "mounts.doom_dark_ages.darkages.source",
+  "description": "DOOM: The Dark Ages IDCL v13 containers, Cosmic Realm demons, and prop packs.",
+  "aliases": [
+    "darkages",
+    "dark-ages",
+    "doom-the-dark-ages"
+  ],
+  "env_vars": [
+    "DARK_AGES_INSTALL",
+    "DARKAGES_ROOT"
+  ],
+  "local_path_vars": [
+    "DARK_AGES_INSTALL"
+  ],
+  "steam_app_ids": [
+    3017860
+  ],
+  "signatures": [
+    "DOOMTheDarkAges.exe",
+    "base/packagemapspec.json",
+    "packagemapspec.json"
+  ],
+  "codec_notes": [
+    "oo2core_8_win64.dll or oo2core_9_win64.dll (runtime-loaded from your own install)"
+  ],
+  "supports_ui_catalog": true
+}

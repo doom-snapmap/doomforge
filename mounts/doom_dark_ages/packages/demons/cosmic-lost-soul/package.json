@@ -1,0 +1,52 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "cosmic-lost-soul",
+  "name": "Cosmic Lost Soul",
+  "description": "A shrieking cosmic skull propelled by violet eye-fire and trailing tendrils. It charges straight at the nearest heartbeat and detonates on arrival.",
+  "source": {
+    "game": "doom-the-dark-ages",
+    "entity": "ai/fodder/lostsoul_pain",
+    "resource_group": "game/dlc/m17_ice_hell/m17_ice_hell"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "emit",
+      "locomotion": [
+        "fly"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "native"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "native"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit"
+    }
+  }
+}

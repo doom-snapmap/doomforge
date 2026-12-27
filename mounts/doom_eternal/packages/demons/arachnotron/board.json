@@ -1,0 +1,310 @@
+{
+ "family": "mods/arachnotron/arachnotron",
+ "square": 1,
+ "quality": 30,
+ "note": "Every lit Arachnotron surface at its DOOM Eternal resolution: rect w, h = the albedo image's size (a smaller map of the same material is scaled up to it). kind picks the stock demon program (body skinvmtr, wound and gib skinvmtrwounds, projectile skinvmtr). emissive_colour is the material's surfaceemissivecolor and bloomscale its surfaceemissivescale (1 where the decl gives none); Eternal's woundglow and heat images (the material Parms woundglow and heatmask) are not emissive: Eternal lights them only by the instance parms woundglowamount and gunglow (both default 0), so they are not baked (doomforge/eternal/rules/board/bake.py refuses them). A wound material without a specular or smoothness image uses a flat value in Eternal (flatspec_60, smoothness_8 or _10) and none here. Flesh, wounds and face_wounds are MATERIAL_IS_MULTILAYER (template/boss_character): the bake evaluates Eternal's blend of their four tiled layers by their layerblendmask at the blend's full-fidelity size (doomforge/eternal/rules/board/multilayer.py), not their rects here. No mesh of the demon names arachnotron_legs (the legs draw with the body and armature materials), so the layout has no row for it. emissive_colour is the decl's own number (an srgb render parm): the bake multiplies by its linear value.",
+ "open": [
+  "heatmask of gun, gibs and signature_chunk (a glow that fades after a hit) is not drawn; the steady state is shown",
+  "the gore pieces' wound-program copies (pages_of) are added with the gore tables",
+  "eyes: Eternal's template/eye (iris depth, outer layer) is drawn as an ordinary skin surface with its emissive map"
+ ],
+ "materials": [
+  {
+   "name": "body",
+   "material": "models/monsters/arachnotron/arachnotron_body",
+   "kind": "body",
+   "rect": [
+    0,
+    0,
+    2048,
+    2048
+   ],
+   "albedo": "body_albedo.png",
+   "normal": "body_normal.png",
+   "specular": "body_specular.png",
+   "smoothness": "body_smoothness.png",
+   "emissive": [
+    [
+     "body_emissive.png",
+     "srgb"
+    ]
+   ]
+  },
+  {
+   "name": "armature",
+   "material": "models/monsters/arachnotron/arachnotron_armature",
+   "kind": "body",
+   "rect": [
+    0,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "armature_albedo.png",
+   "normal": "armature_normal.png",
+   "specular": "armature_specular.png",
+   "smoothness": "armature_smoothness.png",
+   "emissive": [
+    [
+     "armature_emissive.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    0.078431,
+    0.843137,
+    0.960784
+   ]
+  },
+  {
+   "name": "arms",
+   "material": "models/monsters/arachnotron/arachnotron_arms",
+   "kind": "body",
+   "rect": [
+    1080,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "arms_albedo.png",
+   "normal": "arms_normal.png",
+   "specular": "arms_specular.png",
+   "smoothness": "arms_smoothness.png",
+   "sss": "arms_sss.png"
+  },
+  {
+   "name": "gun",
+   "material": "models/monsters/arachnotron/arachnotron_gun",
+   "kind": "body",
+   "rect": [
+    2160,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "gun_albedo.png",
+   "normal": "gun_normal.png",
+   "specular": "gun_specular.png",
+   "smoothness": "gun_smoothness.png",
+   "emissive": [
+    [
+     "gun_emissive.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    0.329412,
+    0.737255,
+    0.945098
+   ]
+  },
+  {
+   "name": "shields",
+   "material": "models/monsters/arachnotron/arachnotron_shields",
+   "kind": "body",
+   "rect": [
+    3240,
+    2160,
+    1024,
+    1024
+   ],
+   "albedo": "shields_albedo.png",
+   "normal": "shields_normal.png",
+   "specular": "shields_specular.png",
+   "smoothness": "shields_smoothness.png",
+   "emissive": [
+    [
+     "shields_emissive.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    0.078431,
+    0.843137,
+    0.960784
+   ]
+  },
+  {
+   "name": "flesh",
+   "material": "models/monsters/arachnotron/arachnotron_flesh",
+   "kind": "body",
+   "rect": [
+    0,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "flesh_albedo.png",
+   "normal": "flesh_normal.png",
+   "specular": "flesh_specular.png",
+   "smoothness": "flesh_smoothness.png",
+   "sss": "flesh_sss.png"
+  },
+  {
+   "name": "eyes",
+   "material": "models/monsters/arachnotron/arachnotron_eyes",
+   "kind": "body",
+   "rect": [
+    1080,
+    3240,
+    512,
+    512
+   ],
+   "albedo": "eyes_albedo.png",
+   "normal": "eyes_normal.png",
+   "smoothness": "eyes_smoothness.png",
+   "emissive": [
+    [
+     "eyes_emissive.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    0.078431,
+    0.843137,
+    0.960784
+   ]
+  },
+  {
+   "name": "wounds",
+   "material": "models/monsters/arachnotron/arachnotron_wounds",
+   "kind": "wound",
+   "rect": [
+    2160,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "wounds_albedo.png",
+   "normal": "wounds_normal.png",
+   "sss": "wounds_sss.png",
+   "blood": "wounds_blood.png"
+  },
+  {
+   "name": "face_wounds",
+   "material": "models/monsters/arachnotron/arachnotron_face_wounds",
+   "kind": "wound",
+   "rect": [
+    3240,
+    3240,
+    1024,
+    1024
+   ],
+   "albedo": "face_wounds_albedo.png",
+   "normal": "face_wounds_normal.png",
+   "sss": "face_wounds_sss.png",
+   "blood": "face_blood.png"
+  },
+  {
+   "name": "glorykill",
+   "material": "models/monsters/arachnotron/arachnotron_glorykill",
+   "kind": "wound",
+   "rect": [
+    0,
+    4320,
+    1024,
+    1024
+   ],
+   "albedo": "glorykill_albedo.png",
+   "normal": "glorykill_normal.png",
+   "blood": "wound_blood.png"
+  },
+  {
+   "name": "cs",
+   "material": "models/monsters/arachnotron/arachnotron_cs",
+   "kind": "wound",
+   "rect": [
+    1080,
+    4320,
+    1024,
+    1024
+   ],
+   "albedo": "cs_albedo.png",
+   "normal": "cs_normal.png",
+   "blood": "cs_blood.png"
+  },
+  {
+   "name": "grenade",
+   "material": "models/monsters/arachnotron/arachnotron_grenade",
+   "kind": "projectile",
+   "rect": [
+    2160,
+    4320,
+    1024,
+    1024
+   ],
+   "albedo": "grenade_albedo.png",
+   "normal": "grenade_normal.png",
+   "specular": "grenade_specular.png",
+   "smoothness": "grenade_smoothness.png",
+   "emissive": [
+    [
+     "grenade_glow.png",
+     "srgb"
+    ]
+   ],
+   "emissive_colour": [
+    1.0,
+    0.293464,
+    0.098039
+   ],
+   "surfacetype": "surftype_metal"
+  },
+  {
+   "name": "gibs",
+   "material": "models/monsters/arachnotron/arachnotron_gibs",
+   "kind": "gib",
+   "rect": [
+    0,
+    5400,
+    2048,
+    2048
+   ],
+   "albedo": "flesh_gibs_albedo.png",
+   "normal": "flesh_gibs_normal.png",
+   "specular": "flesh_gibs_specular.png",
+   "smoothness": "flesh_gibs_smoothness.png"
+  },
+  {
+   "name": "signature_chunk",
+   "material": "models/monsters/arachnotron/arachnotron_signature_chunk",
+   "kind": "gib",
+   "rect": [
+    2160,
+    5400,
+    2048,
+    2048
+   ],
+   "albedo": "signature_chunk_albedo.png",
+   "normal": "signature_chunk_normal.png",
+   "specular": "signature_chunk_specular.png",
+   "smoothness": "signature_chunk_smoothness.png",
+   "blood": "signature_chunk_blood.png"
+  }
+ ],
+ "sources": [
+  {
+   "prefix": "models/monsters/arachnotron/arachnotron_",
+   "parts": "armature,arms,body,cs,face_wounds,flesh,glorykill,grenade,gun,shields,wounds"
+  },
+  {
+   "prefix": "models/monsters/arachnotron/breakables/arachnotron_",
+   "parts": "flesh_gibs"
+  },
+  {
+   "prefix": "models/monsters/arachnotron/breakables/",
+   "parts": "signature_chunk"
+  },
+  {
+   "images": {
+    "eyes_albedo": "models/monsters/arachnotron/arachnotron_eyes.tga$bc3srgb$streamed",
+    "eyes_normal": "models/monsters/arachnotron/arachnotron_eyes_n.tga$bc5$streamed",
+    "eyes_smoothness": "models/monsters/arachnotron/arachnotron_eyes_g.tga$bc4$streamed",
+    "eyes_emissive": "models/monsters/arachnotron/arachnotron_eyes_e.tga$bc1srgb$streamed",
+    "grenade_glow": "models/monsters/arachnotron/arachnotron_grenade_glow.tga$bc1srgb$streamed$mtlkind=bloommask",
+    "face_blood": "models/monsters/arachnotron/wound_masks/arachnotron_face_blood.tga$bc3$streamed",
+    "wound_blood": "models/monsters/arachnotron/wound_masks/wound_blood.tga$bc7srgb$streamed"
+   }
+  }
+ ]
+}

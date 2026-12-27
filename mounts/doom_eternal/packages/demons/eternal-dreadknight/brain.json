@@ -1,0 +1,140 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-dreadknight",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "dreadknight.lua": "mod/dreadknight.lua"
+  },
+  "library": [
+    "dreadknight_brain.lua"
+  ],
+  "positionings": "dreadknight_positionings.lua",
+  "generated": [
+    "dreadknight_combat.lua",
+    "dreadknight_attackgraph.lua",
+    "dreadknight_positioning.lua",
+    "dreadknight_component.lua",
+    "ai_tokens.lua",
+    "dreadknight_damagestates.lua",
+    "dreadknight_tags.lua",
+    "dreadknight_fk.lua",
+    "dreadknight_web.lua",
+    "dreadknight_entity.lua",
+    "dreadknight_behavior.lua",
+    "ai_monster_types.lua",
+    "dreadknight_positionings.lua",
+    "dreadknight_positionawareness.lua"
+  ],
+  "sources": [
+    {
+      "output": "dreadknight_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/dreadknight.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "dreadknight_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/dreadknight.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "dreadknight_positioning.lua",
+      "candidates": [
+        "aipositioningparms/dreadknight/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "dreadknight_component.lua",
+      "candidates": [
+        "aicomponent_hellknight/aicomponent/dreadknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "dreadknight_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/dreadknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "dreadknight_paingraph.lua",
+      "candidates": [
+        "aipaingraph/dreadknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "dreadknight_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/dreadknight/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "dreadknight_entity.lua",
+      "candidates": [
+        "entitydef/ai/heavy/dreadknight.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "dreadknight_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/dreadknight/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.additiveAnimInfos"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "dreadknight_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/dreadknight/base/dreadknight.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "dreadknight_fk.lua",
+    "candidates": [
+      "fkgraph/dreadknight.decl"
+    ]
+  },
+  "web": {
+    "output": "dreadknight_web.lua",
+    "root": "animweb/characters/monsters/dreadknight",
+    "candidates": [
+      "animweb/animweb/characters/monsters/dreadknight.decl"
+    ]
+  }
+}

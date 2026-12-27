@@ -1,0 +1,672 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-chaingunner",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "chaingunner.lua": "mod/chaingunner.lua"
+  },
+  "library": [
+    "chaingunner_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_shield_combat.lua"
+  ],
+  "positionings": "chaingunner_positionings.lua",
+  "generated": [
+    "soldier_chaingun.lua",
+    "chaingunner_attackgraph.lua",
+    "chaingunner_positioning.lua",
+    "chaingunner_component.lua",
+    "ai_tokens.lua",
+    "chaingunner_damagestates.lua",
+    "chaingunner_tags.lua",
+    "chaingunner_fk.lua",
+    "chaingunner_web.lua",
+    "chaingunner_entity.lua",
+    "chaingunner_behavior.lua",
+    "ai_monster_types.lua",
+    "chaingunner_positionings.lua",
+    "chaingunner_positionawareness.lua",
+    "chaingunner_shield.lua",
+    "chaingunner_hits_player_power_direct.lua",
+    "chaingunner_hits_chaingunner_block_using_attacker_pos.lua",
+    "chaingunner_hits_weapon_heavycannon.lua",
+    "chaingunner_hits_weapon_chaingun.lua",
+    "chaingunner_hits_mod_chaingun_turret.lua",
+    "chaingunner_hits_mod_shotgun_fullauto.lua",
+    "chaingunner_hits_mod_rocketlauncher_remotedetonate_all.lua",
+    "chaingunner_hits_mod_rocketlauncher_remotedetonate.lua",
+    "chaingunner_hits_mod_rocketlauncher_remotedetonate_mastery.lua",
+    "chaingunner_hits_upgrade_rocketlauncher_remotedetonate_concussive.lua",
+    "chaingunner_armor.lua",
+    "chaingunner_hits_barrels.lua",
+    "chaingunner_hits_dot_all.lua",
+    "chaingunner_hits_equip_flamebelch.lua",
+    "chaingunner_hits_equip_frag_direct.lua",
+    "chaingunner_hits_equip_frag_splash.lua",
+    "chaingunner_hits_equip_freeze.lua",
+    "chaingunner_hits_fire_attacks.lua",
+    "chaingunner_hits_mastery_chaingun_energyshield_blast.lua",
+    "chaingunner_hits_mastery_plasmagun_heatblast.lua",
+    "chaingunner_hits_mastery_plasmagun_microwavebeam.lua",
+    "chaingunner_hits_mod_chaingun_energyshell.lua",
+    "chaingunner_hits_mod_gausscannon_ballista.lua",
+    "chaingunner_hits_mod_gausscannon_destroyer.lua",
+    "chaingunner_hits_mod_heavycannon_boltaction.lua",
+    "chaingunner_hits_mod_heavycannon_boltaction_mastery.lua",
+    "chaingunner_hits_mod_heavycannon_micromissiles.lua",
+    "chaingunner_hits_mod_pistol_handcannon.lua",
+    "chaingunner_hits_mod_plasmagun_heatblast.lua",
+    "chaingunner_hits_mod_plasmagun_microwavebeam.lua",
+    "chaingunner_hits_mod_plasmagun_microwavebeam_all.lua",
+    "chaingunner_hits_mod_rocketlauncher_lockon.lua",
+    "chaingunner_hits_mod_shotgun_stickybomb.lua",
+    "chaingunner_hits_player_dash.lua",
+    "chaingunner_hits_player_hammer.lua",
+    "chaingunner_hits_player_hook.lua",
+    "chaingunner_hits_player_melee.lua",
+    "chaingunner_hits_player_power_aoe.lua",
+    "chaingunner_hits_player_spiritbypass.lua",
+    "chaingunner_hits_rocket_launcher_choke.lua",
+    "chaingunner_hits_runes_all.lua",
+    "chaingunner_hits_soldier_chaingun_armor_closest_to_damage.lua",
+    "chaingunner_hits_upgrade_chaingun_energyshell_dashsmash.lua",
+    "chaingunner_hits_upgrade_gauss_destroyer_chargeblast.lua",
+    "chaingunner_hits_weapon_bfg.lua",
+    "chaingunner_hits_weapon_bfg_direct.lua",
+    "chaingunner_hits_weapon_bfg_tendrils.lua",
+    "chaingunner_hits_weapon_gausscannon.lua",
+    "chaingunner_hits_weapon_hammer_concussive.lua",
+    "chaingunner_hits_weapon_pistol.lua",
+    "chaingunner_hits_weapon_plasmagun.lua",
+    "chaingunner_hits_weapon_rocketlauncher.lua",
+    "chaingunner_hits_weapon_rocketlauncher_splash.lua",
+    "chaingunner_hits_weapon_shotgun.lua",
+    "chaingunner_hits_weapon_supershotgun.lua",
+    "chaingunner_hits_weapon_unmaykr.lua"
+  ],
+  "sources": [
+    {
+      "output": "soldier_chaingun.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/soldier_chaingun.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "chaingunner_behavior.lua"
+    },
+    {
+      "output": "chaingunner_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/soldier_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "chaingunner_positioning.lua",
+      "candidates": [
+        "aipositioningparms/soldier_chaingun/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "chaingunner_component.lua",
+      "candidates": [
+        "aicomponent_shield/soldier_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/soldier_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_paingraph.lua",
+      "candidates": [
+        "aipaingraph/soldier_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/soldier_chaingun/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/soldier_chaingun.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "chaingunner_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/soldier_chaingun/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.damageBehaviors.hideMeshesOnDeath",
+        "edit.damageBehaviors.hideEquipSlotItemsOnDeath",
+        "edit.damageBehaviors.breakConstraintsOnDeath",
+        "edit.soundInfo.soundHooks",
+        "edit.additiveAnimInfos",
+        "edit.declRemaps.damageRemaps"
+      ]
+    },
+    {
+      "output": "chaingunner_shield.lua",
+      "candidates": [
+        "entitydef/ai/fodder/soldier/shield_chaingun.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.clipModelInfo.size",
+        "edit.clipModelInfo.offset",
+        "edit.startingHealth",
+        "edit.damageScales",
+        "edit.passthroughPains",
+        "edit.disableFromEMP",
+        "edit.ignoreDamageFromOwner"
+      ]
+    },
+    {
+      "output": "chaingunner_hits_player_power_direct.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_power_direct.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_chaingunner_block_using_attacker_pos.lua",
+      "candidates": [
+        "aidamagedeclcollection/chaingunner_block_using_attacker_pos.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_heavycannon.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_heavycannon.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_chaingun.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_chaingun_turret.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_chaingun_turret.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_shotgun_fullauto.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_shotgun_fullauto.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_rocketlauncher_remotedetonate_all.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_rocketlauncher_remotedetonate_all.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_rocketlauncher_remotedetonate.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_rocketlauncher_remotedetonate.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_rocketlauncher_remotedetonate_mastery.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_rocketlauncher_remotedetonate_mastery.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_upgrade_rocketlauncher_remotedetonate_concussive.lua",
+      "candidates": [
+        "aidamagedeclcollection/upgrade_rocketlauncher_remotedetonate_concussive.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_armor.lua",
+      "candidates": [
+        "aicomponent_armor/aicomponent/armor/soldier_chaingun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_barrels.lua",
+      "candidates": [
+        "aidamagedeclcollection/barrels.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_dot_all.lua",
+      "candidates": [
+        "aidamagedeclcollection/dot_all.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_equip_flamebelch.lua",
+      "candidates": [
+        "aidamagedeclcollection/equip_flamebelch.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_equip_frag_direct.lua",
+      "candidates": [
+        "aidamagedeclcollection/equip_frag_direct.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_equip_frag_splash.lua",
+      "candidates": [
+        "aidamagedeclcollection/equip_frag_splash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_equip_freeze.lua",
+      "candidates": [
+        "aidamagedeclcollection/equip_freeze.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_fire_attacks.lua",
+      "candidates": [
+        "aidamagedeclcollection/fire_attacks.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mastery_chaingun_energyshield_blast.lua",
+      "candidates": [
+        "aidamagedeclcollection/mastery_chaingun_energyshield_blast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mastery_plasmagun_heatblast.lua",
+      "candidates": [
+        "aidamagedeclcollection/mastery_plasmagun_heatblast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mastery_plasmagun_microwavebeam.lua",
+      "candidates": [
+        "aidamagedeclcollection/mastery_plasmagun_microwavebeam.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_chaingun_energyshell.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_chaingun_energyshell.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_gausscannon_ballista.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_gausscannon_ballista.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_gausscannon_destroyer.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_gausscannon_destroyer.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_heavycannon_boltaction.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_heavycannon_boltaction.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_heavycannon_boltaction_mastery.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_heavycannon_boltaction_mastery.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_heavycannon_micromissiles.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_heavycannon_micromissiles.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_pistol_handcannon.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_pistol_handcannon.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_plasmagun_heatblast.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_plasmagun_heatblast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_plasmagun_microwavebeam.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_plasmagun_microwavebeam.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_plasmagun_microwavebeam_all.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_plasmagun_microwavebeam_all.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_rocketlauncher_lockon.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_rocketlauncher_lockon.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_mod_shotgun_stickybomb.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_shotgun_stickybomb.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_dash.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_dash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_hammer.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_hammer.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_hook.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_hook.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_melee.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_melee.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_power_aoe.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_power_aoe.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_player_spiritbypass.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_spiritbypass.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_rocket_launcher_choke.lua",
+      "candidates": [
+        "aidamagedeclcollection/rocket_launcher_choke.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_runes_all.lua",
+      "candidates": [
+        "aidamagedeclcollection/runes_all.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_soldier_chaingun_armor_closest_to_damage.lua",
+      "candidates": [
+        "aidamagedeclcollection/soldier_chaingun_armor_closest_to_damage.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_upgrade_chaingun_energyshell_dashsmash.lua",
+      "candidates": [
+        "aidamagedeclcollection/upgrade_chaingun_energyshell_dashsmash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_upgrade_gauss_destroyer_chargeblast.lua",
+      "candidates": [
+        "aidamagedeclcollection/upgrade_gauss_destroyer_chargeblast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_bfg.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_bfg.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_bfg_direct.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_bfg_direct.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_bfg_tendrils.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_bfg_tendrils.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_gausscannon.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_gausscannon.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_hammer_concussive.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_hammer_concussive.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_pistol.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_pistol.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_plasmagun.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_plasmagun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_rocketlauncher.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_rocketlauncher.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_rocketlauncher_splash.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_rocketlauncher_splash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_shotgun.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_shotgun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_supershotgun.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_supershotgun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "chaingunner_hits_weapon_unmaykr.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_unmaykr.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    }
+  ],
+  "tags": {
+    "output": "chaingunner_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/soldier_chaingunner/base/soldier_chaingunner.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "chaingunner_fk.lua",
+    "candidates": [
+      "fkgraph/soldier_chaingun.decl"
+    ]
+  },
+  "web": {
+    "output": "chaingunner_web.lua",
+    "root": "animweb/characters/monsters/soldier_chaingun",
+    "candidates": [
+      "animweb/animweb/characters/monsters/soldier_chaingun.decl"
+    ]
+  }
+}

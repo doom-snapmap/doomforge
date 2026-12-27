@@ -1,0 +1,7 @@
+{
+  "schema": "doomforge.mod.v1",
+  "id": "eternal-weapons",
+  "name": "Eternal Weapons",
+  "salt": "s2qxwib8",
+  "packages": ["combat-shotgun", "plasma-rifle"]
+}

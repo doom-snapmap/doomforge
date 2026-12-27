@@ -1,0 +1,179 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-spectre",
+  "inventory": "sources:inventory.json",
+  "name": "Spectre",
+  "description": "The Spectre is hard to see. Listen for the roar and dodge the charge.",
+  "string_keys": {
+    "name": "spectre_name",
+    "desc": "spectre_desc",
+    "toybox": "spectre_toybox"
+  },
+  "strings": {
+    "spectre_name": "Spectre",
+    "spectre_desc": "The Spectre is hard to see. Listen for the roar and dodge the charge.",
+    "spectre_toybox": "The Spectre is hard to see. Listen for the roar and dodge the charge."
+  },
+  "skeletons": [
+    "md6/characters/monsters/pinky/base/assets/mesh/pinky.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cshorizontal.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cslefttoright.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_csrighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/pinky/base/assets/mesh/pinky.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cshorizontal.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cslefttoright.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_csrighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/spectre",
+  "entity": {
+    "entitydef": "ai/demon/spectre",
+    "model": "characters/monsters/pinky/base/spectre.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/spectre",
+    "toybox": "demons/spectre_enc",
+    "encounter": "single_spectre",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips",
+      "AIMPOINT_TORSO": "Spine2",
+      "AIMPOINT_HEAD": "head"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "spectre",
+    "bank": "phasepinky"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [
+      "play_foley_pat_cin",
+      "play_foley_pat",
+      "play_helmet_intro_blade_retract",
+      "play_idle_hitbyplayer_intoforward03",
+      "play_player_doom_blade_extend",
+      "play_sfx_tension_stretch"
+    ],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/generic_nuggets/nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/pinky/pinky_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/pinky/pinky_arms": {
+        "texel_density": 2
+      },
+      "models/monsters/pinky/pinky_body": {
+        "texel_density": 2
+      },
+      "models/monsters/pinky/pinky_armor": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-spectre/emit.json"
+      },
+      "contrib": "cache:spectre_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-spectre/brain.json"
+    ],
+    "folder": "cache:spectre_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-spectre/animation.json",
+  "missing_armor_surfaces": {
+    "pinky_mask_low_base": [
+      "pinky_mask_low_cshorizontala",
+      "mask_low_cslefttorighta",
+      "mask_low_csrighttolefta"
+    ]
+  },
+  "gore_mask_order": "parent_then_children",
+  "non_inventory_damage": [
+    "damage/ai/pinky/charge",
+    "damage/ai/pinky/push_back_fast"
+  ],
+  "location_damage_groups": true,
+  "combat_behavior_base": "behaviors/pinky/default",
+  "weapon_damage_aliases": {
+    "damage/throwable/frag_grenade/frag_grenade_splash": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp",
+      "damage/player/mp/equipment/frag_grenade_splash"
+    ],
+    "damage/throwable/frag_grenade/frag_grenade_splash_cluster_bombs": [],
+    "damage/throwable/frag_grenade/frag_grenade_splash_concussive_blast": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp_upgrade_1"
+    ],
+    "damage/throwable/frag_grenade/frag_grenade_splash_tier_3": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp_upgrade_2"
+    ]
+  },
+  "contact_trace_alias": {
+    "from": "animweb/characters/monsters/pinky/hands_combat/sprint",
+    "to": "animweb/characters/monsters/pinky/hands_combat/run",
+    "group": "head"
+  }
+}

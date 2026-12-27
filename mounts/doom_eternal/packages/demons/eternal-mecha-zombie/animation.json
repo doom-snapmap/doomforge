@@ -1,0 +1,51 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-mecha-zombie",
+  "md6def_sources": [
+    "md6def/characters/monsters/zombie_tier3/base/zombie_tier3.md6",
+    "md6def/characters/monsters/zombie_tier3/gore/chainsaw/zombie_tier3_cstorsohorizontal.md6",
+    "md6def/characters/monsters/zombie_tier3/gore/chainsaw/zombie_tier3_cstorsolefttoright.md6",
+    "md6def/characters/monsters/zombie_tier3/gore/chainsaw/zombie_tier3_cstorsorighttoleft.md6",
+    "md6def/characters/monsters/zombie_tier3/gore/chainsaw/zombie_tier3_cstorsovertical.md6",
+    "md6def/objects/weapons/ai/soldier_blaster_rifle.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/zombie_tier3/base/zombie_tier3.md6",
+  "animweb": "animweb/characters/monsters/zombie_tier_3",
+  "mesh": "md6/characters/monsters/zombie_tier3/base/assets/mesh/zombie_tier3.md6mesh",
+  "decl_stem": "zombie_tier_3",
+  "pain_graph": "aipaingraph/zombie_tier_3",
+  "twitch_pain": "twitchpain/twitchpain/zombie_t3",
+  "voiceover": "aivoiceover/zombie_tier_3",
+  "editor": {
+    "md6def": "characters/monsters/zombie_tier3/base/zombie_tier3_snapeditor.md6",
+    "animweb": "snapmap/demons/zombie_tier3_snapeditor",
+    "idle_clip": "md6/characters/monsters/zombie_tier3/base/motion/combat/idle_01.md6anim"
+  },
+  "skeleton_filter": "/zombie_tier3/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ],
+    [
+      "aimassist_body",
+      {
+        "parent": "spine_part03_md"
+      }
+    ],
+    [
+      "target_origin",
+      {
+        "parent": "origin"
+      }
+    ]
+  ]
+}

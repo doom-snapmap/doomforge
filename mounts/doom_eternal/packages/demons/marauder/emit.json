@@ -1,0 +1,151 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "marauder",
+  "inventory": "sources:inventory.json",
+  "name": "Marauder",
+  "description": "A Marauder and his summoned Wolf from DOOM Eternal.",
+  "inventory_modifiers": ["damage/ai/marauder/wolf_bite"],
+  "helper_standins": {"ai/superheavy/marauder_wolf": "SPAWN_AI_TYPE_IMP"},
+  "non_inventory_damage": ["damage/ai/marauder/axe_thrown"],
+  "torso_joints": {
+    "md6/characters/monsters/marauder_wolf/base/assets/mesh/marauder_wolf.md6skl": [
+      "spine_part04_md", "spine_part05_md"
+    ]
+  },
+  "string_keys": {
+    "name": "marauder_name",
+    "desc": "marauder_desc",
+    "toybox": "marauder_toybox"
+  },
+  "strings": {
+    "marauder_name": "Marauder",
+    "marauder_desc": "Shoot the Marauder when his eyes flash green. Keep shooting his shield and you'll meet his dog.",
+    "marauder_toybox": "Shoot the Marauder when his eyes flash green. Keep shooting his shield and you'll meet his dog."
+  },
+  "skeletons": [
+    "md6/characters/monsters/marauder/base/assets/mesh/marauder.md6skl",
+    "md6/characters/monsters/marauder/gore/chainsaw/assets/mesh/marauder_cstorsohorizontal.md6skl",
+    "md6/objects/ai_props/marauder_gun/assets/mesh/maraudergun.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl",
+    "md6/characters/monsters/marauder_wolf/base/assets/mesh/marauder_wolf.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/marauder/base/assets/mesh/marauder.md6mesh",
+    "md6/characters/monsters/marauder/gore/chainsaw/assets/mesh/marauder_cstorsohorizontal.md6mesh",
+    "md6/objects/ai_props/marauder_gun/assets/mesh/maraudergun.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh",
+    "md6/characters/monsters/marauder_wolf/base/assets/mesh/marauder_wolf.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "marauder.md6": {
+      "mesh": "md6/characters/monsters/marauder/base/assets/mesh/marauder.md6mesh"
+    },
+    "marauder_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/marauder/gore/chainsaw/assets/mesh/marauder_cstorsohorizontal.md6mesh"
+    },
+    "maraudergun.md6": {
+      "mesh": "md6/objects/ai_props/marauder_gun/assets/mesh/maraudergun.md6mesh"
+    },
+    "marauder_wolf.md6": {
+      "mesh": "md6/characters/monsters/marauder_wolf/base/assets/mesh/marauder_wolf.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "gore_mask_order": "parent_then_children",
+  "icon_material": "art/ui/icons/horde/demons/superheavy/marauder",
+  "entity": {
+    "entitydef": "ai/demon/marauder",
+    "model": "characters/monsters/marauder/base/marauder.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/marauder",
+    "toybox": "demons/marauder_enc",
+    "encounter": "single_marauder",
+    "chassis_base": "ai/default",
+    "shield_component": "marauder",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "marauder",
+    "bank": "marauder"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "voice": {"package": "vo_english", "media": "vo_English(US)"},
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe",
+    "note": "trims: the platform's per Eternal bus dB calibration (the same table every Eternal demon takes; work/TY7/calibration.json); the bank is sound/soundbanks/pc/<salt>_<slots.bank>.bnk"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "layout": "doomforge/demons/marauder/board.json"
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/marauder/emit.json"
+      },
+      "contrib": "cache:marauder_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/marauder/brain.json"
+    ],
+    "folder": "cache:marauder_scripts",
+    "note": "the brain: scripts/marauder.lua and scripts/lib/*.lua; the generated modules are converted Eternal decls, so the folder is outside the repository"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/marauder/animation.json"
+}

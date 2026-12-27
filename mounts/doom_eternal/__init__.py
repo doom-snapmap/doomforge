@@ -1,0 +1,1 @@
+"""Doomforge game mount package."""

@@ -1,0 +1,187 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-chaingunner",
+  "inventory": "sources:inventory.json",
+  "author_references": {
+    "wound_kits": {
+      "folder": "wounds/soldier_blaster",
+      "models": "characters/monsters/soldier_blaster",
+      "optional_suffixes": [
+        "_csverticala",
+        "_csverticalb"
+      ]
+    },
+    "inherited_fx_tags": {
+      "characters/monsters/soldier_shield/gore/chainsaw/soldier_shield_cstorsohorizontal.md6": [
+        "fx_torso_top",
+        "fx_torso_bottom"
+      ]
+    }
+  },
+  "name": "Chaingunner",
+  "description": "The Chaingunner keeps his shield up and his gun spinning. Try a grenade behind him.",
+  "string_keys": {
+    "name": "chaingunner_name",
+    "desc": "chaingunner_desc",
+    "toybox": "chaingunner_toybox"
+  },
+  "strings": {
+    "chaingunner_name": "Chaingunner",
+    "chaingunner_desc": "The Chaingunner keeps his shield up and his gun spinning. Try a grenade behind him.",
+    "chaingunner_toybox": "The Chaingunner keeps his shield up and his gun spinning. Try a grenade behind him."
+  },
+  "skeletons": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/soldier_blaster/gore/chainsaw/assets/mesh/soldier_blaster_cstorsorighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/fodder/soldier_chaingunner",
+  "entity": {
+    "entitydef": "ai/demon/chaingunner",
+    "model": "characters/monsters/soldier_chaingunner/base/soldier_chaingunner.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/chaingunner",
+    "toybox": "demons/chaingunner_enc",
+    "encounter": "single_chaingunner",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    },
+    "shield_component": "soldier_chaingun"
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "bank": "chaingunner",
+    "vt_family": "chaingunner"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-chaingunner/animation.json",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [
+      "play_hell_soldier_shield_on",
+      "play_sfx_powershield_fail",
+      "play_chaingunner_chargeup"
+    ],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/generic_nuggets/nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier_chaingunner/soldier_chaingunner_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_body_upper": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_body_lower": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier/soldier_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/soldier_shield/soldier_shield_fbg": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-chaingunner/emit.json"
+      },
+      "contrib": "cache:chaingunner_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-chaingunner/brain.json"
+    ],
+    "folder": "cache:chaingunner_scripts"
+  },
+  "known_open": [],
+  "gore": {
+    "piece_exports": {
+      "models/monsters/soldier_chaingunner/destructables/arm_severed_right": {
+        "mesh_1": "mesh_7",
+        "mesh_2": "mesh_8",
+        "mesh_3": "mesh_9"
+      },
+      "models/monsters/soldier_chaingunner/destructables/arm_severed_left": {
+        "mesh_1": "mesh_10",
+        "mesh_2": "mesh_11"
+      },
+      "models/monsters/soldier_chaingunner/destructables/leg_severed_right": {
+        "mesh_1": "mesh_12",
+        "mesh_2": "mesh_13"
+      },
+      "models/monsters/soldier_chaingunner/destructables/leg_severed_left": {
+        "mesh_1": "mesh_14",
+        "mesh_2": "mesh_15"
+      }
+    }
+  },
+  "firing_additives": [
+    "chaingun_windup"
+  ]
+}

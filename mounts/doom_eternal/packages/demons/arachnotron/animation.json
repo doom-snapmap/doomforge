@@ -1,0 +1,33 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "arachnotron",
+  "note": "the Arachnotron's animation-layer sources (named by the recipe's animlayer_table). The engine_tags are authored guesses on the Eternal md6Def's own joints and tags, see the recipe's known_open",
+  "md6def_sources": [
+    "md6def/characters/monsters/arachnotron/base/arachnotron.md6",
+    "md6def/characters/monsters/arachnotron/gore/chainsaw/arachnotron_cshorizontal.md6",
+    "md6def/characters/monsters/arachnotron/gore/chainsaw/arachnotron_csvertical.md6",
+    "md6def/objects/props/arachnotron_grenade/arachnotron_grenade.md6",
+    "md6def/objects/weapons/ai/arachnotron_cannon.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/arachnotron/base/arachnotron.md6",
+  "animweb": "animweb/characters/monsters/arachnotron",
+  "mesh": "md6/characters/monsters/arachnotron/base/assets/mesh/arachnotron.md6mesh",
+  "decl_stem": "arachnotron",
+  "voiceover_stem": "arachnatron",
+  "pain_graph": "aipaingraph/arachnotron",
+  "twitch_pain": "twitchpain/twitchpain/arachnotron",
+  "voiceover": "aivoiceover/arachnatron",
+  "editor": {
+    "md6def": "characters/monsters/arachnotron/base/arachnotron_snapeditor.md6",
+    "animweb": "snapmap/demons/arachnotron_snapeditor",
+    "idle_clip": "md6/characters/monsters/arachnotron/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/arachnotron/",
+  "engine_tags": [
+    ["aimassist_head", {"parent": "head_part01_md"}],
+    ["aimassist_body", {"parent": "brain_part01_md"}],
+    ["target_origin", {"parent": "origin"}],
+    ["focus_aim_precise", {"copy": "focus_aim"}],
+    ["focus_look_precise", {"copy": "focus_look"}]
+  ]
+}

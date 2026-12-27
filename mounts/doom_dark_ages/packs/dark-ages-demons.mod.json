@@ -1,0 +1,15 @@
+{
+  "schema": "doomforge.mod.v1",
+  "id": "dark-ages-demons",
+  "name": "Dark Ages Demons",
+  "salt": "exo5mlm7",
+  "root_package": "cosmic-baron",
+  "packages": [
+    "cosmic-baron",
+    "cosmic-lost-soul",
+    "cosmic-elemental",
+    "cosmic-cacodemon",
+    "cosmic-tentacle",
+    "cosmic-super-tentacle"
+  ]
+}

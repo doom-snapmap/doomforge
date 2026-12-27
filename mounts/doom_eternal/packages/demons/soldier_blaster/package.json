@@ -1,0 +1,25 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "soldier_blaster",
+  "name": "Soldier",
+  "description": "The DOOM Eternal Soldier (entityDef ai/fodder/soldier_blaster, the blaster soldier; not the Shield Soldier or the Riot Soldier) in DOOM 2016.",
+  "source": { "game": "doom-eternal", "entity": "ai/fodder/soldier_blaster" },
+  "target": { "game": "doom-2016" },
+  "facets": {
+    "identity": { "status": "ported", "provider": "emit", "recipe": "doomforge/demons/soldier_blaster/emit.json" },
+    "body": { "status": "ported", "provider": "emit", "closure": "doomforge/demons/soldier_blaster/closure.json",
+              "textures": "own-board", "inventory": "sources:inventory.json",
+              "kit": "Eternal's Body kit Base (the entityDef names none; the soldier_shield and soldier_chaingun entityDefs name Shield and Chaingunner on the same meshes)" },
+    "motion": { "status": "ported", "provider": "animlayer", "locomotion": ["ground"],
+                "legs": "the clips' own legs: 2016's two-bone solve does not reproduce them (its median clip 180 degrees over at the thigh), so the leg rig is not carried (emit report leg_rig)" },
+    "voice": { "status": "ported", "provider": "sound" },
+    "combat": { "status": "ported", "provider": "enemy-sdk", "attacks": "eternal_attacks" },
+    "reactions": { "status": "ported", "provider": "emit" },
+    "mind": { "status": "ported", "provider": "enemy-sdk",
+              "graph": "aifsmmanager/states/aitypes/plasmacombat.decl",
+              "graph_evidence": "the Soldier's aibehavior writes aiFSMManagerDeclLayersConfig hellsoldier; Eternal's FSM decls are one layered web and the 85 states of layer hellsoldier are all in states/aitypes/plasmacombat (one each in alertcycle, relaxed and behaviors_combat, the alert cycle 2016 runs itself)",
+              "spec": "doomforge/demons/soldier_blaster/lua/soldier_brain.lua", "entry": "doomforge/demons/soldier_blaster/lua/mod/soldier.lua" },
+    "editor": { "status": "ported", "provider": "emit", "base": "demons/demon_base" }
+  }
+}

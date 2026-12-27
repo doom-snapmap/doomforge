@@ -1,0 +1,61 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-cursed-prowler",
+  "name": "Cursed Prowler",
+  "description": "Its claws and bolts curse you. Finish off the Cursed Prowler with a melee attack to break the curse.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/fodder/prowler_cursed"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-cursed-prowler/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-cursed-prowler/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/prowler_cursed.decl",
+      "graph_evidence": "behaviors/prowler_cursed/default selects prowler_cursed in states/behaviors_combat.",
+      "spec": "doomforge/demons/eternal-cursed-prowler/lua/prowler_cursed_brain.lua",
+      "entry": "doomforge/demons/eternal-cursed-prowler/lua/mod/prowler_cursed.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

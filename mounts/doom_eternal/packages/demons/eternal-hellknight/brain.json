@@ -1,0 +1,139 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-hellknight",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "hellknight.lua": "mod/hellknight.lua"
+  },
+  "library": [
+    "hellknight_brain.lua"
+  ],
+  "positionings": "hellknight_positionings.lua",
+  "generated": [
+    "hellknight_combat.lua",
+    "hellknight_attackgraph.lua",
+    "hellknight_positioning.lua",
+    "hellknight_component.lua",
+    "ai_tokens.lua",
+    "hellknight_damagestates.lua",
+    "hellknight_tags.lua",
+    "hellknight_fk.lua",
+    "hellknight_web.lua",
+    "hellknight_entity.lua",
+    "hellknight_behavior.lua",
+    "ai_monster_types.lua",
+    "hellknight_positionings.lua",
+    "hellknight_positionawareness.lua"
+  ],
+  "sources": [
+    {
+      "output": "hellknight_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/hellknightcombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "hellknight_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/hellknight.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "hellknight_positioning.lua",
+      "candidates": [
+        "aipositioningparms/hellknight/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "hellknight_component.lua",
+      "candidates": [
+        "aicomponent_hellknight/aicomponent/hellknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "hellknight_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/hellknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "hellknight_paingraph.lua",
+      "candidates": [
+        "aipaingraph/hellknight.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "hellknight_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/hellknight/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "hellknight_entity.lua",
+      "candidates": [
+        "entitydef/ai/heavy/hellknight.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "hellknight_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/hellknight/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "hellknight_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/hellknight/base/hellknight.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "hellknight_fk.lua",
+    "candidates": [
+      "fkgraph/hellknight.decl"
+    ]
+  },
+  "web": {
+    "output": "hellknight_web.lua",
+    "root": "animweb/characters/monsters/hellknight",
+    "candidates": [
+      "animweb/animweb/characters/monsters/hellknight.decl"
+    ]
+  }
+}

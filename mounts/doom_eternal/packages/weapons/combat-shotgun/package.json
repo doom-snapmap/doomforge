@@ -1,0 +1,62 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "combat-shotgun",
+  "name": "DOOM Eternal Combat Shotgun",
+  "description": "The DOOM Eternal Combat Shotgun with Sticky Bombs and Full Auto mods, 1P/3P models, retargeted 1P hands animations, custom HUD reticles, Salvo Extender mastery, and cross-mod weak-point signaling.",
+  "source": {
+    "game": "doom-eternal",
+    "weapon": "weapon/player/shotgun"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/weapons/combat-shotgun/emit.json"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/weapons/combat-shotgun/closure.json",
+      "inventory": "sources:inventory.json"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/weapons/combat-shotgun/closure.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "hands-subweb",
+      "plan": "doomforge/weapons/combat-shotgun/animation.json"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls",
+      "recipe": "doomforge/weapons/combat-shotgun/emit.json"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls",
+      "recipe": "doomforge/weapons/combat-shotgun/emit.json"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound",
+      "recipe": "doomforge/weapons/combat-shotgun/emit.json"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "lua-hud",
+      "entry": "doomforge/weapons/combat-shotgun/lua/main.lua"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain",
+      "recipe": "doomforge/weapons/combat-shotgun/emit.json"
+    }
+  }
+}

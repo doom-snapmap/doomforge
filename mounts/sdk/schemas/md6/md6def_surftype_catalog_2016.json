@@ -1,0 +1,356 @@
+{
+  "schema": "md6def-surftype-catalog/1",
+  "game": "DOOM 2016",
+  "binary": "DOOMx64vk.exe.unpacked.exe",
+  "build_state": "docs/truth/binaries/build-state.md",
+  "grammar": "hitTestGroup { args { surfType <token> } } (also accepted per-joint inside any joint group)",
+  "resolver": {
+    "rva": "0x147B540",
+    "role": "surfType token -> surfTypes_t value; on miss emits 'Unknown surface type %s' as a LEXER WARNING (sets lexer+0x6C9), which fails the whole decl",
+    "derivation": "StripLeading('SURFTYPE_') then Replace('_','') then case-insensitive compare (idStr::Icmp)",
+    "name_source": "compiled reflection enum 'surfTypes_t' (FUN_141A1DA20 lookup) -- NOT decl data",
+    "target_field": "jointGroup struct +0x58 (contentsFlags at +0x5C)"
+  },
+  "extensibility": "CLOSED. The valid name set is the binary's compiled surfTypes_t enum; no decl type registers surface types. New names require convert-by-mapping.",
+  "default_value": 3,
+  "armor_mask": "0x2d000080000",
+  "token_count": 42,
+  "tokens": [
+    {
+      "enum_constant": "SURFTYPE_NONE",
+      "value": 0,
+      "token": "None",
+      "match_key": "NONE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_METAL",
+      "value": 1,
+      "token": "Metal",
+      "match_key": "METAL",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_STONE",
+      "value": 2,
+      "token": "Stone",
+      "match_key": "STONE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FLESH",
+      "value": 3,
+      "token": "Flesh",
+      "match_key": "FLESH",
+      "is_parser_default": true,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_WOOD",
+      "value": 4,
+      "token": "Wood",
+      "match_key": "WOOD",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_CARDBOARD",
+      "value": 5,
+      "token": "Cardboard",
+      "match_key": "CARDBOARD",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_LIQUID",
+      "value": 6,
+      "token": "Liquid",
+      "match_key": "LIQUID",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_GLASS",
+      "value": 7,
+      "token": "Glass",
+      "match_key": "GLASS",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_PLASTIC",
+      "value": 8,
+      "token": "Plastic",
+      "match_key": "PLASTIC",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_ASPHALT",
+      "value": 9,
+      "token": "Asphalt",
+      "match_key": "ASPHALT",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_DIRT",
+      "value": 10,
+      "token": "Dirt",
+      "match_key": "DIRT",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_CONCRETE",
+      "value": 11,
+      "token": "Concrete",
+      "match_key": "CONCRETE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FOLIAGE",
+      "value": 12,
+      "token": "Foliage",
+      "match_key": "FOLIAGE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_LINOLEUM",
+      "value": 13,
+      "token": "Linoleum",
+      "match_key": "LINOLEUM",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FABRIC",
+      "value": 14,
+      "token": "Fabric",
+      "match_key": "FABRIC",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_RUBBER",
+      "value": 15,
+      "token": "Rubber",
+      "match_key": "RUBBER",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_ROCK",
+      "value": 16,
+      "token": "Rock",
+      "match_key": "ROCK",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_STEAM_PIPE",
+      "value": 17,
+      "token": "SteamPipe",
+      "match_key": "STEAMPIPE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_WATER_PIPE",
+      "value": 18,
+      "token": "WaterPipe",
+      "match_key": "WATERPIPE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_ARMOR",
+      "value": 19,
+      "token": "Armor",
+      "match_key": "ARMOR",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": true
+    },
+    {
+      "enum_constant": "SURFTYPE_SLUDGE",
+      "value": 20,
+      "token": "Sludge",
+      "match_key": "SLUDGE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_IMP_NEST",
+      "value": 21,
+      "token": "ImpNest",
+      "match_key": "IMPNEST",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_HOLLOW_METAL",
+      "value": 22,
+      "token": "HollowMetal",
+      "match_key": "HOLLOWMETAL",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FLESH_PLAYER",
+      "value": 23,
+      "token": "FleshPlayer",
+      "match_key": "FLESHPLAYER",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_SHIELD",
+      "value": 24,
+      "token": "Shield",
+      "match_key": "SHIELD",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FLESH_DARKANGEL",
+      "value": 25,
+      "token": "FleshDarkangel",
+      "match_key": "FLESHDARKANGEL",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_BLOOD_POOL",
+      "value": 26,
+      "token": "BloodPool",
+      "match_key": "BLOODPOOL",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_ASH",
+      "value": 27,
+      "token": "Ash",
+      "match_key": "ASH",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FLESH_MUTANT",
+      "value": 28,
+      "token": "FleshMutant",
+      "match_key": "FLESHMUTANT",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_THICK_PADDING",
+      "value": 29,
+      "token": "ThickPadding",
+      "match_key": "THICKPADDING",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FORCEFIELD",
+      "value": 30,
+      "token": "Forcefield",
+      "match_key": "FORCEFIELD",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_RICKETY_METAL",
+      "value": 31,
+      "token": "RicketyMetal",
+      "match_key": "RICKETYMETAL",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_RICKETY_WOOD",
+      "value": 32,
+      "token": "RicketyWood",
+      "match_key": "RICKETYWOOD",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_FIRE",
+      "value": 33,
+      "token": "Fire",
+      "match_key": "FIRE",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_STEAM",
+      "value": 34,
+      "token": "Steam",
+      "match_key": "STEAM",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_MANCUBUS_FLESH",
+      "value": 35,
+      "token": "MancubusFlesh",
+      "match_key": "MANCUBUSFLESH",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_MANCUBUS_ARMOR",
+      "value": 36,
+      "token": "MancubusArmor",
+      "match_key": "MANCUBUSARMOR",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": true
+    },
+    {
+      "enum_constant": "SURFTYPE_PINKY_FLESH",
+      "value": 37,
+      "token": "PinkyFlesh",
+      "match_key": "PINKYFLESH",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_PINKY_ARMOR",
+      "value": 38,
+      "token": "PinkyArmor",
+      "match_key": "PINKYARMOR",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": true
+    },
+    {
+      "enum_constant": "SURFTYPE_TALISMAN_ARMOR",
+      "value": 39,
+      "token": "TalismanArmor",
+      "match_key": "TALISMANARMOR",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": true
+    },
+    {
+      "enum_constant": "SURFTYPE_SMM_FLESH",
+      "value": 40,
+      "token": "SmmFlesh",
+      "match_key": "SMMFLESH",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": false
+    },
+    {
+      "enum_constant": "SURFTYPE_SMM_ARMOR",
+      "value": 41,
+      "token": "SmmArmor",
+      "match_key": "SMMARMOR",
+      "is_parser_default": false,
+      "blocks_bullet_penetration": true
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-cursed-prowler",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "prowler_cursed.lua": "mod/prowler_cursed.lua"
+  },
+  "library": [
+    "prowler_cursed_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_throws.lua",
+    "eternal_phase.lua",
+    "prowler_curse.lua",
+    "prowler_curse_status.lua"
+  ],
+  "generated": [
+    "prowler_cursed_combat.lua",
+    "prowler_cursed_attackgraph.lua",
+    "prowler_cursed_damagestates.lua",
+    "ai_tokens.lua",
+    "prowler_cursed_entity.lua",
+    "prowler_cursed_behavior.lua",
+    "ai_monster_types.lua",
+    "prowler_cursed_tags.lua",
+    "prowler_cursed_fk.lua",
+    "prowler_cursed_web.lua",
+    "prowler_cursed_positioning.lua",
+    "prowler_cursed_positioning_hangout.lua",
+    "prowler_cursed_positionings.lua",
+    "prowler_cursed_positionawareness.lua",
+    "prowler_cursed_shadow_bolt_single.lua",
+    "prowler_cursed_shadow_bolt_multi.lua",
+    "prowler_cursed_retreat.lua",
+    "prowler_cursed_retreat_occluded.lua",
+    "prowler_cursed_status.lua",
+    "prowler_cursed_curse.lua",
+    "prowler_cursed_dot.lua",
+    "prowler_cursed_path.lua"
+  ],
+  "sources": [
+    {
+      "output": "prowler_cursed_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/prowler_cursed.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "prowler_cursed_behavior.lua"
+    },
+    {
+      "output": "prowler_cursed_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/prowler_cursed.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "prowler_cursed_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/prowler_cursed.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "prowler_cursed_paingraph.lua",
+      "candidates": [
+        "aipaingraph/prowler.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "prowler_cursed_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/prowler_cursed.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "prowler_cursed_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/prowler_cursed/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.monsterType",
+        "edit.declRemaps",
+        "edit.extraProjectileInfos",
+        "edit.rageBehaviors",
+        "edit.predictionBehaviors",
+        "edit.autoSphereModelTraces",
+        "edit.damageBehaviors.damageMitigationInfo"
+      ]
+    },
+    {
+      "output": "prowler_cursed_positioning.lua",
+      "candidates": [
+        "aipositioningparms/prowler_cursed/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_cursed_positioning_hangout.lua",
+      "candidates": [
+        "aipositioningparms/prowler/default_hangout.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_cursed_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/prowler/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "prowler_cursed_shadow_bolt_single.lua",
+      "candidates": [
+        "projectile/projectile/ai/prowler_cursed/shadow_bolt_single.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "prowler_cursed_shadow_bolt_multi.lua",
+      "candidates": [
+        "projectile/projectile/ai/prowler_cursed/shadow_bolt_multi.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "prowler_cursed_retreat.lua",
+      "candidates": [
+        "aipositioningparms/prowler_cursed/retreat.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_cursed_retreat_occluded.lua",
+      "candidates": [
+        "aipositioningparms/prowler_cursed/retreat_occluded.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "prowler_cursed_status.lua",
+      "candidates": [
+        "statuseffect/statuseffect/ai/prowler_curse.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.lifeTimeMS",
+        "edit.dotData",
+        "edit.hasteData",
+        "edit.weaponData",
+        "edit.poiData",
+        "edit.startUsingSound",
+        "edit.stopUsingSound"
+      ]
+    },
+    {
+      "output": "prowler_cursed_curse.lua",
+      "candidates": [
+        "aicomponent_prototypes/aicomponent/prowler_cursed.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.curseArmorInfo"
+      ]
+    },
+    {
+      "output": "prowler_cursed_dot.lua",
+      "candidates": [
+        "damage/damage/ai/prowler_cursed/prowler_curse_dot.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.damageParms.damageOverTime",
+        "edit.maxDamage",
+        "edit.minDamage"
+      ]
+    },
+    {
+      "output": "prowler_cursed_path.lua",
+      "candidates": [
+        "aicomponent_pathmanager/aicomponent/pathmanager/prowler_cursed.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.fakePathData",
+        "edit.phaseShiftData"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "prowler_cursed_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/prowler/base/prowler.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "prowler_cursed_fk.lua",
+    "candidates": [
+      "fkgraph/prowler.decl"
+    ]
+  },
+  "web": {
+    "output": "prowler_cursed_web.lua",
+    "root": "animweb/characters/monsters/prowler",
+    "candidates": [
+      "animweb/animweb/characters/monsters/prowler.decl"
+    ]
+  },
+  "positionings": "prowler_cursed_positionings.lua"
+}

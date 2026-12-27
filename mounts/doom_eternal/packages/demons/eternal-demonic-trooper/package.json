@@ -1,0 +1,61 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "enemy",
+  "id": "eternal-demonic-trooper",
+  "name": "Demonic Trooper",
+  "description": "The Demonic Trooper brought an energy rifle to the fight. He should have brought a little more armor.",
+  "source": {
+    "game": "doom-eternal",
+    "entity": "ai/ambient/demonic_trooper"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/demons/eternal-demonic-trooper/emit.json"
+    },
+    "body": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/demons/eternal-demonic-trooper/closure.json",
+      "textures": "own-board",
+      "inventory": "sources:inventory.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "animlayer",
+      "locomotion": [
+        "ground"
+      ]
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "combat": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "attacks": "eternal_attacks"
+    },
+    "reactions": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "mind": {
+      "status": "ported",
+      "provider": "enemy-sdk",
+      "graph": "aifsmmanager/states/aitypes/demonic_trooper.decl",
+      "graph_evidence": "behaviors/demonic_trooper/default",
+      "spec": "doomforge/demons/eternal-demonic-trooper/lua/demonic_trooper_brain.lua",
+      "entry": "doomforge/demons/eternal-demonic-trooper/lua/mod/demonic_trooper.lua"
+    },
+    "editor": {
+      "status": "ported",
+      "provider": "emit",
+      "base": "demons/demon_base"
+    }
+  }
+}

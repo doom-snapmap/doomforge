@@ -1,0 +1,323 @@
+{
+  "schema": "doomforge.full-closure-recipe.v1",
+  "owner": "plasma-rifle",
+  "owner_alias": "plasma_rifle",
+  "install_variable": "$ETERNAL_INSTALL",
+  "primary": {
+    "weapon": "weapon/player/plasma_rifle",
+    "md6def": "md6def/objects/weapons/energy/plasmarifle.md6",
+    "mesh": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle.md6mesh",
+    "skeleton": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle.md6skl",
+    "animweb": "animweb/player/fp_hands"
+  },
+  "seed_decls": [
+    "weapon/weapon/base/default",
+    "weapon/weapon/base/plasma_rifle",
+    "upgrade/upgrade/default",
+    "ammo/ammo/base/plasma",
+    "projectile/projectile/base/plasma",
+    "md6def/md6def/objects/weapons/energy/plasmarifle.md6",
+    "md6def/md6def/objects/weapons/energy/plasmarifle_3p.md6",
+    "md6def/md6def/player/human/base/fp_hands.md6",
+    "animweb/animweb/player/fp_hands",
+    "entitydef/pickup/weapon/plasma_rifle",
+    "ammo/ammo/player/plasma_rifle",
+    "ammo/ammo/player/plasma_rifle_secondary_aoe",
+    "ammo/ammo/player/plasma_rifle_secondary_aoe_mastery_primary_supercharge",
+    "ammo/ammo/player/plasma_rifle_secondary_microwave",
+    "damage/damage/firearm/plasma_rifle",
+    "damage/damage/firearm/plasma_rifle_secondary_aoe",
+    "damage/damage/firearm/plasma_rifle_secondary_aoe_mastery_primary_supercharge",
+    "damage/damage/firearm/plasma_rifle_secondary_aoe_mastery_primary_supercharge_splash",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_direct",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_gib_ai",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_large",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_large_concussive",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_medium",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_medium_concussive",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_small",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_small_concussive",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_super",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_super_concussive",
+    "damage/damage/firearm/plasma_rifle_secondary_microwave_zero_damage",
+    "damage/damage/firearm/plasma_splash",
+    "damage/damage/firearm/plasma_splash_demonplayer",
+    "entitydef/projectile_ent/player/plasma_rifle",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_aoe_mastery_primary_supercharge",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_large",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_large_concussive",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_medium",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_medium_concussive",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_small",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_small_concussive",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_super",
+    "entitydef/projectile_ent/player/plasma_rifle_secondary_microwave_super_concussive",
+    "fx/projectile/plasma_rifle/plasma_rifle",
+    "fx/weapon/plasma_rifle/plasma_rifle_1st",
+    "fx/weapon/plasma_rifle/plasma_rifle_3rd",
+    "fx/weapon/plasma_rifle/plasma_rifle_aoe_1",
+    "fx/weapon/plasma_rifle/plasma_rifle_aoe_2",
+    "fx/weapon/plasma_rifle/plasma_rifle_aoe_3",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_1st",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_3rd",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_large",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_medium",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_small",
+    "fx/weapon/plasma_rifle/plasma_rifle_microwave_super",
+    "fx/weapon/plasma_rifle/plasma_rifle_progectile_supercharged",
+    "fx/weapon/plasma_rifle/plasma_rifle_supercharged_1st",
+    "perkgroups/perkgroups/weapons/plasma_rifle",
+    "perks/perk/player/weapons/plasma_rifle/secondary_aoe",
+    "perks/perk/player/weapons/plasma_rifle/secondary_aoe_ammo_return",
+    "perks/perk/player/weapons/plasma_rifle/secondary_aoe_faster_charge",
+    "perks/perk/player/weapons/plasma_rifle/secondary_aoe_mastery",
+    "perks/perk/player/weapons/plasma_rifle/secondary_aoe_no_primary_delay",
+    "perks/perk/player/weapons/plasma_rifle/secondary_microwave",
+    "perks/perk/player/weapons/plasma_rifle/secondary_microwave_faster_charge",
+    "perks/perk/player/weapons/plasma_rifle/secondary_microwave_mastery",
+    "perks/perk/player/weapons/plasma_rifle/secondary_microwave_max_range",
+    "perks/perk/player/weapons/plasma_rifle/secondary_microwave_move_faster",
+    "projectile/projectile/player/plasma_rifle",
+    "projectile/projectile/player/plasma_rifle_secondary_aoe",
+    "projectile/projectile/player/plasma_rifle_secondary_aoe_mastery_primary_supercharge",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_large",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_large_concussive",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_medium",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_medium_concussive",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_no_fx",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_small",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_small_concussive",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_super",
+    "projectile/projectile/player/plasma_rifle_secondary_microwave_super_concussive",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/argent/ammo_capacity_upgrade",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_aoe",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_aoe_ammo_return",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_aoe_faster_charge",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_aoe_mastery",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_aoe_no_primary_delay",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_microwave",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_microwave_faster_charge",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_microwave_mastery",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_microwave_max_range",
+    "upgrade/upgrade/weapons/energy/plasma_rifle/secondary_microwave_move_faster",
+    "weapon/weapon/player/plasma_rifle",
+    "weapon/weapon/player/plasma_rifle_secondary_aoe",
+    "weapon/weapon/player/plasma_rifle_secondary_aoe_mastery_primary_supercharge",
+    "weapon/weapon/player/plasma_rifle_secondary_microwave",
+    "weaponreticle/weaponreticle/plasma_microwave",
+    "weaponreticle/weaponreticle/plasma_rifle_aoe",
+    "weaponreticle/weaponreticle/plasma_rifle_base",
+    "ribbon2/plasma_rifle/plasma_rifle_microwave",
+    "ribbon2/plasma_rifle/plasma_rifle_microwave_glow",
+    "ribbon2/plasma_rifle/plasma_rifle_microwave_outer"
+  ],
+  "seed_resources": [
+    {
+      "asset_type": "model",
+      "name": "art/weapons/plasma/plasma_pickup.lwo"
+    },
+    {
+      "asset_type": "skeleton",
+      "name": "md6/player/human/base/assets/mesh/marine.md6skl"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod1/icon_mod_heatblast.png$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod1/superheated_rounds.tga$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod1/superheated_rounds_on.tga$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod2/icon_mod_microwave.png$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod2/move_faster.tga$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/guis/icons/perks/weapons/weapon_plasma/mod2/mover_faster_on.tga$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/dossier/arsenal/mastery_cards/plasma_concussive_blast.png$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/dossier/arsenal/mastery_cards/plasma_power_surge.png$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/hud/weapon_icon/weaponicon_plasma.png$bc3$streamed"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma__corner_base_glow.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma__corner_base_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma__corner_mastery_glow.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_heat_pip_border_glow.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_heat_pip_border_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_heat_pip_fill_glow.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_heat_pip_fill_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_microwave_pip_background.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_microwave_pip_border_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_microwave_pip_fill_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_microwave_pip_glow.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "image",
+      "name": "textures/swf_images/reticles/plasma/ret_plasma_microwave_pip_top.png$bc7$streamed$mtlkind=ui"
+    },
+    {
+      "asset_type": "anim",
+      "name": "md6/player/human/base/motion/core/assaultrifles/base/zoomdryfire.md6anim"
+    },
+    {
+      "asset_type": "anim",
+      "name": "md6/player/human/base/motion/core/assaultrifles/base/zoomidle.md6anim"
+    }
+  ],
+  "alias_seed": "energy/plasmarifle/",
+  "alias_exclude": [
+    "*double_barrel*",
+    "*dbshotgun*",
+    "*super_shotgun*",
+    "*marauder*",
+    "*shield*",
+    "*cineractive*",
+    "*podium*",
+    "*hub/*",
+    "*doom1/*",
+    "*reactions/*",
+    "*toys/*",
+    "*codex*",
+    "*weapon_skin*",
+    "*loading_screen*",
+    "*video/weaponmods/*"
+  ],
+  "shared_traverse_families": [
+    "decl/material2",
+    "decl/soundevent",
+    "baseModel",
+    "model"
+  ],
+  "shared_max_distance": 2,
+  "stop_patterns": [
+    "animweb/animweb/player/fp_hands",
+    "md6def/md6def/player/human/base/fp_hands.md6",
+    "material2/template/*",
+    "material2/art/weapons/plasma/rt/*",
+    "renderProgResource:*",
+    "renderprog*",
+    "destructible/*",
+    "breakable/*",
+    "gameitem/*",
+    "codex/*",
+    "milestones/*",
+    "unlockable/*",
+    "aimassist/*",
+    "aifsmmanager/*",
+    "aidamagedeclcollection/*",
+    "entitydef/ai/*",
+    "entitydef/weapon_ent/*",
+    "entitydef/light/*",
+    "weapon/weapon/ai/*",
+    "weapon/weapon/demonplayer/*",
+    "anim:md6/cineractive/*",
+    "md6/cineractive/*",
+    "anim:md6/characters/humans/doomslayer/*",
+    "md6/characters/humans/doomslayer/*"
+  ],
+  "ignore_values": [],
+  "extra_sound_events": [
+    "play_ar_clip_in",
+    "play_ar_clip_move",
+    "play_ar_clip_out",
+    "play_auger_explode_up",
+    "play_foley_adjust_long",
+    "play_foley_bring_down",
+    "play_foley_bring_up",
+    "play_foley_melee",
+    "play_microwave_damage_loop",
+    "play_microwave_end",
+    "play_microwave_fire_start",
+    "play_microwave_lockon_alert_01",
+    "play_microwave_no_target_alert",
+    "play_microwave_no_target_alert_01",
+    "play_mw_explosion_fodder",
+    "play_mw_explosion_heavy",
+    "play_mw_explosion_regular",
+    "play_mw_explosion_superheavy",
+    "play_plasma_bring_up",
+    "play_plasma_bring_up_2",
+    "play_plasma_dry_fire",
+    "play_plasma_gib_electric",
+    "play_plasma_heat_blast_charge_level_1",
+    "play_plasma_heat_blast_charge_level_2",
+    "play_plasma_heat_blast_charge_level_3",
+    "play_plasma_heat_blast_charged_alert",
+    "play_plasma_heat_blast_fire_switch_1",
+    "play_plasma_heat_blast_fire_switch_2",
+    "play_plasma_heat_blast_fire_switch_3",
+    "play_plasma_mod_swap_1",
+    "play_plasma_mod_swap_2",
+    "play_plasma_readytofire",
+    "play_plasma_shot_ghost_07_12_2018",
+    "play_plasma_shot_heated_ghost_switch",
+    "play_plasma_thermal_ready",
+    "play_shoulder_launcher_stun",
+    "play_stunshot_explosion",
+    "play_ui_flare_alt_recharged_s",
+    "play_wpn_plasma_dryfire",
+    "play_wpn_sp_plasma_intro_bringup_01",
+    "play_wpn_sp_plasma_intro_bringup_02",
+    "play_wpn_sp_plasma_intro_bringup_03",
+    "play_wpn_sp_plasma_intro_close",
+    "play_wpn_sp_plasma_intro_endcharge",
+    "play_wpn_sp_plasma_intro_handgrab",
+    "play_wpn_sp_plasma_intro_popout",
+    "play_wpn_sp_plasma_intro_retract",
+    "play_wpn_sp_plasma_intro_spinservo",
+    "play_wpn_sp_plasma_intro_turn_1",
+    "play_wpn_sp_plasma_intro_turn_2",
+    "stop_microwave_damage_loop"
+  ]
+}

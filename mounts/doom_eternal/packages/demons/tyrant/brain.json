@@ -1,0 +1,43 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "tyrant",
+  "note": "the Tyrant's script brain: entry file, library files, the Eternal decls its data modules are made from, and the modules the folder carries (read by doomforge.eternal.rules.brain.scripts and pack with --brain)",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {"tyrant.lua": "mod/tyrant.lua"},
+  "library": ["tyrant_brain.lua"],
+  "positionings": "tyrant_positionings.lua",
+  "generated": [
+    "tyrantcombat.lua", "tyrant_attackgraph.lua", "tyrant_positioning.lua",
+    "ai_tokens.lua", "tyrant_targeting.lua", "tyrant_waveblast.lua", "table_tyrant_rain_1.lua",
+    "table_tyrant_seeker_shallow.lua", "table_tyrant_seeker_mid.lua", "table_tyrant_seeker_deep.lua",
+    "tyrant_damagestates.lua", "tyrant_tags.lua", "tyrant_fk.lua", "tyrant_web.lua", "tyrant_entity.lua", "tyrant_behavior.lua",
+    "ai_monster_types.lua", "tyrant_positionings.lua", "tyrant_positionawareness.lua"
+  ],
+  "sources": [
+    {"output": "tyrantcombat.lua", "candidates": ["aifsmmanager/states/aitypes/tyrantcombat.decl"], "mode": "fsm", "rules": "FSM_UNIT_RULES"},
+    {"output": "tyrant_attackgraph.lua", "candidates": ["attackgraph/ai/tyrant.decl"], "mode": "raw", "rules": "ATTACKGRAPH_UNIT_RULES"},
+    {"output": "tyrant_positioning.lua", "candidates": ["aipositioningparms/tyrant/default.decl"], "mode": "raw", "rules": "POSITIONING_UNIT_RULES"},
+    {"output": "tyrant_damagestates.lua", "candidates": ["aidamagestategraph/monsters/tyrant.decl"], "mode": "raw", "rules": null},
+    {"output": "tyrant_weapon_rocket.lua", "candidates": ["weapon/weapon/ai/tyrant/rocket_base.decl", "weapon/ai/tyrant/rocket_base.decl"], "mode": "raw", "rules": null},
+    {"output": "ai_tokens.lua", "candidates": ["aiglobalsettings/default.decl"], "mode": "tokens", "rules": null},
+    {"output": "tyrant_targeting.lua", "candidates": ["aicomponent/lasertargeter/demon/tyrant.decl", "aicomponent_lasertargeter/aicomponent/lasertargeter/demon/tyrant.decl"], "mode": "raw", "rules": null},
+    {"output": "tyrant_waveblast.lua", "candidates": ["aicomponent/waveblast/tyrant/seeker.decl", "aicomponent_waveblast/aicomponent/waveblast/tyrant/seeker.decl"], "mode": "raw", "rules": null},
+    {"output": "tyrant_paingraph.lua", "candidates": ["aipaingraph/tyrant.decl"], "mode": "raw", "rules": null},
+    {"output": "table_tyrant_rain_1.lua", "candidates": ["table/ai/tyrant_rain_1.decl"], "mode": "raw", "rules": null},
+    {"output": "table_tyrant_seeker_shallow.lua", "candidates": ["table/ai/tyrant_seeker_shallow.decl"], "mode": "raw", "rules": null},
+    {"output": "table_tyrant_seeker_mid.lua", "candidates": ["table/ai/tyrant_seeker_mid.decl"], "mode": "raw", "rules": null},
+    {"output": "table_tyrant_seeker_deep.lua", "candidates": ["table/ai/tyrant_seeker_deep.decl"], "mode": "raw", "rules": null},
+    {"output": "tyrant_positionawareness.lua", "candidates": ["aicomponent_positionawareness/aicomponent/positionawareness/tyrant/base.decl", "aicomponent/positionawareness/tyrant/base.decl"], "mode": "raw", "rules": null},
+    {"output": "tyrant_entity.lua", "candidates": ["entitydef/ai/superheavy/tyrant.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.actorConstants.footstepEffectTable", "edit.actorConstants.rearFootstepEffectTable",
+              "edit.actorConstants.footstepEffectTable_Sprint", "edit.actorConstants.rearFootstepEffectTable_Sprint",
+              "edit.actorConstants.footstepEffectTable_SlowWalk", "edit.actorConstants.rearFootstepEffectTable_SlowWalk",
+              "edit.aiEditable.spawnSettings.entranceAnimPath"]},
+    {"output": "tyrant_behavior.lua", "candidates": ["aibehavior/behaviors/tyrant/default.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.weaponUseBehaviors.recoilAnimAlias", "edit.animation.aliasRemappings"]}
+  ],
+  "tags": {"output": "tyrant_tags.lua", "candidates": ["md6def/md6def/characters/monsters/tyrant/base/tyrant.md6.decl", "md6def/characters/monsters/tyrant/base/tyrant.md6.decl"]},
+  "fk": {"output": "tyrant_fk.lua", "candidates": ["fkgraph/tyrant.decl"]},
+  "web": {"output": "tyrant_web.lua", "root": "animweb/characters/monsters/tyrant",
+          "candidates": ["animweb/animweb/characters/monsters/tyrant.decl", "animweb/characters/monsters/tyrant.decl"]}
+}

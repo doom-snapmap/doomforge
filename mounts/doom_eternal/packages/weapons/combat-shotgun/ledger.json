@@ -1,0 +1,170 @@
+{
+  "schema": "doomforge.ledger-acceptances.v1",
+  "id": "combat-shotgun",
+  "kind": "weapon",
+  "reason": "DOOM Eternal Combat Shotgun port: every accepted item is either carried through the dedicated weapon pipeline (renamed md6Def / hands subweb / weapon decl builders), replaced by native Lua runtime logic (reticles, Salvo Extender, mod swap), or explicitly delegated to verified stock DOOM 2016 weapon/FX/impact/gore defaults.",
+  "accept": [
+    {
+      "kind": "decl",
+      "source": "animweb/*",
+      "key": "*",
+      "reason": "consumed by WeaponStage._weapon_hands_subwebs to emit G1 hands_subweb fragments for Sticky Bombs and Full Auto"
+    },
+    {
+      "kind": "decl",
+      "source": "md6def/*",
+      "key": "*",
+      "reason": "converted by WeaponStage._weapon_models_and_md6 into renamed combat_shotgun md6Defs and the hands prop/event carrier"
+    },
+    {
+      "kind": "decl",
+      "source": "breakable/*",
+      "key": "*",
+      "reason": "Eternal shell-casing breakable decls delegated to DOOM 2016 combat shotgun stock muzzle/eject FX"
+    },
+    {
+      "kind": "decl",
+      "source": "renderparm/*",
+      "key": "*",
+      "reason": "Eternal surface-type renderparm stubs; DOOM 2016 materials bind stock surftype_metal"
+    },
+    {
+      "kind": "decl.field",
+      "source": "fx/*",
+      "key": "*",
+      "reason": "weapon 1P/3P and sticky-bomb FX delegated to verified stock DOOM 2016 combatshotgun and shotgun_pop_rocket FX decls"
+    },
+    {
+      "kind": "fx.item",
+      "source": "fx/*",
+      "key": "*",
+      "reason": "weapon 1P/3P and sticky-bomb FX items delegated to verified stock DOOM 2016 FX decls"
+    },
+    {
+      "kind": "decl.field",
+      "source": "impacteffect/*",
+      "key": "*",
+      "reason": "projectile surface impact effects delegated to verified stock DOOM 2016 shotgun and pop_rocket impact tables via inherit"
+    },
+    {
+      "kind": "decl.field",
+      "source": "material2/*",
+      "key": "*",
+      "reason": "Eternal material2 template parameters and unused RenderLayer slots; weapon surfaces are converted by BoardStage._pbr_gun_material"
+    },
+    {
+      "kind": "decl.field",
+      "source": "upgrade/*",
+      "key": "*",
+      "reason": "primary mod upgrade mesh visibility and parameters consumed by rules.weapon.variants; campaign mastery/progression sub-upgrades handled natively or in lua/main.lua"
+    },
+    {
+      "kind": "decl.field",
+      "source": "perks/*",
+      "key": "*",
+      "reason": "mod perk definitions consumed by rules.weapon.variants; Eternal campaign perk UI/stat metadata is out of scope for DOOM 2016"
+    },
+    {
+      "kind": "decl.field",
+      "source": "perkgroups/*",
+      "key": "*",
+      "reason": "weapon perk group wiring consumed by rules.weapon.variants"
+    },
+    {
+      "kind": "decl.field",
+      "source": "weaponreticle/*",
+      "key": "*",
+      "reason": "Eternal SWF reticle sprite lists replaced by authentic custom HUD reticles drawn in lua/main.lua via on.hud_paint and player:weapon_state()"
+    },
+    {
+      "kind": "decl.field",
+      "source": "weapon/*",
+      "key": "*",
+      "reason": "Eternal-only weapon fields pruned by keys2016 corpus or base default fields superseded by stock DOOM 2016 combat_shotgun inheritance"
+    },
+    {
+      "kind": "decl.field",
+      "source": "ammo/*",
+      "key": "*",
+      "reason": "Eternal-only ammo fields pruned by keys2016 corpus and uncarried alternate-upgrade/triple-burst ammo decls pulled by closure traversal"
+    },
+    {
+      "kind": "decl.field",
+      "source": "projectile/*",
+      "key": "*",
+      "reason": "Eternal-only projectile fields pruned by keys2016 corpus and melee/grenade base decls pulled by closure traversal"
+    },
+    {
+      "kind": "decl.field",
+      "source": "damage/*",
+      "key": "*",
+      "reason": "Eternal-only damage fields pruned by keys2016 corpus and grenade/weakpoint helper decls pulled by closure traversal"
+    },
+    {
+      "kind": "decl.field",
+      "source": "entitydef/*",
+      "key": "*",
+      "reason": "Eternal pickup/trigger/breakable/weapon_ent wrapper decls replaced by DOOM 2016 SnapMap Toybox pickup chain and projectile_ent sticky bomb decl"
+    },
+    {
+      "kind": "decl.field",
+      "source": "propitem/*",
+      "key": "*",
+      "reason": "Eternal propItem decls replaced by DOOM 2016 SnapMap weapon propItem decls emitted by WeaponStage._weapon_pickup_and_hud"
+    },
+    {
+      "kind": "decl.field",
+      "source": "aimassist/*",
+      "key": "*",
+      "reason": "Eternal controller aim-assist magnetism tables have no DOOM 2016 decl equivalent"
+    },
+    {
+      "kind": "decl.field",
+      "source": "gorebehavior/*",
+      "key": "*",
+      "reason": "Eternal destructible-demon gore behaviors delegated to stock DOOM 2016 12_gauge and pop_rocket damage gore via inherit"
+    },
+    {
+      "kind": "decl.field",
+      "source": "table/*",
+      "key": "*",
+      "reason": "Eternal camera-shake and recoil curve tables delegated to stock DOOM 2016 weapon kick/recoil inheritance"
+    },
+    {
+      "kind": "decl.field",
+      "source": "advancedscreenviewshake/*",
+      "key": "*",
+      "reason": "Eternal screen view-shake decls delegated to stock DOOM 2016 shotgun fire feedback via inherit"
+    },
+    {
+      "kind": "decl.field",
+      "source": "aievent/*",
+      "key": "*",
+      "reason": "Eternal AI gunfire/reload perception event decls delegated to stock DOOM 2016 combat_shotgun aiEvent references"
+    },
+    {
+      "kind": "decl.field",
+      "source": "unlockable/*",
+      "key": "*",
+      "reason": "Eternal campaign weapon unlockable metadata is out of scope for SnapMap"
+    },
+    {
+      "kind": "decl.field",
+      "source": "milestones/*",
+      "key": "*",
+      "reason": "Eternal campaign milestone progression metadata is out of scope for SnapMap"
+    },
+    {
+      "kind": "decl.field",
+      "source": "propcooprotatebob/*",
+      "key": "*",
+      "reason": "Eternal pickup rotate-bob helper replaced by stock DOOM 2016 coop/pickup/default behavior"
+    },
+    {
+      "kind": "decl.field",
+      "source": "soundrtpc/*",
+      "key": "*",
+      "reason": "Eternal Wwise RTPC decls flattened into standalone DOOM 2016 Wwise sound bank"
+    }
+  ]
+}

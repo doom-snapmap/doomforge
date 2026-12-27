@@ -1,0 +1,34 @@
+{
+  "schema": "doomforge.mount.v1",
+  "id": "cod_waw",
+  "title": "Call of Duty: World at War",
+  "engine": "IW 3.0 / T4",
+  "source_game_id": "codwaw",
+  "native_kind": "codwaw",
+  "adapter": "mounts.cod_waw.codwaw.source",
+  "description": "World at War .iwd / FastFile archives, IWi v6 textures, WEAPONFILE specs, and world modules.",
+  "aliases": [
+    "codwaw",
+    "cod-waw",
+    "waw"
+  ],
+  "env_vars": [
+    "COD_WAW_INSTALL",
+    "CODWAW_ROOT"
+  ],
+  "local_path_vars": [
+    "COD_WAW_INSTALL"
+  ],
+  "steam_app_ids": [
+    10090
+  ],
+  "signatures": [
+    "CoDWaW.exe",
+    "CoDWaWmp.exe",
+    "main"
+  ],
+  "codec_notes": [
+    "Optional OpenAssetTools Unlinker.exe for FastFile zone extraction"
+  ],
+  "supports_ui_catalog": false
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "doomforge.mod.v1",
+  "id": "eternal-demons",
+  "name": "Eternal Demons",
+  "salt": "zjpq12lo",
+  "packages": [
+    "tyrant", "arachnotron", "soldier_blaster", "marauder",
+    "eternal-zombie", "eternal-mecha-zombie", "eternal-hellknight", "eternal-dreadknight", "eternal-baron",
+    "eternal-shield-soldier", "eternal-chaingunner", "eternal-demonic-trooper", "eternal-imp", "eternal-stone-imp",
+    "eternal-pinky", "eternal-spectre", "eternal-prowler", "eternal-cursed-prowler",
+    "eternal-whiplash", "eternal-whiplash-spectre"
+  ]
+}

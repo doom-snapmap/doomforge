@@ -1,0 +1,76 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-stg44",
+  "name": "STG-44",
+  "description": "Versatile assault rifle balancing controllable automatic fire with mid-range punch. Upgrades into Spatz-447 +.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_factory"
+    ],
+    "zone": "nazi_zombie_factory",
+    "patches": [
+      "nazi_zombie_factory_patch"
+    ],
+    "weapon": "zombie_stg44",
+    "variants": [
+      "zombie_stg44_upgraded"
+    ],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "zombie_stg44": {
+        "tile": "stg44",
+        "title": "STG-44"
+      },
+      "zombie_stg44_upgraded": {
+        "tile": "stg44_mastered",
+        "title": "Spatz-447 +"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

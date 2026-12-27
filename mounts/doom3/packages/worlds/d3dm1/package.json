@@ -1,0 +1,12 @@
+{
+  "title": "Processor of Elimination",
+  "description": "A multilevel industrial arena with working lifts, moving shells and a teleporter.",
+  "map": "maps/game/mp/d3dm1",
+  "expected": {"areas":32,"portals":36,"surfaces":1165,"light":260,"speaker":109,"func_static":291,"func_door":18,"func_plat":2,"func_mover":41,"func_rotating":2,"trigger_hurt":4},
+  "switch": "comproom_switch_1",
+  "switch_doors": ["lightsoff_door","lightsoff_door2"],
+  "switch_motion": ["crusher","crushspot_up","crushspot_down"],
+  "switch_sound": ["lightsoff_speaker","lightson_speaker"],
+  "sequence": "open_snail2_shells",
+  "destination": "nacht"
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Nacht der Untoten",
+  "description": "A two-story bunker and fog-shrouded airfield crash site with open interiors, vaultable sandbag windows and a tunable radio.",
+  "map": "nazi_zombie_prototype",
+  "load": ["common"],
+  "scale": 1.5,
+  "include_playerclip": false,
+  "strip_gamemode_overlays": true,
+  "play_bounds": [-1180, -1880, -100, 2050, 1950, 380],
+  "destination": "modern"
+}

@@ -2877,6 +2877,22 @@
       logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
       toast(msg.message || (msg.ok ? 'Saved ' + msg.outPng : 'Operation unavailable'), msg.ok ? 'ok' : 'warn');
     }
+    else if (msg.kind === 'mountsListed') {
+      state.mounts = (msg.data && Array.isArray(msg.data.mounts)) ? msg.data.mounts : [];
+      var notice = byId('stockInstallNotice');
+      if (notice && state.mounts.length) {
+        var mounted = state.mounts.filter(function (m) { return m.installed; });
+        notice.textContent = mounted.length + '/' + state.mounts.length + ' game mounts detected - ' + mounted.map(function (m) { return m.title; }).join(', ');
+      }
+    }
+    else if (msg.kind === 'mountPackagesListed') {
+      state.mountPackages = (msg.data && Array.isArray(msg.data.items)) ? msg.data.items : [];
+    }
+    else if (msg.kind === 'mountBuildResult') {
+      var okB = !!(msg.ok && msg.data && msg.data.ok);
+      logOutput('Mount build ' + ((msg.data && msg.data.target) || '') + ': ' + (okB ? 'passed' : 'failed'), okB ? 'ok' : 'err');
+      if (!state.headlessSmoke) toast(okB ? 'Mount package built and audited.' : 'Mount build failed; check Output log.', okB ? 'ok' : 'err');
+    }
     else if (msg.kind === 'importerResult') {
       modals.onImporterResult(msg);
     }
@@ -3212,6 +3228,8 @@
       byId('projectTreePane').hidden = (which !== 'project');
       byId('stockBrowserPane').hidden = (which !== 'stock');
       if (which === 'stock' && state.stockItems.length === 0) {
+        post({ cmd: 'mountList' });
+        post({ cmd: 'mountPackages' });
         post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
       }
     }

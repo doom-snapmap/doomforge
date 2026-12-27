@@ -1,0 +1,76 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-doublebarrel",
+  "name": "Double-Barreled Shotgun",
+  "description": "Two heavy shells ready in an instant for point-blank demon clearing. Upgrades into 24 Bore long range.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_factory"
+    ],
+    "zone": "nazi_zombie_factory",
+    "patches": [
+      "nazi_zombie_factory_patch"
+    ],
+    "weapon": "zombie_doublebarrel",
+    "variants": [
+      "zombie_doublebarrel_upgraded"
+    ],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "zombie_doublebarrel": {
+        "tile": "doublebarrel",
+        "title": "Double-Barreled Shotgun"
+      },
+      "zombie_doublebarrel_upgraded": {
+        "tile": "doublebarrel_mastered",
+        "title": "24 Bore long range"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema": "doomforge.mount.v1",
+  "id": "doom3",
+  "title": "DOOM 3 / RoE / BFG",
+  "engine": "idTech 4",
+  "source_game_id": "doom3",
+  "native_kind": "doom3",
+  "adapter": "mounts.doom3.doom3.source",
+  "description": "DOOM 3, Resurrection of Evil, and BFG Edition .pk4 archives, MD5 rigs, weapons, demons, and HUDs.",
+  "aliases": [
+    "doom-3",
+    "doom3bfg"
+  ],
+  "env_vars": [
+    "DOOM3_INSTALL",
+    "DOOM3_ROOT",
+    "DOOM3_BFG_INSTALL"
+  ],
+  "local_path_vars": [
+    "DOOM3_INSTALL",
+    "DOOM3_BFG_INSTALL"
+  ],
+  "steam_app_ids": [
+    9050,
+    208200
+  ],
+  "signatures": [
+    "DOOM3.exe",
+    "Doom3BFG.exe",
+    "base/pak000.pk4"
+  ],
+  "codec_notes": [],
+  "supports_ui_catalog": true
+}

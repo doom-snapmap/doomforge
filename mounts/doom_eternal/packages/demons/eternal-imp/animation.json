@@ -1,0 +1,35 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-imp",
+  "md6def_sources": [
+    "md6def/characters/monsters/imp/base/imp.md6",
+    "md6def/characters/monsters/imp/gore/chainsaw/imp_cstorsohorizontal.md6",
+    "md6def/characters/monsters/imp/gore/chainsaw/imp_cstorsolefttoright.md6",
+    "md6def/characters/monsters/imp/gore/chainsaw/imp_cstorsorighttoleft.md6",
+    "md6def/characters/monsters/imp/gore/chainsaw/imp_cstorsovertical.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/imp/base/imp.md6",
+  "animweb": "animweb/characters/monsters/imp",
+  "mesh": "md6/characters/monsters/imp/base/assets/mesh/imp.md6mesh",
+  "decl_stem": "imp",
+  "pain_graph": "aipaingraph/imp",
+  "twitch_pain": "twitchpain/twitchpain/imp",
+  "voiceover": "aivoiceover/imp",
+  "editor": {
+    "md6def": "characters/monsters/imp/base/imp_snapeditor.md6",
+    "animweb": "snapmap/demons/imp_snapeditor",
+    "idle_clip": "md6/characters/monsters/imp/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/imp/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ]
+  ],
+  "script_commands": [
+    "ae_launchItem"
+  ]
+}

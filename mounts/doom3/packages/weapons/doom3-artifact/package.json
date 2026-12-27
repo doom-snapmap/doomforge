@@ -1,0 +1,57 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "doom3-artifact",
+  "name": "DOOM 3 Artifact",
+  "description": "Harvest souls and spend a charge to slow the world and unleash the powers of Hell.",
+  "source": {
+    "game": "doom3",
+    "weapon": "weapon_bloodstone_passive",
+    "expansion": "d3xp"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-weapons",
+    "tile": "d3_artifact",
+    "starting_charges": 3,
+    "power_tier": 3
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "world_model": {
+      "status": "partial",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "partial",
+      "provider": "md5anim"
+    },
+    "fire_modes": {
+      "status": "partial",
+      "provider": "weapon-script"
+    },
+    "projectiles": {
+      "status": "partial",
+      "provider": "entityDef"
+    },
+    "voice": {
+      "status": "partial",
+      "provider": "sound-shader"
+    },
+    "hud": {
+      "status": "partial",
+      "provider": "gui"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

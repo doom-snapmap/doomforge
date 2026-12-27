@@ -1,0 +1,38 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "arachnotron",
+  "note": "the Arachnotron's script brain: entry file, library file, the Eternal decls its data modules are made from, and the modules the folder carries (read by doomforge.eternal.rules.brain.scripts and pack with --brain)",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {"arachnotron.lua": "mod/arachnotron.lua"},
+  "library": ["arachnotron_brain.lua"],
+  "positionings": "arachnotron_positionings.lua",
+  "generated": [
+    "arachnotroncombat.lua", "arachnotron_attackgraph.lua", "arachnotron_positioning.lua",
+    "arachnotron_positioning_hangout.lua", "arachnotron_component.lua", "ai_tokens.lua", "arachnotron_targeting.lua",
+    "arachnotron_damagestates.lua", "arachnotron_tags.lua", "arachnotron_fk.lua", "arachnotron_web.lua", "arachnotron_entity.lua",
+    "arachnotron_behavior.lua", "ai_monster_types.lua", "arachnotron_positionings.lua", "arachnotron_positionawareness.lua"
+  ],
+  "sources": [
+    {"output": "arachnotroncombat.lua", "candidates": ["aifsmmanager/states/aitypes/arachnotroncombat.decl"], "mode": "fsm", "rules": "FSM_UNIT_RULES"},
+    {"output": "arachnotron_attackgraph.lua", "candidates": ["attackgraph/ai/arachnotron.decl"], "mode": "raw", "rules": "ATTACKGRAPH_UNIT_RULES"},
+    {"output": "arachnotron_positioning.lua", "candidates": ["aipositioningparms/arachnotron/default.decl"], "mode": "raw", "rules": "POSITIONING_UNIT_RULES"},
+    {"output": "arachnotron_positioning_hangout.lua", "candidates": ["aipositioningparms/arachnotron/default_hangout.decl"], "mode": "raw", "rules": "POSITIONING_UNIT_RULES"},
+    {"output": "arachnotron_component.lua", "candidates": ["aicomponent_arachnotron/aicomponent/arachnotron.decl", "aicomponent/arachnotron.decl"], "mode": "raw", "rules": null},
+    {"output": "arachnotron_damagestates.lua", "candidates": ["aidamagestategraph/monsters/arachnotron.decl"], "mode": "raw", "rules": null},
+    {"output": "arachnotron_paingraph.lua", "candidates": ["aipaingraph/arachnotron.decl"], "mode": "raw", "rules": null},
+    {"output": "ai_tokens.lua", "candidates": ["aiglobalsettings/default.decl"], "mode": "tokens", "rules": null},
+    {"output": "arachnotron_targeting.lua", "candidates": ["aicomponent_lasertargeter/aicomponent/lasertargeter/arachnotron.decl", "aicomponent/lasertargeter/arachnotron.decl"], "mode": "raw", "rules": null},
+    {"output": "arachnotron_positionawareness.lua", "candidates": ["aicomponent_positionawareness/aicomponent/positionawareness/arachnotron/base.decl", "aicomponent/positionawareness/arachnotron/base.decl"], "mode": "raw", "rules": null},
+    {"output": "arachnotron_entity.lua", "candidates": ["entitydef/ai/heavy/arachnotron.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.actorConstants.footstepEffectTable", "edit.actorConstants.rearFootstepEffectTable",
+              "edit.actorConstants.footstepEffectTable_Sprint", "edit.actorConstants.rearFootstepEffectTable_Sprint",
+              "edit.actorConstants.footstepEffectTable_SlowWalk", "edit.actorConstants.rearFootstepEffectTable_SlowWalk",
+              "edit.aiEditable.spawnSettings.entranceAnimPath"]},
+    {"output": "arachnotron_behavior.lua", "candidates": ["aibehavior/behaviors/arachnotron/default.decl"], "mode": "keys", "rules": null,
+     "keys": ["edit.weaponUseBehaviors.recoilAnimAlias", "edit.animation.aliasRemappings"]}
+  ],
+  "tags": {"output": "arachnotron_tags.lua", "candidates": ["md6def/md6def/characters/monsters/arachnotron/base/arachnotron.md6.decl", "md6def/characters/monsters/arachnotron/base/arachnotron.md6.decl"]},
+  "fk": {"output": "arachnotron_fk.lua", "candidates": ["fkgraph/arachnotron.decl"]},
+  "web": {"output": "arachnotron_web.lua", "root": "animweb/characters/monsters/arachnotron",
+          "candidates": ["animweb/animweb/characters/monsters/arachnotron.decl", "animweb/characters/monsters/arachnotron.decl"]}
+}

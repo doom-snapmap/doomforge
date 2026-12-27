@@ -1,0 +1,76 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-m7launcher",
+  "name": "M7 Grenade Launcher",
+  "description": "Rifle-mounted explosive grenade launcher built for clearing packs at range. Upgrades into The Imploder.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_factory"
+    ],
+    "zone": "nazi_zombie_factory",
+    "patches": [
+      "nazi_zombie_factory_patch"
+    ],
+    "weapon": "m7_launcher_zombie",
+    "variants": [
+      "m7_launcher_zombie_upgraded"
+    ],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "m7_launcher_zombie": {
+        "tile": "m7_launcher",
+        "title": "M1 Garand w/ Launcher"
+      },
+      "m7_launcher_zombie_upgraded": {
+        "tile": "m7_launcher_mastered",
+        "title": "The Imploder"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

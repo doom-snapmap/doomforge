@@ -1,0 +1,207 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-prowler",
+  "inventory": "sources:inventory.json",
+  "name": "Prowler",
+  "description": "A Prowler can disappear and turn up right behind you.",
+  "string_keys": {
+    "name": "prowler_name",
+    "desc": "prowler_desc",
+    "toybox": "prowler_toybox"
+  },
+  "strings": {
+    "prowler_name": "Prowler",
+    "prowler_desc": "A Prowler can disappear and turn up right behind you.",
+    "prowler_toybox": "A Prowler can disappear and turn up right behind you."
+  },
+  "skeletons": [
+    "md6/characters/monsters/prowler/base/assets/mesh/prowler.md6skl",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsolefttoright.md6skl",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsorighttoleft.md6skl",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsovertical.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/prowler/base/assets/mesh/prowler.md6mesh",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsolefttoright.md6mesh",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsorighttoleft.md6mesh",
+    "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsovertical.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "prowler.md6": {
+      "mesh": "md6/characters/monsters/prowler/base/assets/mesh/prowler.md6mesh"
+    },
+    "prowler_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsohorizontal.md6mesh"
+    },
+    "prowler_cstorsolefttoright.md6": {
+      "mesh": "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsolefttoright.md6mesh"
+    },
+    "prowler_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsorighttoleft.md6mesh"
+    },
+    "prowler_cstorsovertical.md6": {
+      "mesh": "md6/characters/monsters/prowler/gore/chainsaw/assets/mesh/prowler_cstorsovertical.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/prowler",
+  "entity": {
+    "entitydef": "ai/demon/prowler",
+    "model": "characters/monsters/prowler/base/prowler.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/prowler",
+    "toybox": "demons/prowler_enc",
+    "encounter": "single_prowler",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips_part01_md",
+      "AIMPOINT_TORSO": "spine_part4_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "prowler",
+    "bank": "prowler"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/eternal-prowler/animation.json",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe",
+    "clip_event_fallbacks": {
+      "play_gore_blood_explosion_glory_switch": "play_glory_gore_blood_spray_big",
+      "play_gore_gib_explosion_glory_switch": "play_glory_large_gore_explosion",
+      "play_sfx_bone_snap_switch": "play_glory_gore_bone_snap",
+      "play_gore_large_explosoin": "play_gore_large_explosion"
+    }
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/prowler/prowler_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/prowler/prowler_gore": {
+        "kind": "wound"
+      },
+      "models/monsters/prowler/prowler_cs": {
+        "kind": "wound"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-prowler/emit.json"
+      },
+      "contrib": "cache:prowler_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-prowler/brain.json"
+    ],
+    "folder": "cache:prowler_scripts"
+  },
+  "known_open": [],
+  "gore_mask_order": "parent_then_children",
+  "gore": {
+    "piece_aliases": {
+      "destructible/prowler/bfg": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2",
+        "mesh_3": "geo_3",
+        "mesh_5": "geo_5",
+        "mesh_6": "geo_6",
+        "mesh_9": "geo_9",
+        "mesh_10": "geo_10"
+      },
+      "destructible/prowler/fbg": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2",
+        "mesh_3": "geo_3",
+        "mesh_5": "geo_5",
+        "mesh_6": "geo_6",
+        "mesh_9": "geo_9",
+        "mesh_10": "geo_10"
+      },
+      "destructible/prowler/fbg_icy": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2",
+        "mesh_3": "geo_3",
+        "mesh_5": "geo_5",
+        "mesh_6": "geo_6",
+        "mesh_9": "geo_9",
+        "mesh_10": "geo_10"
+      },
+      "destructible/prowler/leg_severed_left_plasma": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2"
+      },
+      "destructible/prowler/leg_severed_left_unmaykr": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2"
+      },
+      "destructible/prowler/leg_severed_right_plasma": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2"
+      },
+      "destructible/prowler/leg_severed_right_unmaykr": {
+        "mesh_1": "geo_1",
+        "mesh_2": "geo_2"
+      }
+    }
+  },
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM"
+}

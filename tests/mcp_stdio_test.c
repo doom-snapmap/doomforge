@@ -276,25 +276,26 @@ static void exercise_mcp_protocol(const char *exe_path, const char *mod_dir, int
           "notifications/initialized emitted no frame and ping returned id=2");
     df_json_free(resp);
 
-    /* 3. tools/list (all 23 tools with JSON Schema inputSchema) */
+    /* 3. tools/list (all 28 tools with JSON Schema inputSchema) */
     CHECK(send_fn(&child, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}") == 1,
           "sent tools/list");
     resp = recv_fn(&child);
     res = df_json_get(resp, "result");
     {
         const df_jval_t *tools = df_json_get(res, "tools");
-        static const char *const k_expected_tools[23] = {
+        static const char *const k_expected_tools[28] = {
             "project_init", "project_inspect", "project_patch", "project_undo", "asset_cook",
             "asset_convert", "mod_build", "mod_audit", "mod_sim", "live_reload",
             "doomforge_episode_audit", "doomforge_sandbox", "doomforge_live_reload",
             "doomforge_vscript_catalog", "doomforge_vscript_compile", "doomforge_vscript_inspect",
             "doomforge_world_builder", "doomforge_compose_entity",
             "doomforge_code_intel", "doomforge_frontier_studio", "doomforge_deep_tune",
-            "doomforge_hud_studio", "doomforge_import_asset"
+            "doomforge_hud_studio", "doomforge_import_asset",
+            "mount_list", "mount_packages", "mount_catalog", "mount_import", "mount_build"
         };
         size_t ti, kj;
-        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 23, "tools/list exposes all 23 tools");
-        for (kj = 0; kj < 23; kj++) {
+        CHECK(tools && tools->type == DF_JSON_ARRAY && tools->count == 28, "tools/list exposes all 28 tools");
+        for (kj = 0; kj < 28; kj++) {
             int found = 0;
             if (tools) {
                 for (ti = 0; ti < tools->count; ti++) {

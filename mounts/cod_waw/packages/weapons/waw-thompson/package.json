@@ -1,0 +1,76 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-thompson",
+  "name": "Thompson",
+  "description": "Hard-hitting .45 ACP trench sweeper with crisp iron sights. Upgrades into Gibs-o-matic.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common",
+      "localized_nazi_zombie_factory"
+    ],
+    "zone": "nazi_zombie_factory",
+    "patches": [
+      "nazi_zombie_factory_patch"
+    ],
+    "weapon": "zombie_thompson",
+    "variants": [
+      "zombie_thompson_upgraded"
+    ],
+    "hands": "viewmodel_usa_marine_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "zombie_thompson": {
+        "tile": "thompson",
+        "title": "Thompson"
+      },
+      "zombie_thompson_upgraded": {
+        "tile": "thompson_mastered",
+        "title": "Gibs-o-matic"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

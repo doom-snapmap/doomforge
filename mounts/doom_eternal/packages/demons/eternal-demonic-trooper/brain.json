@@ -1,0 +1,135 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-demonic-trooper",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "demonic_trooper.lua": "mod/demonic_trooper.lua"
+  },
+  "library": [
+    "demonic_trooper_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua"
+  ],
+  "positionings": "demonic_trooper_positionings.lua",
+  "generated": [
+    "demonic_trooper_combat.lua",
+    "demonic_trooper_attackgraph.lua",
+    "demonic_trooper_positioning.lua",
+    "ai_tokens.lua",
+    "demonic_trooper_damagestates.lua",
+    "demonic_trooper_tags.lua",
+    "demonic_trooper_fk.lua",
+    "demonic_trooper_web.lua",
+    "demonic_trooper_entity.lua",
+    "demonic_trooper_behavior.lua",
+    "ai_monster_types.lua",
+    "demonic_trooper_positionings.lua",
+    "demonic_trooper_positionawareness.lua"
+  ],
+  "sources": [
+    {
+      "output": "demonic_trooper_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/demonic_trooper.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "demonic_trooper_behavior.lua"
+    },
+    {
+      "output": "demonic_trooper_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/demonic_trooper.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "demonic_trooper_positioning.lua",
+      "candidates": [
+        "aipositioningparms/demonic_trooper/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "demonic_trooper_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/ambient/demonic_trooper.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "demonic_trooper_paingraph.lua",
+      "candidates": [
+        "aipaingraph/demonic_trooper.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "demonic_trooper_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/demonic_trooper/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "demonic_trooper_entity.lua",
+      "candidates": [
+        "entitydef/ai/ambient/demonic_trooper.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "demonic_trooper_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/demonic_trooper/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.damageBehaviors.hideEquipSlotItemsOnDeath",
+        "edit.animation.aliasRemappings"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "demonic_trooper_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/demonic_troops/base/demonic_troops.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "demonic_trooper_fk.lua",
+    "candidates": [
+      "fkgraph/demonic_trooper.decl"
+    ]
+  },
+  "web": {
+    "output": "demonic_trooper_web.lua",
+    "root": "animweb/characters/ambient/demonic_trooper",
+    "candidates": [
+      "animweb/animweb/characters/ambient/demonic_trooper.decl"
+    ]
+  }
+}

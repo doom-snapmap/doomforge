@@ -12,6 +12,7 @@
 #include "../episode/df_episode.h"
 #include "../workbenches/df_workbenches.h"
 #include "../importers/df_importers.h"
+#include "../mounts/df_mounts.h"
 #include "../vscript/df_vscript.h"
 #include "../composer/df_composer.h"
 
@@ -3509,6 +3510,59 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
             tjw.ch('}');
             df_ui_post_json(app, tjw.buf);
         }
+        return;
+    }
+
+    if (cmd == "mountList") {
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *res_json = nullptr;
+        int ok = df_mount_list(&app->core, nullptr, &res_json, &diags);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"mountsListed\",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"data\":"); jw.raw((res_json && res_json[0]) ? res_json : "{\"mounts\":[]}");
+        jw.ch('}');
+        if (res_json) free(res_json);
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "mountPackages") {
+        std::string mount_id = msg.str("mount", "");
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *res_json = nullptr;
+        int ok = df_mount_list_packages(nullptr, mount_id.empty() ? nullptr : mount_id.c_str(), &res_json, &diags);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"mountPackagesListed\",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"data\":"); jw.raw((res_json && res_json[0]) ? res_json : "{\"items\":[]}");
+        jw.ch('}');
+        if (res_json) free(res_json);
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "mountBuild") {
+        std::string mount_id = msg.str("mount", "");
+        std::string target = msg.str("target", "");
+        std::string out_dir = msg.str("outDir", "");
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        char *res_json = nullptr;
+        int ok = df_mount_build_package(&app->core, nullptr, mount_id.c_str(), target.c_str(),
+                                        out_dir.empty() ? nullptr : out_dir.c_str(),
+                                        msg.boolean("editorPreview", false) ? 1 : 0,
+                                        msg.boolean("runAudit", true) ? 1 : 0,
+                                        &res_json, &diags);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"mountBuildResult\",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"data\":"); jw.raw((res_json && res_json[0]) ? res_json : "{\"ok\":false}");
+        jw.ch('}');
+        if (res_json) free(res_json);
+        df_diag_list_free(&diags);
+        df_ui_post_json(app, jw.buf);
         return;
     }
 

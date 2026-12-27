@@ -19,7 +19,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $binExts = @(".exe", ".dll", ".lib", ".obj", ".pdb", ".zip", ".bimage", ".mega2", ".bmodel", ".bmd6model", ".wem", ".bnk", ".bswf")
+          $binExts = @(".exe", ".dll", ".lib", ".obj", ".pdb", ".zip", ".png", ".bimage", ".mega2", ".bmodel", ".bmd6model", ".wem", ".bnk", ".bswf")
           $tracked = @(git ls-files)
           $badBin = @()
           $badAscii = @()
@@ -27,7 +27,7 @@ jobs:
               if ($rel -like "third_party/*") { continue }
               $ext = [IO.Path]::GetExtension($rel).ToLowerInvariant()
               if ($binExts -contains $ext) { $badBin += $rel; continue }
-              if ($ext -in @(".c", ".h", ".cpp", ".hpp", ".js", ".css", ".html", ".ps1", ".md", ".yml", ".json")) {
+              if ($ext -in @(".c", ".h", ".cpp", ".hpp", ".js", ".css", ".html", ".ps1", ".md", ".yml", ".json", ".py", ".lua")) {
                   $bytes = [IO.File]::ReadAllBytes((Join-Path $PWD.Path $rel))
                   foreach ($b in $bytes) {
                       if ($b -gt 127) { $badAscii += $rel; break }
@@ -44,3 +44,16 @@ jobs:
           $ErrorActionPreference = "Stop"
           & .\tests\run-tests.ps1
           & .\build\doomforge.exe --version
+          & .\build\doomforge.exe mount list --json
+          & .\build\doomforge.exe mount packages --json | Out-Null
+
+      - name: Verify mount boundaries and package layout
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run mount boundary tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install -q pytest numpy Pillow
+          python -m pytest mounts/sdk/core/tests/test_core_boundaries.py -p no:cacheprovider

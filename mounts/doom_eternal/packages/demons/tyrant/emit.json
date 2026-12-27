@@ -1,0 +1,224 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "tyrant",
+  "inventory": "sources:inventory.json",
+  "name": "Tyrant",
+  "description": "The DOOM Eternal Tyrant, converted for DOOM 2016: its own mesh, skeleton and animation set.",
+  "string_keys": {
+    "name": "tyrant_name",
+    "desc": "tyrant_desc",
+    "toybox": "tyrant_toybox"
+  },
+  "strings": {
+    "tyrant_name": "Tyrant",
+    "tyrant_desc": "The Tyrant from DOOM Eternal: its own model, skeleton and animations.",
+    "tyrant_toybox": "The Tyrant carries a rocket launcher and a blade. Give him plenty of headroom."
+  },
+  "skeletons": [
+    "md6/characters/monsters/tyrant/base/assets/mesh/tyrant.md6skl",
+    "md6/characters/monsters/tyrant/gore/death/assets/mesh/tyrant_gore.md6skl",
+    "md6/characters/monsters/tyrant/gore/chainsaw/assets/mesh/tyrant_cstorsohorizontal.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/tyrant/base/assets/mesh/tyrant.md6mesh",
+    "md6/characters/monsters/tyrant/gore/death/assets/mesh/tyrant_gore.md6mesh",
+    "md6/characters/monsters/tyrant/gore/chainsaw/assets/mesh/tyrant_cstorsohorizontal.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "tyrant.md6": {
+      "mesh": "md6/characters/monsters/tyrant/base/assets/mesh/tyrant.md6mesh"
+    },
+    "tyrant_gore.md6": {
+      "mesh": "md6/characters/monsters/tyrant/gore/death/assets/mesh/tyrant_gore.md6mesh"
+    },
+    "tyrant_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/tyrant/gore/chainsaw/assets/mesh/tyrant_cstorsohorizontal.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/superheavy/tyrant",
+  "entity": {
+    "entitydef": "ai/demon/tyrant",
+    "model": "characters/monsters/tyrant/base/tyrant.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/tyrant",
+    "toybox": "demons/tyrant_enc",
+    "encounter": "single_tyrant",
+    "chassis_base": "ai/default",
+    "size": [
+      185,
+      185,
+      256
+    ],
+    "aim_points": {
+      "AIMPOINT_CENTER": "spine_part01_md",
+      "AIMPOINT_TORSO": "spine_part04_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "tyrant",
+    "bank": "tyrant"
+  },
+  "animlayer": "cache:animlayer",
+  "animlayer_table": "doomforge/demons/tyrant/animation.json",
+  "vt": {
+    "layout": "doomforge/demons/tyrant/board.json",
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds"
+    ],
+    "note": "family mods/<salt>/<slots.vt_family>; one member virtualtextures/mods/<salt>/<slots.vt_family>_sq<N>.mega2 per square the board uses (a multilayer material at its full-fidelity size can take a square of its own; product docs/vt-baker.md)"
+  },
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe",
+    "note": "trims: per Eternal bus dB from TY7's Baron calibration (work/TY7/calibration.json); the bank is sound/soundbanks/pc/<salt>_<slots.bank>.bnk"
+  },
+  "reference_slot": "TY9 (decl lane, --contrib): the entity, weapon, projectile, damage and effect decls",
+  "gore_kit_gate": true,
+  "known_open": [
+    {
+      "what": "skeleton _default bind animation",
+      "slot": "live check (TY2)"
+    },
+    {
+      "what": "chatter loudness 11.6 dB low against the 2016 Baron",
+      "slot": "live listen beside a Baron (TY7)"
+    },
+    {
+      "what": "gore effects cannot be stopped when the model hides (2016 has no such argument)",
+      "slot": "T6 (own ragdoll and gore)"
+    }
+  ],
+  "gore": {
+    "note": "the decl generator's gore data that is the demon's own board choice (doomforge.eternal.rules.gore.breakables, build): each Eternal destructible material -> the board material with the same images; the meat gibs' material and the one they draw with while the board has no square for them; each board part's Eternal wound blood blend image",
+    "destructible_materials": {
+      "models/monsters/tyrant/tyrant_gun_destructable": "models/monsters/tyrant/tyrant_gun",
+      "models/monsters/tyrant/tyrant_armleft_destructable": "models/monsters/tyrant/tyrant_armleft",
+      "models/monsters/tyrant/tyrant_horn_destructable": "models/monsters/tyrant/tyrant_head",
+      "models/monsters/tyrant/tyrant_legplates_destructable": "models/monsters/tyrant/tyrant_legplates",
+      "models/monsters/tyrant/tyrant_sigdeath_head_destructable": "models/monsters/tyrant/tyrant_sigdeath",
+      "models/monsters/tyrant/tyrant_meat_destructable": "models/monsters/tyrant/tyrant_meat_gibs"
+    },
+    "meat": {"material": "models/monsters/tyrant/tyrant_meat_gibs", "fallback": "models/monsters/tyrant/tyrant_wounds"},
+    "blood_blend": {
+      "gun": "models/monsters/tyrant/tyrant_gun_blood.tga",
+      "wounds": "models/monsters/tyrant/tyrant_wounds_blood.tga",
+      "sigdeath": "models/monsters/tyrant/tyrant_sigdeath_blood.tga",
+      "cs": "models/monsters/tyrant/tyrant_cs_blood.tga"
+    }
+  },
+  "brain_names": {
+    "note": "the decl generator's report (decls-report.json brain_names): which decl each attack of the brain fires, its tags and clip nodes; decl: rows take the mod's salt",
+    "projectiles": {
+      "barrage": "decl:projectile/ai/tyrant/rocket_normal",
+      "barrage_damaged": "decl:projectile/ai/tyrant/rocket_normal_damaged",
+      "combo": "decl:projectile/ai/tyrant/rocket_combo",
+      "rain": "decl:projectile/ai/tyrant/rocket_rain"
+    },
+    "damage": {
+      "beam (radius damage at the ray's hit, 0.5 s per victim)": "decl:damage/ai/tyrant/big_beam",
+      "seeker explosion": "decl:damage/ai/tyrant/seeker",
+      "seeker wavefront": "decl:damage/ai/carcass/furrow",
+      "stomp (frame event)": "decl:damage/ai/tyrant/melee_stomp",
+      "scythe/leg contact (frame event)": "decl:damage/ai/tyrant/melee",
+      "rocket direct": "decl:damage/ai/tyrant/rocket",
+      "rocket splash": "decl:damage/ai/tyrant/rocket_splash",
+      "rain splash": "decl:damage/ai/tyrant/rocket_rain_splash",
+      "combo splash": "decl:damage/ai/tyrant/rocket_combo_splash",
+      "damaged direct": "decl:damage/ai/tyrant/rocket_damaged",
+      "damaged splash": "decl:damage/ai/tyrant/rocket_splash_damaged"
+    },
+    "effect_entities": {
+      "beam impact": "decl:ai/superheavy/tyrant/beam_impact",
+      "rain marker": "decl:ai/superheavy/tyrant/rain_target",
+      "wave lead": "decl:ai/superheavy/tyrant/wave_lead",
+      "wavefront": "decl:ai/superheavy/tyrant/wavefront",
+      "wave impact": "decl:ai/superheavy/tyrant/wave_impact",
+      "wave explosion": "decl:ai/superheavy/tyrant/wave_explosion",
+      "spawn": "decl:fx/spawn_in_tyrant"
+    },
+    "fx_conditions": {
+      "blade on (clips)": "FX_CINEMATIC_5",
+      "blade ribbon (clips)": "FX_CINEMATIC_6",
+      "stomp (clips)": "FX_CINEMATIC_1",
+      "seeker ground (clips)": "FX_CINEMATIC_7"
+    },
+    "tags": {
+      "rockets / beam muzzle": "rocket, muzzlereference (both on gunmain_part02_lf)",
+      "lock-on lasers": "laser_source_1..4",
+      "seeker": "seeker_source",
+      "aim": "focus_aim, focus_aim_precise",
+      "stomp damage": "melee_stomp_damage",
+      "rain fire point joint": "gunmain_part02_lf"
+    },
+    "anim_nodes": {
+      "barrage": "rocket_combat/idle_fire, walk_fire, run_fire",
+      "combo": "shoot/combo_cycle, shoot/combo_fire, shoot/comb_out",
+      "rain": "missile/mortar_into, missile/mortar_loop, missile/mortar_out",
+      "seeker": "seeker/loop",
+      "moving": "missile/mortar_walk_left, shoot/combo_walking_forward_left, seeker/walk_left"
+    },
+    "wave_attack": "seeker"
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/tyrant/emit.json"
+      },
+      "contrib": "cache:tyrant_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/tyrant/brain.json"
+    ],
+    "folder": "cache:tyrant_scripts",
+    "note": "the brain (TB1): scripts/tyrant.lua and scripts/lib/*.lua; the generated modules are converted Eternal decls, so the folder is gitignored"
+  }
+}

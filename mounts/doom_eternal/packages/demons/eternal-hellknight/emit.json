@@ -1,0 +1,150 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-hellknight",
+  "inventory": "sources:inventory.json",
+  "name": "Hell Knight",
+  "description": "The Hell Knight likes to close the distance. Shoot him before he lands on you.",
+  "string_keys": {
+    "name": "hellknight_name",
+    "desc": "hellknight_desc",
+    "toybox": "hellknight_toybox"
+  },
+  "strings": {
+    "hellknight_name": "Hell Knight",
+    "hellknight_desc": "The Hell Knight likes to close the distance. Shoot him before he lands on you.",
+    "hellknight_toybox": "The Hell Knight likes to close the distance. Shoot him before he lands on you."
+  },
+  "skeletons": [
+    "md6/characters/monsters/hellknight/base/assets/mesh/hellknight.md6skl",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_horizontal.md6skl",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_lefttoright.md6skl",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_righttoleft.md6skl",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_vertical.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/hellknight/base/assets/mesh/hellknight.md6mesh",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_horizontal.md6mesh",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_lefttoright.md6mesh",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_righttoleft.md6mesh",
+    "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_vertical.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "hellknight.md6": {
+      "mesh": "md6/characters/monsters/hellknight/base/assets/mesh/hellknight.md6mesh"
+    },
+    "hellknight_cs_horizontal.md6": {
+      "mesh": "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_horizontal.md6mesh"
+    },
+    "hellknight_cs_lefttoright.md6": {
+      "mesh": "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_lefttoright.md6mesh"
+    },
+    "hellknight_cs_righttoleft.md6": {
+      "mesh": "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_righttoleft.md6mesh"
+    },
+    "hellknight_cs_vertical.md6": {
+      "mesh": "md6/characters/monsters/hellknight/gore/chainsaw/assets/mesh/hellknight_cs_vertical.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/hellknight",
+  "entity": {
+    "entitydef": "ai/demon/hellknight",
+    "model": "characters/monsters/hellknight/base/hellknight.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/hellknight",
+    "toybox": "demons/hellknight_enc",
+    "encounter": "single_hellknight",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips",
+      "AIMPOINT_TORSO": "Spine1",
+      "AIMPOINT_HEAD": "head"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "hellknight",
+    "bank": "hellknight"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/generic_nuggets/nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/hellknight/hellknight_fbg": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-hellknight/emit.json"
+      },
+      "contrib": "cache:hellknight_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-hellknight/brain.json"
+    ],
+    "folder": "cache:hellknight_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-hellknight/animation.json"
+}

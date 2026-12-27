@@ -1,0 +1,67 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-arisaka-scoped",
+  "name": "Scoped Arisaka",
+  "description": "Pacific theater bolt-action sniper rifle with authentic Japanese optical reticle.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common"
+    ],
+    "zone": "mak",
+    "patches": [],
+    "weapon": "type99_rifle_scoped",
+    "variants": [],
+    "hands": "viewmodel_usa_raider_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "type99_rifle_scoped": {
+        "tile": "arisaka_scoped",
+        "title": "Scoped Arisaka"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

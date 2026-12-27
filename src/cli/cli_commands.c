@@ -3401,7 +3401,101 @@ int df_cli_run(int argc, char **argv)
         return ok ? 0 : 1;
     }
 
-    /* 9. Forward-compatible Phase 3 verbs: import, publish */
+    /* 9. Game Mounts (`doomforge mount list|catalog|packages|import|build`) */
+    if (strcmp(cmd, "mount") == 0 || strcmp(cmd, "mounts") == 0) {
+        const char *op = "list";
+        const char *arg1 = "";
+        const char *arg2 = "";
+        const char *src_root = NULL;
+        const char *flt = NULL;
+        const char *ui_cat = NULL;
+        const char *into_dir = "";
+        const char *as_name = NULL;
+        const char *out_dir = NULL;
+        const char *mounts_dir = NULL;
+        int ui_only = 0;
+        int editor_preview = 0;
+        int run_audit = 1;
+        int pos_i = 0;
+        int k;
+        df_core_ctx_t core;
+        char *res_json = NULL;
+        int ok = 0;
+        df_jbuf_t jb;
+
+        for (k = 2; k < argc; k++) {
+            if (strcmp(argv[k], "--help") == 0 || strcmp(argv[k], "-h") == 0) {
+                print_usage();
+                df_diag_list_free(&diags);
+                return 0;
+            }
+            if (strcmp(argv[k], "--json") == 0) continue;
+            else if (strcmp(argv[k], "--ui") == 0) ui_only = 1;
+            else if (strcmp(argv[k], "--editor-preview") == 0) editor_preview = 1;
+            else if (strcmp(argv[k], "--no-audit") == 0) run_audit = 0;
+            else if ((strcmp(argv[k], "--source-root") == 0 || strcmp(argv[k], "--source") == 0) && k + 1 < argc) src_root = argv[++k];
+            else if (strcmp(argv[k], "--filter") == 0 && k + 1 < argc) flt = argv[++k];
+            else if (strcmp(argv[k], "--category") == 0 && k + 1 < argc) ui_cat = argv[++k];
+            else if (strcmp(argv[k], "--into") == 0 && k + 1 < argc) into_dir = argv[++k];
+            else if (strcmp(argv[k], "--as") == 0 && k + 1 < argc) as_name = argv[++k];
+            else if (strcmp(argv[k], "--out") == 0 && k + 1 < argc) out_dir = argv[++k];
+            else if (strcmp(argv[k], "--mounts-dir") == 0 && k + 1 < argc) mounts_dir = argv[++k];
+            else if ((strcmp(argv[k], "--doom") == 0 || strcmp(argv[k], "--mods") == 0) && k + 1 < argc) k++;
+            else if (argv[k][0] != '-') {
+                if (pos_i == 0) op = argv[k];
+                else if (pos_i == 1) arg1 = argv[k];
+                else if (pos_i == 2) arg2 = argv[k];
+                pos_i++;
+            }
+        }
+
+        df_core_init(&core, doom_root, mods_root, &diags);
+        if (_stricmp(op, "list") == 0 || _stricmp(op, "detect") == 0) {
+            ok = df_mount_list(&core, mounts_dir, &res_json, &diags);
+        } else if (_stricmp(op, "packages") == 0 || _stricmp(op, "packs") == 0) {
+            ok = df_mount_list_packages(mounts_dir, arg1[0] ? arg1 : NULL, &res_json, &diags);
+        } else if (_stricmp(op, "catalog") == 0) {
+            ok = df_mount_catalog(&core, mounts_dir, arg1, src_root, ui_only, ui_cat, flt, &res_json, &diags);
+        } else if (_stricmp(op, "import") == 0) {
+            df_import_report_t irep;
+            memset(&irep, 0, sizeof(irep));
+            ok = df_mount_import(&core, mounts_dir, arg1, src_root, arg2, into_dir, as_name, &irep, &diags);
+            df_jbuf_init(&jb);
+            df_jbuf_raw(&jb, "{\"ok\":"); df_jbuf_bool(&jb, ok);
+            df_jbuf_raw(&jb, ",\"command\":\"mount\",\"op\":\"import\",\"mount\":"); df_jbuf_str(&jb, arg1);
+            df_jbuf_raw(&jb, ",\"asset\":"); df_jbuf_str(&jb, arg2);
+            df_jbuf_printf(&jb, ",\"files_written\":%d,\"cst_merges\":%d", irep.files_written, irep.cst_merges_performed);
+            df_jbuf_raw(&jb, ",\"primary_decl\":"); df_jbuf_str(&jb, irep.primary_decl_rel);
+            df_jbuf_raw(&jb, ",\"recipe\":"); df_jbuf_str(&jb, irep.recipe_rel);
+            df_jbuf_append_diag_fields(&jb, &diags);
+            df_jbuf_raw(&jb, "}");
+            res_json = jb.p;
+            jb.p = NULL;
+            df_jbuf_free(&jb);
+        } else if (_stricmp(op, "build") == 0 || _stricmp(op, "emit") == 0) {
+            ok = df_mount_build_package(&core, mounts_dir, arg1, arg2, out_dir, editor_preview, run_audit, &res_json, &diags);
+        } else {
+            df_diag_add(&diags, 0, DF_SEV_ERROR, "DF_MOUNT_UNKNOWN_OP", op, 0,
+                        "Unknown mount subcommand (expected list, packages, catalog, import, or build).");
+        }
+        df_core_shutdown(&core);
+
+        if (res_json) {
+            printf("%s\n", res_json);
+            free(res_json);
+        } else {
+            df_jbuf_init(&jb);
+            df_jbuf_raw(&jb, "{\"ok\":false,\"command\":\"mount\"");
+            df_jbuf_append_diag_fields(&jb, &diags);
+            df_jbuf_raw(&jb, "}");
+            printf("%s\n", jb.p ? jb.p : "{\"ok\":false}");
+            df_jbuf_free(&jb);
+        }
+        df_diag_list_free(&diags);
+        return ok ? 0 : 1;
+    }
+
+    /* 10. Forward-compatible Phase 3 verbs: import, publish */
     if (strcmp(cmd, "import") == 0 || strcmp(cmd, "publish") == 0) {
         const char *pos0 = "";
         const char *pos1 = "";

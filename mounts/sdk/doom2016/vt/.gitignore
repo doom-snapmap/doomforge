@@ -1,0 +1,7 @@
+# build outputs (rebuild with hdp/build.ps1 and oracle/build.ps1)
+*.dll
+*.exe
+*.obj
+*.lib
+*.exp
+__pycache__/

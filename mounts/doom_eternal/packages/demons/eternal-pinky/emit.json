@@ -1,0 +1,190 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-pinky",
+  "inventory": "sources:inventory.json",
+  "name": "Pinky",
+  "description": "If Pinky charges, step aside and give him both barrels in the tail.",
+  "string_keys": {
+    "name": "pinky_name",
+    "desc": "pinky_desc",
+    "toybox": "pinky_toybox"
+  },
+  "strings": {
+    "pinky_name": "Pinky",
+    "pinky_desc": "If Pinky charges, step aside and give him both barrels in the tail.",
+    "pinky_toybox": "If Pinky charges, step aside and give him both barrels in the tail."
+  },
+  "skeletons": [
+    "md6/characters/monsters/pinky/base/assets/mesh/pinky.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cshorizontal.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cslefttoright.md6skl",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_csrighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/pinky/base/assets/mesh/pinky.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cshorizontal.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_cslefttoright.md6mesh",
+    "md6/characters/monsters/pinky/gore/chainsaw/assets/mesh/pinky_csrighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/pinky",
+  "entity": {
+    "entitydef": "ai/demon/pinky",
+    "model": "characters/monsters/pinky/base/pinky.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/pinky",
+    "toybox": "demons/pinky_enc",
+    "encounter": "single_pinky",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "hips",
+      "AIMPOINT_TORSO": "Spine2",
+      "AIMPOINT_HEAD": "head"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "pinky",
+    "bank": "pinky"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [
+      "play_foley_pat_cin",
+      "play_foley_pat",
+      "play_helmet_intro_blade_retract",
+      "play_idle_hitbyplayer_intoforward03",
+      "play_player_doom_blade_extend",
+      "play_sfx_tension_stretch"
+    ],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/generic_nuggets/nuggets": {
+        "kind": "gib"
+      },
+      "models/monsters/pinky/pinky_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/pinky/pinky_arms": {
+        "texel_density": 2
+      },
+      "models/monsters/pinky/pinky_body": {
+        "texel_density": 2
+      },
+      "models/monsters/pinky/pinky_armor": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-pinky/emit.json"
+      },
+      "contrib": "cache:pinky_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-pinky/brain.json"
+    ],
+    "folder": "cache:pinky_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-pinky/animation.json",
+  "gore_mask_order": "parent_then_children",
+  "non_inventory_damage": [
+    "damage/ai/pinky/charge",
+    "damage/ai/pinky/push_back_fast"
+  ],
+  "location_damage_groups": true,
+  "weapon_damage_aliases": {
+    "damage/firearm/heavy_cannon": [
+      "damage/zion/firearm/sp/heavy_rifle"
+    ],
+    "damage/firearm/heavy_cannon_bolt_action_cylindrical": [
+      "damage/zion/firearm/sp/heavy_rifle_heavy_zoom"
+    ],
+    "damage/firearm/heavy_cannon_bolt_action_cylindrical_mastery": [
+      "damage/zion/firearm/sp/heavy_rifle_zoom_mastered"
+    ],
+    "damage/firearm/12_gauge": [
+      "damage/zion/firearm/sp/12_gauge"
+    ],
+    "damage/firearm/gauss_cannon_siege_mode_cylindrical": [
+      "damage/zion/firearm/sp/gauss_cannon_siege_mode_cylindrical"
+    ],
+    "damage/firearm/gauss_cannon_siege_mode_cylindrical_upgraded": [
+      "damage/zion/firearm/sp/gauss_cannon_siege_mode_cylindrical_upgraded"
+    ],
+    "damage/firearm/plasma_rifle_secondary_microwave": [],
+    "damage/throwable/frag_grenade/frag_grenade_splash": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp",
+      "damage/player/mp/equipment/frag_grenade_splash"
+    ],
+    "damage/throwable/frag_grenade/frag_grenade_splash_cluster_bombs": [],
+    "damage/throwable/frag_grenade/frag_grenade_splash_concussive_blast": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp_upgrade_1"
+    ],
+    "damage/throwable/frag_grenade/frag_grenade_splash_tier_3": [
+      "damage/throwable/frag_grenade/frag_grenade_splash_sp_upgrade_2"
+    ]
+  },
+  "contact_trace_alias": {
+    "from": "animweb/characters/monsters/pinky/hands_combat/sprint",
+    "to": "animweb/characters/monsters/pinky/hands_combat/run",
+    "group": "head"
+  }
+}

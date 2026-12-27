@@ -1,0 +1,149 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "demon": "eternal-whiplash-spectre",
+  "inventory": "sources:inventory.json",
+  "name": "Whiplash Spectre",
+  "description": "Look for the ripple in the air. The Whiplash Spectre can hide its scales, but it can't hide those whips.",
+  "string_keys": {
+    "name": "whiplash_spectre_name",
+    "desc": "whiplash_spectre_desc",
+    "toybox": "whiplash_spectre_toybox"
+  },
+  "strings": {
+    "whiplash_spectre_name": "Whiplash Spectre",
+    "whiplash_spectre_desc": "Look for the ripple in the air. The Whiplash Spectre can hide its scales, but it can't hide those whips.",
+    "whiplash_spectre_toybox": "Look for the ripple in the air. The Whiplash Spectre can hide its scales, but it can't hide those whips."
+  },
+  "skeletons": [
+    "md6/characters/monsters/whiplash/base/assets/mesh/whiplash.md6skl",
+    "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsohorizontal.md6skl",
+    "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsorighttoleft.md6skl",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6skl"
+  ],
+  "meshes": [
+    "md6/characters/monsters/whiplash/base/assets/mesh/whiplash.md6mesh",
+    "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsohorizontal.md6mesh",
+    "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsorighttoleft.md6mesh",
+    "md6/objects/syncentities/syncentity11/assets/mesh/syncentity11.md6mesh"
+  ],
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "md6defs": {
+    "whiplash_spectre.md6": {
+      "mesh": "md6/characters/monsters/whiplash/base/assets/mesh/whiplash.md6mesh"
+    },
+    "whiplash.md6": {
+      "mesh": "md6/characters/monsters/whiplash/base/assets/mesh/whiplash.md6mesh"
+    },
+    "whiplash_cstorsohorizontal.md6": {
+      "mesh": "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsohorizontal.md6mesh"
+    },
+    "whiplash_cstorsorighttoleft.md6": {
+      "mesh": "md6/characters/monsters/whiplash/gore/chainsaw/assets/mesh/whiplash_cstorsorighttoleft.md6mesh"
+    }
+  },
+  "surfacetype": "surftype_flesh",
+  "icon_material": "art/ui/icons/horde/demons/heavy/whiplash_spectre",
+  "entity": {
+    "entitydef": "ai/demon/whiplash_spectre",
+    "model": "characters/monsters/whiplash/base/whiplash_spectre.md6",
+    "placeable": "snapmaps/placeablesnapaiencounter/whiplash_spectre",
+    "toybox": "demons/whiplash_spectre_enc",
+    "encounter": "single_whiplash_spectre",
+    "chassis_base": "ai/default",
+    "aim_points": {
+      "AIMPOINT_CENTER": "spine_part01_md",
+      "AIMPOINT_TORSO": "spine_part03_md",
+      "AIMPOINT_HEAD": "head_part01_md"
+    }
+  },
+  "engine_generic": [
+    "ai/default",
+    "demons/demon_base",
+    "ai/conductor/coop/snapmap_default",
+    "single_encounters_white_list_inspector",
+    "single_encounters_white_list_list_inspector",
+    "_emptyname",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend"
+  ],
+  "engine_classes": [
+    "idPlaceableSnapAIEncounter"
+  ],
+  "slots": {
+    "vt_family": "whiplash_spectre",
+    "bank": "whipspectre"
+  },
+  "animlayer": "cache:animlayer",
+  "animation_rate_difficulty": "DIFFICULTY_MEDIUM",
+  "sound": {
+    "trims": {
+      "1213002874": -13.55,
+      "3414193464": 6.72,
+      "3858746980": 4.4,
+      "1812909925": 4.4,
+      "default": -3.84
+    },
+    "codec": "adpcm",
+    "extra_events": [],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "vt": {
+    "renderers": [
+      "vulkan",
+      "opengl"
+    ],
+    "psnr": 25.0,
+    "fallback_max": 128,
+    "wounds": [
+      "wounds",
+      "cs"
+    ],
+    "bloomscale": 1.0,
+    "materials": {
+      "models/monsters/whiplash/whiplash_fbg": {
+        "kind": "gib"
+      },
+      "models/monsters/whiplash/whiplash_nuggets": {
+        "kind": "gib"
+      }
+    }
+  },
+  "generators": [
+    {
+      "module": "doomforge.eternal.rules.chassis.decls",
+      "args": [
+        "--seeker",
+        "script",
+        "--helix",
+        "native"
+      ],
+      "inputs": {
+        "--inventory": "sources:inventory.json",
+        "--sounds": "sources:sound_events.template.json",
+        "--recipe": "doomforge/demons/eternal-whiplash-spectre/emit.json"
+      },
+      "contrib": "cache:whiplash_spectre_decls/contrib",
+      "contrib_subdir": "contrib"
+    }
+  ],
+  "scripts": {
+    "module": "doomforge.eternal.rules.brain.scripts",
+    "args": [
+      "--brain",
+      "doomforge/demons/eternal-whiplash-spectre/brain.json"
+    ],
+    "folder": "cache:whiplash_spectre_scripts"
+  },
+  "known_open": [],
+  "animlayer_table": "doomforge/demons/eternal-whiplash-spectre/animation.json",
+  "actor_tag_targeting": true,
+  "running_order_gait": "WALKSTATE_SPRINTING",
+  "contact_impacts": [
+    "impacteffect/projectiles/ai/whiplash/direct_strike",
+    "impacteffect/projectiles/ai/whiplash/lash_impact"
+  ]
+}

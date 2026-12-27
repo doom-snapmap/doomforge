@@ -1,0 +1,54 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "doom3-soulcube",
+  "name": "DOOM 3 Soul Cube",
+  "description": "Charge the cube with five kills and send it to steal a demon's health.",
+  "source": {
+    "game": "doom3",
+    "weapon": "weapon_soulcube"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "doom3-weapons",
+    "tile": "d3_soulcube"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "md5mesh"
+    },
+    "world_model": {
+      "status": "partial",
+      "provider": "md5mesh"
+    },
+    "motion": {
+      "status": "partial",
+      "provider": "md5anim"
+    },
+    "fire_modes": {
+      "status": "partial",
+      "provider": "weapon-script"
+    },
+    "projectiles": {
+      "status": "partial",
+      "provider": "entityDef"
+    },
+    "voice": {
+      "status": "partial",
+      "provider": "sound-shader"
+    },
+    "hud": {
+      "status": "partial",
+      "provider": "gui"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

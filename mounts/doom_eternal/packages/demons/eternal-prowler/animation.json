@@ -1,0 +1,46 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "eternal-prowler",
+  "md6def_sources": [
+    "md6def/characters/monsters/prowler/base/prowler.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsohorizontal.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsolefttoright.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsorighttoleft.md6",
+    "md6def/characters/monsters/prowler/gore/chainsaw/prowler_cstorsovertical.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/prowler/base/prowler.md6",
+  "animweb": "animweb/characters/monsters/prowler",
+  "mesh": "md6/characters/monsters/prowler/base/assets/mesh/prowler.md6mesh",
+  "decl_stem": "prowler",
+  "pain_graph": "aipaingraph/prowler",
+  "twitch_pain": "twitchpain/twitchpain/prowler",
+  "voiceover": "aivoiceover/prowler",
+  "editor": {
+    "md6def": "characters/monsters/prowler/base/prowler_snapeditor.md6",
+    "animweb": "snapmap/demons/prowler_snapeditor",
+    "idle_clip": "md6/characters/monsters/prowler/base/motion/combat/idle.md6anim"
+  },
+  "skeleton_filter": "/prowler/",
+  "engine_tags": [
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "fx_chest",
+      {
+        "parent": "spine_part4_md"
+      }
+    ]
+  ],
+  "script_commands": [
+    "ae_launchItem",
+    "ae_phaseShift",
+    "ae_updateTrajectories"
+  ],
+  "engine_tags_note": {
+    "fx_chest": "Death light at the source torso joint shared by chest_chunk_base and back_chunk_base. The source omits this named socket."
+  }
+}

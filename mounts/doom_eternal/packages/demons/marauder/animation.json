@@ -1,0 +1,75 @@
+{
+  "schema": "doomforge.animlayer-table.v1",
+  "demon": "marauder",
+  "md6def_sources": [
+    "md6def/characters/monsters/marauder/base/marauder.md6",
+    "md6def/characters/monsters/marauder/gore/chainsaw/marauder_cstorsohorizontal.md6",
+    "md6def/objects/ai_props/maraudergun.md6",
+    "md6def/characters/monsters/marauder_wolf/base/marauder_wolf.md6"
+  ],
+  "primary_md6def": "md6def/characters/monsters/marauder/base/marauder.md6",
+  "animweb": "animweb/characters/monsters/marauder",
+  "companions": {
+    "md6def/characters/monsters/marauder_wolf/base/marauder_wolf.md6": "animweb/characters/monsters/marauder_wolf"
+  },
+  "companion_idle": {
+    "md6def/characters/monsters/marauder_wolf/base/marauder_wolf.md6": "md6/characters/monsters/marauder_wolf/base/motion/combat/idle.md6anim"
+  },
+  "engine_tags_by_md6def": {
+    "md6def/characters/monsters/marauder_wolf/base/marauder_wolf.md6": [
+      ["aimassist_head", {"parent": "head_part01_md"}],
+      ["aimassist_body", {"parent": "spine_part03_md"}],
+      ["target_origin", {"parent": "origin"}],
+      ["focus_aim", {"parent": "head_part01_md"}],
+      ["focus_look", {"parent": "head_part01_md"}],
+      ["focus_aim_precise", {"parent": "head_part01_md"}],
+      ["focus_look_precise", {"parent": "head_part01_md"}]
+    ]
+  },
+  "script_commands": ["ae_spawnSomething", "ae_showShieldAttachment", "ae_hideShieldAttachment",
+                      "ae_featureCategory", "ae_throwProjectile", "ae_detonateSelf"],
+  "counter_sound": "play_temp_weakness_tone",
+  "mesh": "md6/characters/monsters/marauder/base/assets/mesh/marauder.md6mesh",
+  "decl_stem": "marauder",
+  "pain_graph": "aipaingraph/marauder",
+  "twitch_pain": "twitchpain/twitchpain/marauder",
+  "voiceover": "aivoiceover/marauder",
+  "editor": {
+    "md6def": "characters/monsters/marauder/base/marauder_snapeditor.md6",
+    "animweb": "snapmap/demons/marauder_snapeditor",
+    "idle_clip": "md6/characters/monsters/marauder/base/motion/combat/idle_01.md6anim"
+  },
+  "skeleton_filter": "/marauder/",
+  "engine_tags": [
+    [
+      "aimassist_head",
+      {
+        "parent": "head_part01_md"
+      }
+    ],
+    [
+      "aimassist_body",
+      {
+        "parent": "spine_part03_md"
+      }
+    ],
+    [
+      "target_origin",
+      {
+        "parent": "origin"
+      }
+    ],
+    [
+      "focus_aim_precise",
+      {
+        "copy": "focus_aim"
+      }
+    ],
+    [
+      "focus_look_precise",
+      {
+        "copy": "focus_look"
+      }
+    ]
+  ]
+}

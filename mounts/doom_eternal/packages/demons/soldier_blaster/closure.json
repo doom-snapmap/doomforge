@@ -1,0 +1,70 @@
+{
+  "schema": "doomforge.full-closure-recipe.v1",
+  "owner": "soldier_blaster",
+  "owner_alias": "soldier_blaster",
+  "install_variable": "$ETERNAL_INSTALL",
+  "primary": {
+    "entitydef": "entitydef/ai/fodder/soldier_blaster",
+    "md6def": "md6def/characters/monsters/soldier_blaster/base/soldier_blaster.md6",
+    "mesh": "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6mesh",
+    "skeleton": "md6/characters/monsters/soldier_blaster/base/assets/mesh/soldier_blaster.md6skl",
+    "animweb": "animweb/animweb/characters/monsters/soldier_blaster"
+  },
+  "seed_decls": [
+    "entitydef/ai/fodder/soldier_blaster",
+    "entitydef/ai/fodder/soldier_base",
+    "md6def/md6def/characters/monsters/soldier_blaster/base/soldier_blaster.md6",
+    "animweb/animweb/characters/monsters/soldier_blaster",
+    "attackgraph/ai/soldier_blaster",
+    "aifsmmanager/states/aitypes/plasmacombat",
+    "gorecontainer/ai/fodder/soldier",
+    "gorewounds/soldier/cs_back_cut1",
+    "gorewounds/soldier/cs_back_cut2",
+    "gorewounds/soldier/cs_front_cut1",
+    "gorewounds/soldier/cs_front_cut2",
+    "gorewounds/soldier/cs_front_cut3",
+    "gorewounds/soldier/cr_front",
+    "gorewounds/soldier/gk_chop_at_knees",
+    "gorewounds/soldier/gk_stab_back",
+    "gorewounds/soldier/gk_sweep_chop",
+    "gorewounds/soldier/gk_sweep_chop_settle"
+  ],
+  "alias_seed": "soldier_blaster",
+  "alias_exclude": [
+    "*soldier_blaster_toy*",
+    "*toys/*soldier_blaster*",
+    "*codex*",
+    "*loading_screen*",
+    "*logicentity/maps/*",
+    "generated/decls/layer/*",
+    "*art/ui/icons/*",
+    "*cineractive/*",
+    "*/bounty/*",
+    "*player_summoned/*",
+    "*ethereal_rush*"
+  ],
+  "shared_traverse_families": [
+    "decl/material2",
+    "decl/particle",
+    "decl/particlestage",
+    "decl/ribbon2",
+    "decl/fx",
+    "decl/impacteffect",
+    "decl/destructible",
+    "decl/soundevent",
+    "baseModel",
+    "model",
+    "staticParticleModel",
+    "discreteanimation2",
+    "decl/gorewounds"
+  ],
+  "shared_max_distance": 3,
+  "stop_patterns": [
+    "material2/template/*",
+    "renderProgResource:*",
+    "renderprog*"
+  ],
+  "ignore_values": [],
+  "extra_sound_events": [],
+  "note": "soldier_base is the Soldier's own entityDef base (its model, gore container, inventory, syncs and spawn settings) and plasmacombat its FSM decl (the hellsoldier layer): seeded, so they are read whole; the Shield Soldier and the Riot Soldier share the soldier mesh and web and reach the closure through the 3p sync entity: their gore container is left out by the gore stage (another entity's md6Def) and their mesh kits by the body kit rule; the wound folder is soldier/ (shared by the three variants, not carrying the alias soldier_blaster), so the gorewounds family is traversed like the shared effect families, which brings each wound's destructible decls"
+}

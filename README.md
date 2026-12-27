@@ -86,16 +86,28 @@ doomforge tune skin-matrix .\my-demon --skin player/skins/praetor.decl --fov 110
 doomforge reload-live .\my-demon --json
 ```
 
-### 4. `snapmap-converters` Compatibility Shims
+### 4. s&box-Style Game Mounts (`mounts/`)
 
-Doomforge includes drop-in native C/C++20 shims for all 17 `snapmap-converters` workflows (`bmodel`, `md6`, `animation`, `rebind`, `breakable`, `particle`, `collision`, `sbsp`, `nav`, `module`, `texture`, `material`, `vmtr`, `cubemap`, `decal`, `icon`, `wem`):
+Doomforge ships clean-room, community-contributable **Game Mounts** modeled after s&box under [`mounts/`](mounts/README.md) (`doom2016`, `doom_eternal`, `doom_dark_ages`, `doom3`, and `cod_waw`). Mounts discover your own local game installs (Steam VDF, env vars, or gitignored `.local/local-paths.md`) and never redistribute copyrighted game assets or proprietary codec DLLs:
+
+```powershell
+doomforge mount list --json
+doomforge mount packages --json
+doomforge mount catalog doom_eternal --filter arachnotron --json
+doomforge mount import doom3 models/md5/monsters/imp/imp.md5mesh --into .\my-mod --json
+doomforge mount build doom_eternal marauder --out .\.local\mods\marauder --json
+```
+
+### 5. `snapmap-converters` Compatibility Shims
+
+Doomforge supersedes the standalone `snapmap-converters` scripts with built-in native C/C++20 commands for all 17 workflows (`bmodel`, `md6`, `animation`, `rebind`, `breakable`, `particle`, `collision`, `sbsp`, `nav`, `module`, `texture`, `material`, `vmtr`, `cubemap`, `decal`, `icon`, `wem`):
 
 ```powershell
 doomforge convert list
 doomforge convert module room.obj .\my-mod --name hall --z-up --portals four_way --dry-run --json
 ```
 
-### 5. Resident Model Context Protocol (`doomforge mcp`) Server
+### 6. Resident Model Context Protocol (`doomforge mcp`) Server
 
 AI coding assistants and studio tools can attach to Doomforge's resident binary-stdio JSON-RPC 2.0 MCP server (keeping DOOM 2016 archive indexes warm across calls):
 

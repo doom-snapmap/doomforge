@@ -1,0 +1,266 @@
+{
+  "schema": "doomforge.ledger-acceptances.v1",
+  "id": "plasma-rifle",
+  "kind": "weapon",
+  "reason": "Source field coverage for the five SnapMap variants and their shared asset dependencies.",
+  "accept": [
+    {
+      "kind": "decl",
+      "source": "animweb/*",
+      "key": "*",
+      "reason": "The hands subweb converter selects the Plasma Rifle branches of the shared hands graph at modSelect 0, 1 and 2."
+    },
+    {
+      "kind": "decl",
+      "source": "md6def/*",
+      "key": "*",
+      "reason": "The model and hands converters read aliases, events and joints of the source weapon and the shared player hands. The remaining player-wide aliases belong to other equipment."
+    },
+    {
+      "kind": "decl",
+      "source": "renderparm/*",
+      "key": "*",
+      "reason": "The source names instance shader uniforms and material surface classes. The target material writers use the 2016 shader and surface vocabulary."
+    },
+    {
+      "kind": "decl.field",
+      "source": "advancedscreenviewshake/*",
+      "key": "*",
+      "reason": "The overload effect uses target FX. DOOM 2016 supplies native view feedback through the equipped weapon; the source per-weight advanced camera shake is not emitted."
+    },
+    {
+      "kind": "decl.field",
+      "source": "aievent/*",
+      "key": "*",
+      "reason": "Gunfire and reload awareness use the installed game AI perception event from the native weapon. These campaign-wide alert definitions are shared by other guns."
+    },
+    {
+      "kind": "decl.field",
+      "source": "aimassist/*",
+      "key": "*",
+      "reason": "Controller aim-assist and campaign aim magnets are target engine settings. Microwave lock acquisition is separately implemented by range, angle and line of sight."
+    },
+    {
+      "kind": "decl.field",
+      "source": "ammo/*",
+      "key": "*",
+      "reason": "Unselected stun and campaign shared pool defaults are traversal dependencies. Playable variants use cells, native shot costs and their own emitted ammo decls."
+    },
+    {
+      "kind": "decl.field",
+      "source": "botbehaviortreemanager/*",
+      "key": "*",
+      "reason": "The global bot behavior tree is a player-manager dependency. The imported pickups do not spawn campaign bots."
+    },
+    {
+      "kind": "decl.field",
+      "source": "codex/*",
+      "key": "*",
+      "reason": "The Arsenal codex is a campaign menu separate from the SnapMap Toybox and inspector."
+    },
+    {
+      "kind": "decl.field",
+      "source": "collectibles/*",
+      "key": "*",
+      "reason": "The campaign base toy and weapon collectible do not participate in the five selectable SnapMap weapon modes."
+    },
+    {
+      "kind": "decl.field",
+      "source": "damage/*",
+      "key": "*",
+      "reason": "Legacy stun, multiplayer demon-player and shared damage parents are closure dependencies. Per-target beam and blast damage uses the specified source damage decls."
+    },
+    {
+      "kind": "decl.field",
+      "source": "entitydef/*",
+      "key": "*",
+      "reason": "Eternal world pickups, campaign trigger entities and microwave explosion projectiles are represented by the target pickup chain and direct runtime FX/damage hosts."
+    },
+    {
+      "kind": "decl.field",
+      "source": "fx/*",
+      "key": "*",
+      "reason": "The effect converter records each supported action, unit change and explicit drop. Gameplay-only extra conditions and global item-status branches are outside the emitted weapon action."
+    },
+    {
+      "kind": "decl.field",
+      "source": "gorebehavior/*",
+      "key": "*",
+      "reason": "The target demons retain their stock gib and dismemberment implementation when hit by the emitted damage decls."
+    },
+    {
+      "kind": "decl.field",
+      "source": "handsbobcycle/*",
+      "key": "*",
+      "reason": "Locomotion uses the native target game hands state machine and profile."
+    },
+    {
+      "kind": "decl.field",
+      "source": "impacteffect/*",
+      "key": "*",
+      "reason": "The three selected impact tables are converted by the shared impact writer. Legacy stun and stock plasma ancestor defaults are traversal dependencies."
+    },
+    {
+      "kind": "decl.field",
+      "source": "material2/*",
+      "key": "*",
+      "reason": "Selected weapon, pickup, glass, emissive, beam and particle materials are translated to target programs. Unused template slots and campaign progression icons have no emitted surface."
+    },
+    {
+      "kind": "decl.field",
+      "source": "milestones/*",
+      "key": "*",
+      "reason": "Mastered variants are directly selectable in SnapMap, so the campaign challenge counters have no runtime consumer."
+    },
+    {
+      "kind": "decl.field",
+      "source": "notification/*",
+      "key": "*",
+      "reason": "Campaign tutorial and award notifications are outside a SnapMap weapon pickup."
+    },
+    {
+      "kind": "decl.field",
+      "source": "particle/*",
+      "key": "*",
+      "reason": "The shared FX writer converts the authored particle stages, instances, bounds and lifetimes into the 2016 particle grammar. Source shader fields without a target program remain source-only."
+    },
+    {
+      "kind": "decl.field",
+      "source": "perkgroups/*",
+      "key": "*",
+      "reason": "The package flattens the source group into explicit selectable mastery and mod variants."
+    },
+    {
+      "kind": "decl.field",
+      "source": "perks/*",
+      "key": "*",
+      "reason": "The package selects gameplay modifiers via native decls and the weapon script. Campaign unlock costs and training prompts do not enter the SnapMap inspector."
+    },
+    {
+      "kind": "decl.field",
+      "source": "playerprops/*",
+      "key": "*",
+      "reason": "This global player tuning object is reached by a pickup or effect dependency. Player-wide locomotion, suit upgrades and campaign preferences are owned by the target game."
+    },
+    {
+      "kind": "decl.field",
+      "source": "poi/*",
+      "key": "*",
+      "reason": "The campaign point-of-interest icon is replaced by weapon-scoped target tracking and HUD feedback."
+    },
+    {
+      "kind": "decl.field",
+      "source": "projectile/*",
+      "key": "*",
+      "reason": "Legacy stun and cooperative melee projectiles outside the playable modes retain native target equivalents. Beam overload radius damage uses the source damage decls and separate effect hosts."
+    },
+    {
+      "kind": "decl.field",
+      "source": "propcooprotatebob/*",
+      "key": "*",
+      "reason": "The native SnapMap pickup owns pickup rotation and bobbing."
+    },
+    {
+      "kind": "decl.field",
+      "source": "propitem/*",
+      "key": "*",
+      "reason": "The target pickup emitter writes native stock-shaped prop items and the weapon give list."
+    },
+    {
+      "kind": "decl.field",
+      "source": "ribbon2/*",
+      "key": "*",
+      "reason": "The three source ribbons are converted to target ribbon decls, including source material, width and image. Source tracer noise, curve interpolation and Ribbon2-only extensions use the target ribbon renderer."
+    },
+    {
+      "kind": "decl.field",
+      "source": "soundrtpc/*",
+      "key": "*",
+      "reason": "The v113 bank uses converted source media and supported container controls. Per-frame source campaign RTPC routing remains outside the target bank."
+    },
+    {
+      "kind": "decl.field",
+      "source": "table/*",
+      "key": "*",
+      "reason": "The native target handles general camera, aim and recoil curves. Heat damage tiers are converted separately to a target snap table."
+    },
+    {
+      "kind": "decl.field",
+      "source": "targeting/*",
+      "key": "*",
+      "reason": "The generic targeting/default and targeting/grenade dependencies belong to campaign projectiles; the beam applies crosshair, range and clear trace tests per tick."
+    },
+    {
+      "kind": "decl.field",
+      "source": "uiweapon/*",
+      "key": "*",
+      "reason": "The campaign weapon-selection wheel is replaced by a native SnapMap inventory weapon and inspector."
+    },
+    {
+      "kind": "decl.field",
+      "source": "unlockable/*",
+      "key": "*",
+      "reason": "The authored weapon and both mastery tiers are immediately selectable in SnapMap."
+    },
+    {
+      "kind": "decl.field",
+      "source": "upgrade/*",
+      "key": "*",
+      "reason": "First- and third-person visibility is filtered against real surfaces. Perk ownership and unlock tracking are flattened into separate target weapon decls."
+    },
+    {
+      "kind": "decl.field",
+      "source": "weapon/*",
+      "key": "*",
+      "reason": "The 2016 target weapon supplies platform feedback, animation bob, input and spread defaults for source-only parameters."
+    },
+    {
+      "kind": "decl.field",
+      "source": "weapondataplasmarifle/*",
+      "key": "*",
+      "reason": "The 2016 charged weapon and runtime beam controller implement charge, lock, damage and overload. Eternal ForceBeam UI/convenience fields do not form a parseable 2016 weaponData decl."
+    },
+    {
+      "kind": "decl.field",
+      "source": "weaponreticle/*",
+      "key": "*",
+      "reason": "The package carries the source HUD sprite images. The runtime renders the active reticle, level and target gauge using the supported HUD API."
+    },
+    {
+      "kind": "sound.event",
+      "source": "soundevent/play_plasma_readytofire",
+      "key": "",
+      "reason": "The source archive supplies play_plasma_thermal_ready for the ready cue."
+    },
+    {
+      "kind": "sound.event",
+      "source": "soundevent/play_wpn_plasma_dryfire",
+      "key": "",
+      "reason": "The source archive supplies play_plasma_dry_fire for dry fire."
+    },
+    {
+      "kind": "sound.event",
+      "source": "soundevent/play_sfx_splash_damage_ducktest",
+      "key": "",
+      "reason": "An unused Wwise mix test event has no playable media in the installed Eternal bank."
+    },
+    {
+      "kind": "sound.event",
+      "source": "soundevent/play_ui_flare_alt_recharged_s",
+      "key": "",
+      "reason": "An old UI cue has no event in the installed bank. The weapon posts its three real heat level events."
+    },
+    {
+      "kind": "fx.item",
+      "source": "fx/*",
+      "key": "*color_emissive*",
+      "reason": "The source item targets a viewmodel instance material parameter. The muzzle-positioned discharge host plays the tier-specific shockwave model material; the gun surface uses the carried emissive mask."
+    },
+    {
+      "kind": "fx.item",
+      "source": "fx/*",
+      "key": "*\"impact\" \"FX_PARTICLE\"",
+      "reason": "The plasma flesh impact branches that depend on an unavailable particle use the parent impact behavior in the target game."
+    }
+  ]
+}

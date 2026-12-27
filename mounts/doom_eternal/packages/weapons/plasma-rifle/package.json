@@ -1,0 +1,62 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "plasma-rifle",
+  "name": "DOOM Eternal Plasma Rifle",
+  "description": "The Plasma Rifle from DOOM Eternal with Heat Blast and Microwave Beam.",
+  "source": {
+    "game": "doom-eternal",
+    "weapon": "weapon/player/plasma_rifle"
+  },
+  "target": {
+    "game": "doom-2016"
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit",
+      "recipe": "doomforge/weapons/plasma-rifle/emit.json"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/weapons/plasma-rifle/closure.json",
+      "inventory": "sources:inventory.json"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "emit",
+      "closure": "doomforge/weapons/plasma-rifle/closure.json"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "hands-subweb",
+      "plan": "doomforge/weapons/plasma-rifle/animation.json"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls",
+      "recipe": "doomforge/weapons/plasma-rifle/emit.json"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls",
+      "recipe": "doomforge/weapons/plasma-rifle/emit.json"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound",
+      "recipe": "doomforge/weapons/plasma-rifle/emit.json"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "lua-hud",
+      "entry": "doomforge/weapons/plasma-rifle/lua/main.lua"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain",
+      "recipe": "doomforge/weapons/plasma-rifle/emit.json"
+    }
+  }
+}

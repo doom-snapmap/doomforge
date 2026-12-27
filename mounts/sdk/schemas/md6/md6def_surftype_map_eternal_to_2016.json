@@ -1,0 +1,579 @@
+{
+ "source_vocabulary": {
+  "route_a_binary_reflection_enum": {
+   "program": "DOOMEternalx64vk.exe",
+   "constants": 54,
+   "derivation": "StripLeading('SURFTYPE_') + Replace('_','') , case-insensitive",
+   "evidence": "evidence/dump_eternal_enum_strings.log"
+  },
+  "route_b_archive_census": {
+   "archives": 109,
+   "md6def_entries": 4703,
+   "unique_bodies": 1065,
+   "distinct_tokens_used": 19,
+   "tokens": [
+    "AiBaronArmor",
+    "AiDamagedFlesh",
+    "AiDamagedMetal",
+    "AiDoomhuntershield",
+    "AiFleshskin",
+    "AiIconArmor",
+    "AiIconFlesh",
+    "AiIconShield",
+    "AiImpStoneskin",
+    "AiMaykrInvulnerable",
+    "AiMaykrShield",
+    "AiMetalarmor",
+    "AiMetalskin",
+    "AiReinforcedhidearmor",
+    "AiSoldiershield",
+    "Flamed",
+    "Forcefield",
+    "Metal",
+    "None"
+   ]
+  },
+  "cross_check": {
+   "census_tokens_unexplained_by_binary_enum": [],
+   "route_b_is_subset_of_route_a": true
+  }
+ },
+ "target_vocabulary": {
+  "tokens": [
+   "Armor",
+   "Ash",
+   "Asphalt",
+   "BloodPool",
+   "Cardboard",
+   "Concrete",
+   "Dirt",
+   "Fabric",
+   "Fire",
+   "Flesh",
+   "FleshDarkangel",
+   "FleshMutant",
+   "FleshPlayer",
+   "Foliage",
+   "Forcefield",
+   "Glass",
+   "HollowMetal",
+   "ImpNest",
+   "Linoleum",
+   "Liquid",
+   "MancubusArmor",
+   "MancubusFlesh",
+   "Metal",
+   "None",
+   "PinkyArmor",
+   "PinkyFlesh",
+   "Plastic",
+   "RicketyMetal",
+   "RicketyWood",
+   "Rock",
+   "Rubber",
+   "Shield",
+   "Sludge",
+   "SmmArmor",
+   "SmmFlesh",
+   "Steam",
+   "SteamPipe",
+   "Stone",
+   "TalismanArmor",
+   "ThickPadding",
+   "WaterPipe",
+   "Wood"
+  ],
+  "count": 42,
+  "parse_default": "Flesh",
+  "unknown_token_is_fatal": true
+ },
+ "curated_table_conflicts": [],
+ "rows": [
+  {
+   "eternal_constant": "SURFTYPE_NONE",
+   "eternal_token": "None",
+   "action": "convert",
+   "target_2016_token": "None",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_METAL",
+   "eternal_token": "Metal",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_METAL_HOLLOW",
+   "eternal_token": "MetalHollow",
+   "action": "convert",
+   "target_2016_token": "HollowMetal",
+   "rule": "world-material-family",
+   "rationale": "name-family: 2016 SURFTYPE_HOLLOW_METAL",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_GRATE",
+   "eternal_token": "Grate",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "world-material-family",
+   "rationale": "grating is metal geometry; 2016 has no grate class",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_PIPE",
+   "eternal_token": "Pipe",
+   "action": "convert",
+   "target_2016_token": "SteamPipe",
+   "rule": "world-material-family",
+   "rationale": "2016 splits pipes into SteamPipe/WaterPipe; SteamPipe is the generic",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_ROCK",
+   "eternal_token": "Rock",
+   "action": "convert",
+   "target_2016_token": "Rock",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_CONCRETE",
+   "eternal_token": "Concrete",
+   "action": "convert",
+   "target_2016_token": "Concrete",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_ASPHALT",
+   "eternal_token": "Asphalt",
+   "action": "convert",
+   "target_2016_token": "Asphalt",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_MARBLE",
+   "eternal_token": "Marble",
+   "action": "convert",
+   "target_2016_token": "Stone",
+   "rule": "world-material-family",
+   "rationale": "marble is a stone class; 2016 has Stone",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_WATER",
+   "eternal_token": "Water",
+   "action": "convert",
+   "target_2016_token": "Liquid",
+   "rule": "world-material-family",
+   "rationale": "2016's water surface class is Liquid",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_SLUDGE",
+   "eternal_token": "Sludge",
+   "action": "convert",
+   "target_2016_token": "Sludge",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_BLOOD",
+   "eternal_token": "Blood",
+   "action": "convert",
+   "target_2016_token": "BloodPool",
+   "rule": "world-material-family",
+   "rationale": "name-family: 2016 SURFTYPE_BLOOD_POOL",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_LAVA",
+   "eternal_token": "Lava",
+   "action": "convert",
+   "target_2016_token": "Fire",
+   "rule": "world-material-family",
+   "rationale": "2016's molten/burning surface class is Fire",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_DIRT",
+   "eternal_token": "Dirt",
+   "action": "convert",
+   "target_2016_token": "Dirt",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_FLESH",
+   "eternal_token": "Flesh",
+   "action": "convert",
+   "target_2016_token": "Flesh",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_BONE",
+   "eternal_token": "Bone",
+   "action": "convert",
+   "target_2016_token": "Stone",
+   "rule": "world-material-family",
+   "rationale": "no 2016 bone class; Stone is the hard inorganic default",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_WOOD",
+   "eternal_token": "Wood",
+   "action": "convert",
+   "target_2016_token": "Wood",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_GLASS",
+   "eternal_token": "Glass",
+   "action": "convert",
+   "target_2016_token": "Glass",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_PLASTIC",
+   "eternal_token": "Plastic",
+   "action": "convert",
+   "target_2016_token": "Plastic",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_FORCEFIELD",
+   "eternal_token": "Forcefield",
+   "action": "convert",
+   "target_2016_token": "Forcefield",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_FLESHSKIN",
+   "eternal_token": "AiFleshskin",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_METALSKIN",
+   "eternal_token": "AiMetalskin",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_THICKHIDESKIN",
+   "eternal_token": "AiThickhideskin",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_METALARMOR",
+   "eternal_token": "AiMetalarmor",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_REINFORCEDHIDEARMOR",
+   "eternal_token": "AiReinforcedhidearmor",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_ETHEREAL",
+   "eternal_token": "AiEthereal",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_SCIFISHIELD",
+   "eternal_token": "AiScifishield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_GLADIATORSHIELD",
+   "eternal_token": "AiGladiatorshield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_MAYKR_SHIELD",
+   "eternal_token": "AiMaykrShield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_MAYKR_INVULNERABLE",
+   "eternal_token": "AiMaykrInvulnerable",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_DOOMHUNTERSHIELD",
+   "eternal_token": "AiDoomhuntershield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_ICON_ARMOR",
+   "eternal_token": "AiIconArmor",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_ICON_SHIELD",
+   "eternal_token": "AiIconShield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_ICON_FLESH",
+   "eternal_token": "AiIconFlesh",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_CARCASSSHIELD",
+   "eternal_token": "AiCarcassshield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_SOLDIERSHIELD",
+   "eternal_token": "AiSoldiershield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_MARAUDERSHIELD",
+   "eternal_token": "AiMaraudershield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_DAMAGED_FLESH",
+   "eternal_token": "AiDamagedFlesh",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_DAMAGED_METAL",
+   "eternal_token": "AiDamagedMetal",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_FROZEN",
+   "eternal_token": "AiFrozen",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_LIQUID",
+   "eternal_token": "Liquid",
+   "action": "convert",
+   "target_2016_token": "Liquid",
+   "rule": "identity",
+   "rationale": "the identical token is a valid 2016 surfTypes_t constant",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_FLAMED",
+   "eternal_token": "Flamed",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "surftype_flamed uses physics_flesh. The 2016 Fire slot emits gas-line fires on bullet contact. The source weapon's flaming row supplies the character impact.",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_BRAIN_FLESH",
+   "eternal_token": "BrainFlesh",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_HOLLOW_ROCK",
+   "eternal_token": "HollowRock",
+   "action": "convert",
+   "target_2016_token": "Rock",
+   "rule": "world-material-family",
+   "rationale": "2016 has Rock but no hollow variant",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_RED_SAND",
+   "eternal_token": "RedSand",
+   "action": "convert",
+   "target_2016_token": "Dirt",
+   "rule": "world-material-family",
+   "rationale": "2016's loose-ground class is Dirt",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_MAKYR",
+   "eternal_token": "Makyr",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "world-material-family",
+   "rationale": "Maykr architecture is metallic in 2016 terms",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_BOUNCE",
+   "eternal_token": "Bounce",
+   "action": "convert",
+   "target_2016_token": "Rubber",
+   "rule": "world-material-family",
+   "rationale": "a bounce pad's material analogue in 2016 is Rubber",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_LOOTDROP",
+   "eternal_token": "Lootdrop",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "world-material-family",
+   "rationale": "loot pickups are metal shells; no 2016 pickup class",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_PLAYER",
+   "eternal_token": "Player",
+   "action": "convert",
+   "target_2016_token": "FleshPlayer",
+   "rule": "world-material-family",
+   "rationale": "name-family: 2016 SURFTYPE_FLESH_PLAYER",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_SNOW",
+   "eternal_token": "Snow",
+   "action": "convert",
+   "target_2016_token": "Dirt",
+   "rule": "world-material-family",
+   "rationale": "no 2016 snow class; Dirt is the nearest loose ground",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_BARON_ARMOR",
+   "eternal_token": "AiBaronArmor",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_IMP_STONESKIN",
+   "eternal_token": "AiImpStoneskin",
+   "action": "omit",
+   "target_2016_token": "Flesh",
+   "rule": "ai-flesh-family",
+   "rationale": "demon flesh body part; SURFTYPE_FLESH (3) is the 2016 parse default and the writer omits it, so omitting the line is byte-identical to a native 2016 round-trip",
+   "confidence": "high"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_CHAINGUNNERSHIELD",
+   "eternal_token": "AiChaingunnershield",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  },
+  {
+   "eternal_constant": "SURFTYPE_AI_PROWLER_CURSEARMOR",
+   "eternal_token": "AiProwlerCursearmor",
+   "action": "convert",
+   "target_2016_token": "Metal",
+   "rule": "ai-armor-family",
+   "rationale": "demon plating/shield; the shipped 2016 precedent for metal-plated demon body parts is plain Metal (cyberdemon x3, revenant_sp x3). SmmArmor/PinkyArmor/MancubusArmor are inside the bullet-penetration armor mask and are available as per-owner overrides.",
+   "confidence": "medium"
+  }
+ ]
+}

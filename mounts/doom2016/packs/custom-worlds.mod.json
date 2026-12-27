@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "custom-worlds",
+  "title": "Custom Worlds",
+  "family": "worlds",
+  "modules": [
+    {"id": "modern", "source": "room"},
+    {"id": "foundry_arena", "source": "doom2016-stock"},
+    {"id": "basin", "source": "doom2016-stock"},
+    {"id": "d3dm1", "source": "doom3"},
+    {"id": "nacht", "source": "codwaw"}
+  ]
+}

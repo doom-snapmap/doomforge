@@ -1,0 +1,191 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-stone-imp",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "imp_stone.lua": "mod/imp_stone.lua"
+  },
+  "library": [
+    "imp_stone_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_throws.lua"
+  ],
+  "generated": [
+    "imp_stone_combat.lua",
+    "imp_stone_attackgraph.lua",
+    "imp_stone_damagestates.lua",
+    "ai_tokens.lua",
+    "imp_stone_entity.lua",
+    "imp_stone_behavior.lua",
+    "ai_monster_types.lua",
+    "imp_stone_tags.lua",
+    "imp_stone_fk.lua",
+    "imp_stone_web.lua",
+    "imp_stone_positioning.lua",
+    "imp_stone_positioning_hangout.lua",
+    "imp_stone_positioning_direct_nav.lua",
+    "imp_stone_positionings.lua",
+    "imp_stone_positionawareness.lua",
+    "imp_stone_fireball.lua",
+    "imp_stone_fullauto.lua"
+  ],
+  "sources": [
+    {
+      "output": "imp_stone_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/imp_stone.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "imp_stone_behavior.lua",
+      "imports": [
+        {
+          "source": "aifsmmanager/states/hangout.decl",
+          "name": "fsm_imp_hangout"
+        }
+      ]
+    },
+    {
+      "output": "imp_stone_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/imp_stone.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "imp_stone_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/imp_stone.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "imp_stone_paingraph.lua",
+      "candidates": [
+        "aipaingraph/imp.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "imp_stone_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/imp_stone.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "imp_stone_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/imp_stone/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.monsterType",
+        "edit.declRemaps",
+        "edit.extraProjectileInfos",
+        "edit.rageBehaviors",
+        "edit.predictionBehaviors",
+        "edit.autoSphereModelTraces",
+        "edit.damageBehaviors.damageMitigationInfo"
+      ]
+    },
+    {
+      "output": "imp_stone_positioning.lua",
+      "candidates": [
+        "aipositioningparms/imp_stone/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "imp_stone_positioning_hangout.lua",
+      "candidates": [
+        "aipositioningparms/imp/default_hangout.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "imp_stone_positioning_direct_nav.lua",
+      "candidates": [
+        "aipositioningparms/imp_stone/default_direct_nav.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "imp_stone_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/imp_stone/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "imp_stone_fireball.lua",
+      "candidates": [
+        "projectile/projectile/ai/imp_stone/fireball.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.noGravity",
+        "edit.notHitscanInfo.parabolicFlight",
+        "edit.notHitscanInfo.maxTrajectoryTime"
+      ]
+    },
+    {
+      "output": "imp_stone_fullauto.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_shotgun_fullauto.decl"
+      ],
+      "mode": "damage_collection",
+      "rules": null
+    }
+  ],
+  "tags": {
+    "output": "imp_stone_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/imp/base/imp.md6.decl",
+      "md6def/md6def/characters/monsters/imp_stone/base/imp_stone.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "imp_stone_fk.lua",
+    "candidates": [
+      "fkgraph/imp.decl"
+    ]
+  },
+  "web": {
+    "output": "imp_stone_web.lua",
+    "root": "animweb/characters/monsters/imp",
+    "candidates": [
+      "animweb/animweb/characters/monsters/imp.decl"
+    ]
+  },
+  "positionings": "imp_stone_positionings.lua"
+}

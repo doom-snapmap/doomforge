@@ -1,0 +1,40 @@
+{
+  "schema": "doomforge.weapon-animation.v1",
+  "owner": "plasma-rifle",
+  "hands_base_md6": "player/fp_hands.md6",
+  "hands_skeleton": "md6/player/human/base/assets/mesh/marine.md6skl",
+  "attach_tag": "right_hand",
+  "parent_joint": "righthandattach",
+  "weapon_models": {
+    "first_person": {
+      "md6def": "objects/weapons/plasma_rifle/plasmarifle.md6",
+      "source_md6def": "md6def/objects/weapons/energy/plasmarifle.md6",
+      "mesh": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle.md6mesh",
+      "skeleton": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle.md6skl"
+    },
+    "third_person": {
+      "md6def": "objects/weapons/plasma_rifle/plasmarifle_3p.md6",
+      "source_md6def": "md6def/objects/weapons/energy/plasmarifle_3p.md6",
+      "mesh": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle_3p.md6mesh",
+      "skeleton": "md6/objects/weapons/energy/plasmarifle/assets/mesh/plasmarifle_3p.md6skl"
+    }
+  },
+  "hands_subweb": {
+    "source_animweb": "animweb/player/fp_hands",
+    "source_subweb": "plasma_rifle",
+    "variants": [
+      {
+        "name": "eternal_plasma_rifle_base",
+        "mod_index": 0
+      },
+      {
+        "name": "eternal_plasma_rifle_heat_blast",
+        "mod_index": 1
+      },
+      {
+        "name": "eternal_plasma_rifle_microwave_beam",
+        "mod_index": 2
+      }
+    ]
+  }
+}

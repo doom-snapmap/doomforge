@@ -1,0 +1,8934 @@
+[
+  {
+    "argNames": [
+      "anim", 
+      "maxCorrectionPerFrame"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&"
+    ], 
+    "fmt": "4v", 
+    "kind": 2, 
+    "name": "ae_aDC_TranslationMaxCorrectionPerFrame", 
+    "site": "140182f64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "maxScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_aDC_TranslationMaxScale", 
+    "site": "140182fd4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "maxTranslationPerFrame"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&"
+    ], 
+    "fmt": "4v", 
+    "kind": 2, 
+    "name": "ae_aDC_TranslationMaxTranslationPerFrame", 
+    "site": "140183044"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_aFBeginSync", 
+    "site": "1401830b7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_aFStart", 
+    "site": "140183137"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "eventDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAiEvent*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_aIEvent", 
+    "site": "1401831b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_aIFireWeapon", 
+    "site": "140183224"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "checkValid"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4sb", 
+    "kind": 2, 
+    "name": "ae_aIPullTrigger", 
+    "site": "140183294"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_aIReleaseTrigger", 
+    "site": "140183304"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "chance"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "4sf", 
+    "kind": 2, 
+    "name": "ae_aIReleaseTriggerChance", 
+    "site": "140183374"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_aIReloadWeapon", 
+    "site": "1401833e4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_activateLootDropForEnemy", 
+    "site": "140183454"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_activateReviveItem", 
+    "site": "1401834c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "targetIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_activateTarget", 
+    "site": "140183534"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "targetIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_activateTargetPlayer", 
+    "site": "1401835a4"
+  }, 
+  {
+    "argNames": [
+      "animhandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_activateTargetsLastUser", 
+    "site": "140183617"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "eventDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAiEvent*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_addAIEvent", 
+    "site": "140183694"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_addBloodPool", 
+    "site": "140183707"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "startOffset", 
+      "forceDecalProjection"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idVec3&", 
+      "bool"
+    ], 
+    "fmt": "42vb", 
+    "kind": 2, 
+    "name": "ae_addBloodSplatter", 
+    "site": "140183787"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "systemSuppressionFlag_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_addClassicDeathSuppressionFlags", 
+    "site": "140183804"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "aiFocusInfoFlags_t"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_addFocusTrackingFlags", 
+    "site": "140183874"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pitch", 
+      "yaw", 
+      "roll"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_addPlayerWhiplash", 
+    "site": "1401838e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declCallout"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclUICallout*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_addUICallout", 
+    "site": "140183954"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_additiveAnimStartBlendOut", 
+    "site": "1401839c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_aerialUnitStartDropping", 
+    "site": "140183a34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_aimSweep_Go", 
+    "site": "140183aa4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "yaw", 
+      "roll", 
+      "rate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_aimSweep_Setup", 
+    "site": "140183b14"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_animComplete", 
+    "site": "140183b84"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "idealPoint", 
+      "idealDir", 
+      "correctGravity"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiAnimDCIdealPoint_t", 
+      "aiAnimDCIdealDir_t", 
+      "animEventBool_t"
+    ], 
+    "fmt": "4iii", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrection", 
+    "site": "140183bf4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "endTranslation", 
+      "endRotation", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animEventBool_t", 
+      "animEventBool_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionEnd", 
+    "site": "140183c64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "goalTranslation", 
+      "goalRotation", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animEventBool_t", 
+      "animEventBool_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionGoal", 
+    "site": "140183cd4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "idealPoint", 
+      "idealDir", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiAnimDCIdealPoint_t", 
+      "aiAnimDCIdealDir_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionGoal_new", 
+    "site": "140183d44"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "refPoint", 
+      "refDir", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiAnimDCStoredRefPoint_t", 
+      "aiAnimDCStoredRefDir_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionMarkRefPoint", 
+    "site": "140183db4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pauseTranslation", 
+      "pauseRotation", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animEventBool_t", 
+      "animEventBool_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionPause", 
+    "site": "140183e24"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "resumeTranslation", 
+      "resumeRotation", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animEventBool_t", 
+      "animEventBool_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionResume", 
+    "site": "140183e94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "rotationRateMax", 
+      "rotationScaleMin", 
+      "rotationScaleMax"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionRotationRate", 
+    "site": "140183f04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiAnimDCFlags_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrectionSetFlags", 
+    "site": "140183f74"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrection_Land", 
+    "site": "140183fe4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_animDeltaCorrection_Turn", 
+    "site": "140184054"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_animReleaseWaitHandle", 
+    "site": "1401840c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_animStartBlendOut", 
+    "site": "140184134"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_animSyncBoundsJointReference", 
+    "site": "1401841a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "goalTranslation", 
+      "goalRotation", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animEventBool_t", 
+      "animEventBool_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4ii2", 
+    "kind": 2, 
+    "name": "ae_animSyncDeltaCorrectionEndPos", 
+    "site": "140184227"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_animSyncStartDeltaCorrection", 
+    "site": "1401842a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProp", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclMD6*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_animatedAttachment_Attach", 
+    "site": "140184327"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProp", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclMD6*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_animatedAttachment_Detach", 
+    "site": "1401843a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProp", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclMD6*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_animatedAttachment_Hide", 
+    "site": "140184427"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProp", 
+      "tagName", 
+      "animAlias", 
+      "loop"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclMD6*", 
+      "char*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4dssi", 
+    "kind": 2, 
+    "name": "ae_animatedAttachment_PlayAnim", 
+    "site": "1401844a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProp", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclMD6*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_animatedAttachment_Show", 
+    "site": "140184527"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_arcDamage", 
+    "site": "1401845a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "durationMode", 
+      "lookMode", 
+      "blendMode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "duration_t", 
+      "lookMode_t", 
+      "blendMode_t"
+    ], 
+    "fmt": "42iii", 
+    "kind": 2, 
+    "name": "ae_attachCamera", 
+    "site": "140184617"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "durationMode", 
+      "lookMode", 
+      "blendMode", 
+      "blendDurationMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "duration_t", 
+      "lookMode_t", 
+      "blendMode_t", 
+      "int"
+    ], 
+    "fmt": "42iiii", 
+    "kind": 2, 
+    "name": "ae_attachCameraExt", 
+    "site": "140184694"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "durationMode", 
+      "lookMode", 
+      "blendMode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "duration_t", 
+      "lookMode_t", 
+      "blendMode_t"
+    ], 
+    "fmt": "42iii", 
+    "kind": 2, 
+    "name": "ae_attachCameraOnce", 
+    "site": "140184704"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_attachDefaultMeleeWeapon", 
+    "site": "140184774"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_attachEntity", 
+    "site": "1401847e4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_attachEquippedWeapon", 
+    "site": "140184854"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_attachFPHandsItemForManualDetach", 
+    "site": "1401848c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemName", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_attachItem", 
+    "site": "140184934"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemName", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_attachItemAndGive", 
+    "site": "1401849a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemName", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_attachItemForManualDetach", 
+    "site": "140184a14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "blendMode", 
+      "viewConeDeg", 
+      "autoCenterK"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "blendMode_t", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "42iff", 
+    "kind": 2, 
+    "name": "ae_attachLimitViewCamera", 
+    "site": "140184a84"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_attachReviveItem", 
+    "site": "140184af4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemName", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_attachSpecialItemForManualDetach", 
+    "site": "140184b64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "inventoryItem"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclInventory*"
+    ], 
+    "fmt": "4sd", 
+    "kind": 2, 
+    "name": "ae_attachTempInventoryItem", 
+    "site": "140184bd7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_attachThrowItem", 
+    "site": "140184c57"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_awardAICodexEntry", 
+    "site": "140184cd4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_awkwardPose_Enter", 
+    "site": "140184d44"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_awkwardPose_Leave", 
+    "site": "140184db4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_beginRandomRagdollSequence", 
+    "site": "140184e24"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "numFrames"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_beginTurn", 
+    "site": "140184e94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_bindToTag", 
+    "site": "140184f04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType", 
+      "yaw", 
+      "blendSeconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4iff", 
+    "kind": 2, 
+    "name": "ae_blendIntoFocusOffsetYaw", 
+    "site": "140184f74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "blendFrames"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_blendWindowOverride", 
+    "site": "140184fe4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "stateName", 
+      "blendFrames"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_blendWindowOverride_Dest", 
+    "site": "140185054"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flags", 
+      "blendFrames"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiBlendWindowFlags_t", 
+      "int"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_blendWindowOverride_Flags", 
+    "site": "1401850c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_boss_ExitGloryKillState", 
+    "site": "140185134"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "showHUD"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_boss_ShowHealthHUD", 
+    "site": "1401851a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_boss_SpawnCollisionHullForDeath", 
+    "site": "140185214"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "memoryKey", 
+      "pieceCount", 
+      "newSpeed", 
+      "extraHorizontalSpeed"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4siff", 
+    "kind": 2, 
+    "name": "ae_breakBoulder", 
+    "site": "140185284"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_breakFreeOfHost", 
+    "site": "1401852f4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_bringDownFinished", 
+    "site": "140185367"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_bringUpComplete", 
+    "site": "1401853e7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "useTagDirection"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4sb", 
+    "kind": 2, 
+    "name": "ae_cacodemonBileAttack", 
+    "site": "140185464"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "predictionTime", 
+      "key"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "char*"
+    ], 
+    "fmt": "4fs", 
+    "kind": 2, 
+    "name": "ae_cacodemonCommitSnareDestination", 
+    "site": "1401854d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "mainFire"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_cacodemonFire", 
+    "site": "140185547"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_cacodemonRadiusAttack", 
+    "site": "1401855c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_cacodemonSetOpenMouthPercent", 
+    "site": "140185634"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "side"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiCacodemonPhaseSide_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_cacodemonSetPhaseSide", 
+    "site": "1401856a4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "cvarName", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "4sf", 
+    "kind": 2, 
+    "name": "ae_cameraCVarFloat", 
+    "site": "140185714"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "cvarName", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_cameraCVarString", 
+    "site": "140185784"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "blurStart", 
+      "blurScale", 
+      "duration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_cameraDepthOfField", 
+    "site": "1401857f4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "_fadeColor", 
+      "alpha", 
+      "time"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4vff", 
+    "kind": 2, 
+    "name": "ae_cameraFade", 
+    "site": "140185864"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "fovDegrees", 
+      "timeInMs"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4fi", 
+    "kind": 2, 
+    "name": "ae_cameraLerpToFOV", 
+    "site": "1401858d4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cameraPause", 
+    "site": "140185944"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "renderParmName", 
+      "x", 
+      "y", 
+      "z", 
+      "w", 
+      "duration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "float", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4sfffff", 
+    "kind": 2, 
+    "name": "ae_cameraRenderParm", 
+    "site": "1401859b4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "fovDegrees"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_cameraSetFieldOfView", 
+    "site": "140185a24"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_cameraSetJoint", 
+    "site": "140185a94"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_cameraSound", 
+    "site": "140185b04"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "pos", 
+      "angles"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&", 
+      "idAngles&"
+    ], 
+    "fmt": "4va", 
+    "kind": 2, 
+    "name": "ae_cameraTeleportClient", 
+    "site": "140185b74"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cameraTeleportClientToViewPos", 
+    "site": "140185be4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "scale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_cameraTimeScale", 
+    "site": "140185c54"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cameraWaitForKeypress", 
+    "site": "140185cc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_canDropProjectile", 
+    "site": "140185d34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_chainsawPullCord", 
+    "site": "140185da4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "rev"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_chainsawSetRevValue", 
+    "site": "140185e17"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "state"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idChainsaw::idChainsawState"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_chainsawSetState", 
+    "site": "140185e94"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_chainsawStall", 
+    "site": "140185f04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageGroupName", 
+      "chance"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_chanceAttachRocket", 
+    "site": "140185f74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fovScaleToChangeTo"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_changeHandsFOVScale", 
+    "site": "140185fe7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_checkRecovery", 
+    "site": "140186064"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_clearAttackCheck", 
+    "site": "1401860d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_clearAttackSelection", 
+    "site": "140186144"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_clearContents", 
+    "site": "1401861b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiContextFlags_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_clearContextFlags", 
+    "site": "140186234"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_clearItem", 
+    "site": "1401862a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_clearOverrideFocusTag", 
+    "site": "140186324"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_clearOverrideOrientationTag", 
+    "site": "140186394"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_clearOverrideTrackingParms", 
+    "site": "140186404"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_clearReferenceJointOverride", 
+    "site": "140186474"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_closeCachedGateway", 
+    "site": "1401864e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "blendTimeSec"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_clothBlendInPhysicsInfluences", 
+    "site": "140186554"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "blendTimeSec"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_clothBlendOutPhysicsInfluences", 
+    "site": "1401865c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "desiredFlags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiCollisionFlags_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_collisionFlags", 
+    "site": "140186634"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputValid"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_consumeNonGuiInput", 
+    "site": "1401866a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_contextualJumpAllowMovement", 
+    "site": "140186714"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "blendFrames"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_continueTraversalChain", 
+    "site": "140186784"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberMancubusMortarProjectileStart", 
+    "site": "1401867f4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonBFBFire", 
+    "site": "140186864"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonBFBLockScan", 
+    "site": "1401868d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonBFBStartScan", 
+    "site": "140186944"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonBFGPainStarted", 
+    "site": "1401869b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "isReadyToFire"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_cyberdemonBurstFireReady", 
+    "site": "140186a24"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonClearStaggerSettings", 
+    "site": "140186a94"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonDropLootForBFGStagger", 
+    "site": "140186b04"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonDropLootForFalter", 
+    "site": "140186b74"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonEndResurrection", 
+    "site": "140186be4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonEvasionComplete", 
+    "site": "140186c54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonFirewallComplete", 
+    "site": "140186cc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonPainStarted", 
+    "site": "140186d34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonPoundWaveRelease", 
+    "site": "140186da4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonPoundWaveTelegraph", 
+    "site": "140186e14"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonResetBFGFalterCount", 
+    "site": "140186e84"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonResetRushPosition", 
+    "site": "140186ef4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonScytheComplete", 
+    "site": "140186f64"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonSendSeekerPulse", 
+    "site": "140186fd4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "group"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAIComponent_Cyberdemon::cyberdemonBehaviorsGroup_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_cyberdemonSetBehaviorGroup", 
+    "site": "140187044"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "exitingIntro"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_cyberdemonSetExitingIntro", 
+    "site": "1401870b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonSetupCheckpointState", 
+    "site": "140187124"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonStartMissileBarrage", 
+    "site": "140187194"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonStartResurrection", 
+    "site": "140187204"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonStartSeekerWave", 
+    "site": "140187274"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonTauntComplete", 
+    "site": "1401872e4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cyberdemonTestToEndBurstFireWalking", 
+    "site": "140187354"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_cycle", 
+    "site": "1401873c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl", 
+      "attackerName", 
+      "inflictorName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4dss", 
+    "kind": 2, 
+    "name": "ae_damage", 
+    "site": "140187434"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl", 
+      "targetName", 
+      "attackerName", 
+      "inflictorName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*", 
+      "char*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4dsss", 
+    "kind": 2, 
+    "name": "ae_damageEntity", 
+    "site": "1401874a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_damageHealth", 
+    "site": "140187514"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "damage", 
+      "playerNumber", 
+      "percentLifeLeft"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*", 
+      "int", 
+      "float"
+    ], 
+    "fmt": "4dif", 
+    "kind": 2, 
+    "name": "ae_damagePlayer", 
+    "site": "140187584"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "particleDecl", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclParticle*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_declParticle", 
+    "site": "1401875f4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_default", 
+    "site": "140187664"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_detachCamera", 
+    "site": "1401876d7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_detachEntity", 
+    "site": "140187754"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_detachItem", 
+    "site": "1401877c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_detachTempInventoryItem", 
+    "site": "140187837"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_detonate", 
+    "site": "1401878b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "useAF"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_detonateSelf", 
+    "site": "140187924"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableAutoFocus", 
+    "site": "140187994"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableBlinking", 
+    "site": "140187a04"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableClip", 
+    "site": "140187a74"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableDamage", 
+    "site": "140187ae4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableDeathAnimations", 
+    "site": "140187b54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableExtendedClipModel", 
+    "site": "140187bc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableEyeTracking", 
+    "site": "140187c34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableFourLegIK", 
+    "site": "140187ca4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableHeadTracking", 
+    "site": "140187d14"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableIK", 
+    "site": "140187d84"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "legNumber"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_disableLegIK", 
+    "site": "140187df4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableLidDeformation", 
+    "site": "140187e64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "frameCount"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_disableSolidCollision", 
+    "site": "140187ed4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableStaggeringPain", 
+    "site": "140187f44"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableTorsoTracking", 
+    "site": "140187fb7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableTwoLegIK", 
+    "site": "140188034"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableTwoLegIKBlend", 
+    "site": "1401880a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_disableWorldCollision", 
+    "site": "140188114"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_doorsDestroyed", 
+    "site": "140188184"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_dropAttachment", 
+    "site": "1401881f4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_dropItem", 
+    "site": "140188267"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dropJetPack", 
+    "site": "1401882e4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dropLoot", 
+    "site": "140188354"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dropProjectiles", 
+    "site": "1401883c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dropToGround", 
+    "site": "140188437"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dropWeapons", 
+    "site": "1401884b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_dryfireWeaponRight", 
+    "site": "140188527"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShell", 
+    "site": "140188627"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShell2", 
+    "site": "1401885a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellLeft", 
+    "site": "1401886a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellLeftPrimaryOnly", 
+    "site": "140188727"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellLeftSecondaryOnly", 
+    "site": "1401887a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellPrimaryOnly", 
+    "site": "140188827"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellRight", 
+    "site": "1401888a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellRightPrimaryOnly", 
+    "site": "140188927"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellRightSecondaryOnly", 
+    "site": "1401889a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ejectShellSecondaryOnly", 
+    "site": "140188a27"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "painType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "painType_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_emptyPainBucket", 
+    "site": "140188aa4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableAutoFocus", 
+    "site": "140188b14"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableBlinking", 
+    "site": "140188b84"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableDamage", 
+    "site": "140188bf4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableDeathAnimations", 
+    "site": "140188c64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "status", 
+      "frameCount"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiExtendedClipModelStatus_t", 
+      "int"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_enableExtendedClipModel", 
+    "site": "140188cd4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableEyeTracking", 
+    "site": "140188d44"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableFourLegIK", 
+    "site": "140188db4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableHeadTracking", 
+    "site": "140188e24"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableIK", 
+    "site": "140188e94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "legNumber"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_enableLegIK", 
+    "site": "140188f04"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableLidDeformation", 
+    "site": "140188f74"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableSolidCollision", 
+    "site": "140188fe4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableStaggeringPain", 
+    "site": "140189054"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableTorsoTracking", 
+    "site": "1401890c7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableTwoLegIK", 
+    "site": "140189144"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableTwoLegIKBlend", 
+    "site": "1401891b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_enableWorldCollision", 
+    "site": "140189224"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "lerpTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_endBlur", 
+    "site": "140189297"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "lerpTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_endDOF", 
+    "site": "140189317"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType", 
+      "blendSeconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "float"
+    ], 
+    "fmt": "4if", 
+    "kind": 2, 
+    "name": "ae_endFocusOffsetYaw", 
+    "site": "140189394"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_endSphereModelTrace", 
+    "site": "140189404"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_endThrowItem", 
+    "site": "140189477"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "painType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "painType_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_enterPainState", 
+    "site": "1401894f4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_entitySnapToPlayer", 
+    "site": "140189564"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_equipDefaultMeleeWeapon", 
+    "site": "1401895d7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_equipInventoryItem", 
+    "site": "140189654"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_equipItem", 
+    "site": "1401896c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_equipNextWeaponLeft", 
+    "site": "140189737"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_equipNextWeaponRight", 
+    "site": "1401897b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "weaponDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclWeapon*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_equipWeapon", 
+    "site": "140189837"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "stateId"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "demonPlayerState_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_exitDemonPlayerState", 
+    "site": "1401898b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_explode", 
+    "site": "140189934"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fKPoseFrame", 
+    "site": "1401899a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "orientationTagName", 
+      "effectorTagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_fKPoseFrame_Explicit", 
+    "site": "140189a14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "parentCanInterrupt"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_fSM_SetParentCanInterrupt", 
+    "site": "140189a86"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "from", 
+      "to", 
+      "durationSec"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_fadeEchoOpacity", 
+    "site": "140189af4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "r", 
+      "g", 
+      "b", 
+      "timeMs"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4fffi", 
+    "kind": 2, 
+    "name": "ae_fadeView", 
+    "site": "140189b67"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_finalAttackerPosition", 
+    "site": "140189be4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declWeapon", 
+      "ammoDecl", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclWeapon*", 
+      "idDeclAmmo*", 
+      "idJointName&"
+    ], 
+    "fmt": "4dd2", 
+    "kind": 2, 
+    "name": "ae_fireWeaponFromDecl", 
+    "site": "140189c54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fireWeaponRight", 
+    "site": "140189cc7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fireWeaponRightBurstShot", 
+    "site": "140189d47"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fireWeaponRightForceSecondary", 
+    "site": "140189dc7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fireWeaponRightPrimaryOnly", 
+    "site": "140189e47"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_fireWeaponRightSecondaryOnly", 
+    "site": "140189ec7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_flagPlanted", 
+    "site": "140189f47"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pitch", 
+      "timeMS", 
+      "accelTimeMS", 
+      "decelTimeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4fiii", 
+    "kind": 2, 
+    "name": "ae_forceCameraPitch", 
+    "site": "140189fc7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "animPath"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_forceChangeState", 
+    "site": "14018a044"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_forceDeath", 
+    "site": "14018a0b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_forceDropDyingOnRagdoll", 
+    "site": "14018a124"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_forceDropDyingOnRagdollOff", 
+    "site": "14018a194"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_forceInhibitControl", 
+    "site": "14018a207"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_forceIntroBringupOnce", 
+    "site": "14018a284"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_forceLandingEffect", 
+    "site": "14018a2f7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_forcePraetorHandsAndBody", 
+    "site": "14018a374"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "text", 
+      "duration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "4sf", 
+    "kind": 2, 
+    "name": "ae_forceVoiceOver", 
+    "site": "14018a3e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclWeapon*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_forceWeaponChange", 
+    "site": "14018a454"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclWeapon*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_forceWeaponChangePerSettings", 
+    "site": "14018a4c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "damageDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "42d", 
+    "kind": 2, 
+    "name": "ae_fullBodyGibExplosion", 
+    "site": "14018a534"
+  }, 
+  {
+    "argNames": [
+      "jointName"
+    ], 
+    "argTypes": [
+      "idJointName&"
+    ], 
+    "fmt": "2", 
+    "kind": 2, 
+    "name": "ae_genericApex", 
+    "site": "14018a5a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fractionType", 
+      "fraction"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiGenericFractionType_t", 
+      "float"
+    ], 
+    "fmt": "4if", 
+    "kind": 2, 
+    "name": "ae_genericFraction", 
+    "site": "14018a614"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclCodexEntry*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_giveCodex", 
+    "site": "14018a684"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl", 
+      "count"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "int"
+    ], 
+    "fmt": "4di", 
+    "kind": 2, 
+    "name": "ae_giveInventoryItem", 
+    "site": "14018a6f4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclPerk*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_givePerk", 
+    "site": "14018a764"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enable", 
+      "durationSec"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool", 
+      "float"
+    ], 
+    "fmt": "4bf", 
+    "kind": 2, 
+    "name": "ae_glitchEcho", 
+    "site": "14018a7d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_gloryKillShockwave", 
+    "site": "14018a844"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "goreName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_goreEnableByName", 
+    "site": "14018a8b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "goreName", 
+      "timeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_goreEnableFullBodyByName", 
+    "site": "14018a937"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "def", 
+      "animAlias", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclEntityDef*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4dss", 
+    "kind": 2, 
+    "name": "ae_goreSpawnEnt", 
+    "site": "14018a9b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "transcode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiTransCode_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_handleFSMTranscode", 
+    "site": "14018aa34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_handsEndMeleeTrace", 
+    "site": "14018aaa7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "item"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_handsEquipInventoryItem", 
+    "site": "14018ab27"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_handsGenericHide", 
+    "site": "14018aba4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_handsGenericUnhide", 
+    "site": "14018ac14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_handsStartJointMeleeTrace", 
+    "site": "14018ac87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_handsStartMeleeTraceSlash", 
+    "site": "14018ad07"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_handsStartMeleeTraceTag", 
+    "site": "14018ad87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enable"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_handsSuppressAllAdditiveAnims", 
+    "site": "14018ae07"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "item"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_handsUnequipInventoryItem", 
+    "site": "14018ae87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_handsUnequipInventoryItemInSlot", 
+    "site": "14018af07"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_handsWeaponFireFinished", 
+    "site": "14018af87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_healHealth", 
+    "site": "14018b004"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "increaseDelay"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_healPlayer", 
+    "site": "14018b074"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "milliseconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_hide", 
+    "site": "14018b0e4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_hideAttachment", 
+    "site": "14018b157"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideEntity", 
+    "site": "14018b1d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideHands", 
+    "site": "14018b244"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideHandsInstantly", 
+    "site": "14018b2b7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideHandsItem", 
+    "site": "14018b337"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideHudForContextPrompt", 
+    "site": "14018b3b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideInhibitOff", 
+    "site": "14018b427"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideInhibitOn", 
+    "site": "14018b4a7"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "meshName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_hideMesh", 
+    "site": "14018b527"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "meshName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_hideMeshForSlot", 
+    "site": "14018b5a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "participantType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_hideParticipant", 
+    "site": "14018b627"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideRenderModel", 
+    "site": "14018b6a7"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "stopFX", 
+      "immediateStopFX"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool", 
+      "bool"
+    ], 
+    "fmt": "4bb", 
+    "kind": 2, 
+    "name": "ae_hideRenderModelWithFXControl", 
+    "site": "14018b727"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideShieldAttachment", 
+    "site": "14018b7a4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_hideThrowItem", 
+    "site": "14018b817"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_holsterItem", 
+    "site": "14018b894"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ignitionComplete", 
+    "site": "14018b904"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_incrementWeaponCustomSkin", 
+    "site": "14018b974"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inhibit"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_inhibitPlayerMovement", 
+    "site": "14018b9e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inhibit"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_inhibitPlayerView", 
+    "site": "14018ba54"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "action"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idInteractionAction_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_interactableAction", 
+    "site": "14018bac4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_internalSyncEndBeatMatchWindow", 
+    "site": "14018bb37"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_interruptTransitionForMelee", 
+    "site": "14018bbb7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "itemDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_inventoryItemPerformAction", 
+    "site": "14018bc34"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_itemStartFX", 
+    "site": "14018bca4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_itemStopFX", 
+    "site": "14018bd14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flags", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "jointKeyframeFlags_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4i2", 
+    "kind": 2, 
+    "name": "ae_jointKeyframe", 
+    "site": "14018bd84"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_kill", 
+    "site": "14018bdf7"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_land", 
+    "site": "14018be77"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "locationKey", 
+      "itemKey", 
+      "resetGravity"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4ssb", 
+    "kind": 2, 
+    "name": "ae_launchExistingItemFromLocation", 
+    "site": "14018bef4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_launchItem", 
+    "site": "14018bf67"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "key"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_launchItemFromLocation", 
+    "site": "14018bfe4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "char*"
+    ], 
+    "fmt": "42s", 
+    "kind": 2, 
+    "name": "ae_launchItemFromWeapon", 
+    "site": "14018c054"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_launchLoopEnd", 
+    "site": "14018c0c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declProjectile", 
+      "jointName", 
+      "targetEntityName", 
+      "targetHead"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclProjectile*", 
+      "idJointName&", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4d2sb", 
+    "kind": 2, 
+    "name": "ae_launchProjectileAtTarget", 
+    "site": "14018c134"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_ledgeGrabImpact", 
+    "site": "14018c1a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_leftFoot", 
+    "site": "14018c227"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_leftFootLadder", 
+    "site": "14018c2a4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_leftHandImpact", 
+    "site": "14018c317"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_leftRearFoot", 
+    "site": "14018c394"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_legsCrossing", 
+    "site": "14018c407"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "scaleFactor", 
+      "lerpTimeMS", 
+      "lerpAccelDeccelTimeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idVec3&", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "42vii", 
+    "kind": 2, 
+    "name": "ae_lerpParticipantRenderScale", 
+    "site": "14018c487"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "goalFov", 
+      "timeSec"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4ff", 
+    "kind": 2, 
+    "name": "ae_lerpToFov", 
+    "site": "14018c504"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_mPGloryKillDamage", 
+    "site": "14018c577"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_makeAttackCheck", 
+    "site": "14018c5f6"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "targetJointName", 
+      "decl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclProjectile*"
+    ], 
+    "fmt": "4sd", 
+    "kind": 2, 
+    "name": "ae_meleeAttack", 
+    "site": "14018c664"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_meleeNextStageWindowClose", 
+    "site": "14018c6d7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_meleeNextStageWindowOpen", 
+    "site": "14018c757"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_multiplayerEndMeleeTrace", 
+    "site": "14018c7d7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "damageDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "4sd", 
+    "kind": 2, 
+    "name": "ae_multiplayerStartMeleeTrace", 
+    "site": "14018c857"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "index", 
+      "modelIndex", 
+      "tag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "char*"
+    ], 
+    "fmt": "4iis", 
+    "kind": 2, 
+    "name": "ae_narrativeActivateGui", 
+    "site": "14018c8d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tag", 
+      "desc", 
+      "modelIndex", 
+      "eventIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4ssii", 
+    "kind": 2, 
+    "name": "ae_narrativeAddPoint", 
+    "site": "14018c944"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "modelIndex", 
+      "state", 
+      "via"
+    ], 
+    "argTypes": [
+      "idDeclMD6*", 
+      "int", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "diss", 
+    "kind": 2, 
+    "name": "ae_narrativeChangeState", 
+    "site": "14018c9b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "index"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_narrativeClearGui", 
+    "site": "14018ca24"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_narrativeClearGuis", 
+    "site": "14018ca94"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idDeclMD6*"
+    ], 
+    "fmt": "d", 
+    "kind": 2, 
+    "name": "ae_narrativeClearHotspots", 
+    "site": "14018cb04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "modelIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_narrativeHideModel", 
+    "site": "14018cb74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "modelIndex", 
+      "tag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "char*"
+    ], 
+    "fmt": "4is", 
+    "kind": 2, 
+    "name": "ae_narrativeShowModel", 
+    "site": "14018cbe4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "index", 
+      "modelIndex", 
+      "tag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "char*"
+    ], 
+    "fmt": "4iis", 
+    "kind": 2, 
+    "name": "ae_narrativeTriggerGui", 
+    "site": "14018cc54"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "delay", 
+      "mapName", 
+      "checkpoint", 
+      "getInitialLayersIfFirstLoad"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "char*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4issb", 
+    "kind": 2, 
+    "name": "ae_nextLevelTransition", 
+    "site": "14018ccc4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "notifyMsg"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_notify", 
+    "site": "14018cd34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardAccelerateSpinningFlame", 
+    "site": "14018cda4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardDecelerateSpinningFlame", 
+    "site": "14018ce14"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardDeltaCorrectLeap", 
+    "site": "14018ce84"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardDropLoot", 
+    "site": "14018cef4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardDropLootCounter", 
+    "site": "14018cf64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enable"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardEnableShield", 
+    "site": "14018cfd4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "scalarName", 
+      "minCos"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "4sf", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardSetDirectionBlendFactor", 
+    "site": "14018d044"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "stun"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardStun", 
+    "site": "14018d0b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardTestHUDEntitySwap", 
+    "site": "14018d124"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "scalarName", 
+      "minCos", 
+      "areaCount"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4sfi", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardToEnemyAreaSelector", 
+    "site": "14018d194"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsDangerZoneHit", 
+    "site": "14018d204"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsDisableRibbon", 
+    "site": "14018d274"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "ribbonType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "ogRibbonType_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsEnableRibbon", 
+    "site": "14018d2e4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsRecoverHealth", 
+    "site": "14018d354"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsScaleWeaponForGK", 
+    "site": "14018d3c4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "burnDelayMS", 
+      "removeDelayMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4ff", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsStartDelayedBurnAway", 
+    "site": "14018d434"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsSwapToGKBrokenCanopy", 
+    "site": "14018d4a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsSwapToGKCrackedCanopy", 
+    "site": "14018d514"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_oliviasGuardsSwapWeapons", 
+    "site": "14018d584"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_openCachedGateway", 
+    "site": "14018d5f4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flourishTimeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_outlineModelFlourish", 
+    "site": "14018d664"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_pause", 
+    "site": "14018d6d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "markerType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "animPhaseMarker_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_phaseMarker", 
+    "site": "14018d744"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enterShift"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_phaseShift", 
+    "site": "14018d7b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader", 
+      "pitchAdj"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*", 
+      "float"
+    ], 
+    "fmt": "4df", 
+    "kind": 2, 
+    "name": "ae_pitchedSound", 
+    "site": "14018d827"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "category", 
+      "voiceOverDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAIVoiceOver::aiVoiceOverCategory_t", 
+      "idDeclAIVoiceOver*"
+    ], 
+    "fmt": "4id", 
+    "kind": 2, 
+    "name": "ae_playAIVO", 
+    "site": "14018d8a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "msg"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "voiceMsg_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_playVoice", 
+    "site": "14018d924"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "highMag", 
+      "highTime", 
+      "lowMag", 
+      "lowTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iiii", 
+    "kind": 2, 
+    "name": "ae_playerControllerShake", 
+    "site": "14018d994"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "scoringEvent"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiPlayerScoreEvent_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_playerScoreEvent", 
+    "site": "14018da04"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_playerSnapToEntity", 
+    "site": "14018da74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageGroupName", 
+      "chance"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_popOffArmor", 
+    "site": "14018dae4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_poseFrame", 
+    "site": "14018db54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_possess", 
+    "site": "14018dbc4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "timeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_postIgnite", 
+    "site": "14018dc34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_prowlerVictimCameraClear", 
+    "site": "14018dca7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_pushEntity", 
+    "site": "14018dd24"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_radiusDamage", 
+    "site": "14018dd94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "index1", 
+      "index2", 
+      "index3"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iii", 
+    "kind": 2, 
+    "name": "ae_randomRunCycleIndex", 
+    "site": "14018de04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "index1", 
+      "index2", 
+      "index3"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iii", 
+    "kind": 2, 
+    "name": "ae_randomRunCycleNormal", 
+    "site": "14018de74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "healthFraction"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_rechargeShield", 
+    "site": "14018dee4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_recoverFromStagger", 
+    "site": "14018df54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_recoverFromStaggerVulnerable", 
+    "site": "14018dfc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_releasePlayerFromSync", 
+    "site": "14018e037"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "token", 
+      "use"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiTokenType_t", 
+      "bool"
+    ], 
+    "fmt": "4ib", 
+    "kind": 2, 
+    "name": "ae_releaseToken", 
+    "site": "14018e0b4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_releaseWeaponTrigger", 
+    "site": "14018e127"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_reloadWeaponFullAmmoRight", 
+    "site": "14018e1a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_reloadWeaponRight", 
+    "site": "14018e227"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_reloadWeaponRightForce", 
+    "site": "14018e2a7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_reloadWeaponRightSavedAmmo", 
+    "site": "14018e327"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_remove", 
+    "site": "14018e3a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "key"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_removeBlackboardIntValue", 
+    "site": "14018e414"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "systemSuppressionFlag_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_removeClassicDeathSuppressionFlags", 
+    "site": "14018e484"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "aiFocusInfoFlags_t"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_removeFocusTrackingFlags", 
+    "site": "14018e4f4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl", 
+      "count"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "int"
+    ], 
+    "fmt": "4di", 
+    "kind": 2, 
+    "name": "ae_removeInventoryItem", 
+    "site": "14018e564"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "delay"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_removeTime", 
+    "site": "14018e5d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declCallout"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclUICallout*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_removeUICallout", 
+    "site": "14018e644"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resetCameraViewLimits", 
+    "site": "14018e6b7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resetHandsDepthHack", 
+    "site": "14018e737"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resetHandsFOVScale", 
+    "site": "14018e7b7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resetNextTriggerPullTime", 
+    "site": "14018e834"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resetPositionAwareness", 
+    "site": "14018e8a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resurrectComplete", 
+    "site": "14018e914"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resurrectProxy", 
+    "site": "14018e984"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_resurrectPull", 
+    "site": "14018e9f4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "cond"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_reviveAttachmentStartFX", 
+    "site": "14018ea64"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_reviveSound", 
+    "site": "14018ead4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_rightFoot", 
+    "site": "14018eb47"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_rightFootLadder", 
+    "site": "14018ebc4"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_rightHandImpact", 
+    "site": "14018ec37"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_rightRearFoot", 
+    "site": "14018ecb4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "activate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_sMM_ActivateBeamForSweep", 
+    "site": "14018ed24"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "activate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_sMM_ActivateRangedMines", 
+    "site": "14018ed94"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_BFGPainStarted", 
+    "site": "14018ee04"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_BrainExploded", 
+    "site": "14018ee74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "meleeType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "smmSyncMeleeType_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_sMM_CompletedMeleeEvent", 
+    "site": "14018eee4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_DropLootForBFGStagger", 
+    "site": "14018ef54"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "isOnCeiling"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_sMM_IsOnCeiling", 
+    "site": "14018efc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_PainStarted", 
+    "site": "14018f034"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_ResetBFGFalterCount", 
+    "site": "14018f0a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "active"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_sMM_SetFacialControlState", 
+    "site": "14018f114"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_StartFinalGKStagger", 
+    "site": "14018f184"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "laserType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "smmLaserSettings_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_sMM_StartSideLasers", 
+    "site": "14018f1f4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_StopSideLasers", 
+    "site": "14018f264"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_SweepComplete", 
+    "site": "14018f2d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sMM_TauntComplete", 
+    "site": "14018f344"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityKey", 
+      "minScale", 
+      "maxScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4sff", 
+    "kind": 2, 
+    "name": "ae_scaleEntity", 
+    "site": "14018f3b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "walkRateScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_scaleWalkRate", 
+    "site": "14018f424"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_selectAimConfiguration", 
+    "site": "14018f494"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "delayInSeconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_selectAimFocusPoint", 
+    "site": "14018f504"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiSelectCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_selectTrajectory", 
+    "site": "14018f574"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "arcRadius", 
+      "arcAngle", 
+      "inAir"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "float", 
+      "bool"
+    ], 
+    "fmt": "4sffb", 
+    "kind": 2, 
+    "name": "ae_sendGroundPoundSpikes", 
+    "site": "14018f5e7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "stat"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "gameStat_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setAchievement", 
+    "site": "14018f664"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "offset"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&"
+    ], 
+    "fmt": "4v", 
+    "kind": 2, 
+    "name": "ae_setAimFocusOffset", 
+    "site": "14018f6d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pitch", 
+      "yaw", 
+      "roll"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_setAimFocusRotationOffset", 
+    "site": "14018f744"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setAimFocusToEnemy", 
+    "site": "14018f7b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "allowCancelAttack"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setAllowCancelAttack", 
+    "site": "14018f824"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "allow"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setAllowHzChange", 
+    "site": "14018f894"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "power", 
+      "updateMovementType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "bool"
+    ], 
+    "fmt": "4fb", 
+    "kind": 2, 
+    "name": "ae_setAnimMotionPower", 
+    "site": "14018f907"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageGroupName", 
+      "armor"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "4sf", 
+    "kind": 2, 
+    "name": "ae_setArmor", 
+    "site": "14018f984"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "key", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_setBlackboardIntValue", 
+    "site": "14018f9f4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiContextFlags_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setContextFlags", 
+    "site": "14018fa64"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declRumble"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclRumble*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_setControllerRumble", 
+    "site": "14018fad7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "highMagnitude", 
+      "highDuration", 
+      "lowMagnitude", 
+      "lowDuration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "int", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4fifi", 
+    "kind": 2, 
+    "name": "ae_setControllerShake", 
+    "site": "14018fb54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setDefaultMoveMode", 
+    "site": "14018fbc4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "deltaScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&"
+    ], 
+    "fmt": "4v", 
+    "kind": 2, 
+    "name": "ae_setDeltaScale", 
+    "site": "14018fc34"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "opacity"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_setEchoOpacity", 
+    "site": "14018fca4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enableDetection"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setEnableBumpDetection", 
+    "site": "14018fd14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "mode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFireMode_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setFireMode", 
+    "site": "14018fd84"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setFullDeltaGravityMovementMode", 
+    "site": "14018fdf4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_setHandsDepthHack", 
+    "site": "14018fe67"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_setHealth", 
+    "site": "14018fee4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setInterruptible", 
+    "site": "14018ff57"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "decl", 
+      "index"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclInventory*", 
+      "int"
+    ], 
+    "fmt": "4di", 
+    "kind": 2, 
+    "name": "ae_setInventoryItemCustomSkinIndex", 
+    "site": "14018ffd4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "desireOn", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool", 
+      "char*"
+    ], 
+    "fmt": "4bs", 
+    "kind": 2, 
+    "name": "ae_setLaserState", 
+    "site": "140190044"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "groupName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_setLookFocusHeadTrackingGroup", 
+    "site": "1401900b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "offset"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idVec3&"
+    ], 
+    "fmt": "4v", 
+    "kind": 2, 
+    "name": "ae_setLookFocusOffset", 
+    "site": "140190124"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pitch", 
+      "yaw", 
+      "roll"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_setLookFocusRotationOffset", 
+    "site": "140190194"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slot"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "equipSlot_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setMasterWeaponSlot", 
+    "site": "140190204"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "meshName", 
+      "materialDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idMaterial*"
+    ], 
+    "fmt": "4sd", 
+    "kind": 2, 
+    "name": "ae_setMaterial", 
+    "site": "140190274"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "memoryKey", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_setMemoryKeyInt", 
+    "site": "1401902e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "pushMoveStatus", 
+      "frameCount"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiMovePushStatus_t", 
+      "int"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_setMovePushStatus", 
+    "site": "140190354"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "val"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setNewModUsable", 
+    "site": "1401903c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enable"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setOutlineVisible", 
+    "site": "140190444"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "char*"
+    ], 
+    "fmt": "4is", 
+    "kind": 2, 
+    "name": "ae_setOverrideFocusTagName", 
+    "site": "1401904b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "char*"
+    ], 
+    "fmt": "4is", 
+    "kind": 2, 
+    "name": "ae_setOverrideOrientationTagName", 
+    "site": "140190524"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "focusType", 
+      "parmsName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "char*"
+    ], 
+    "fmt": "4is", 
+    "kind": 2, 
+    "name": "ae_setOverrideTrackingParms", 
+    "site": "140190594"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "painType"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclTwitchPain::twitchPain_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setOverrideTwitchPainType", 
+    "site": "140190604"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "mode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "demonPlayerControlMode_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setPlayerControlMode", 
+    "site": "140190677"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "percent"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_setPlayerControlPercent", 
+    "site": "1401906f7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setPlayerInvulnerable", 
+    "site": "140190774"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setPlayerVulnerable", 
+    "site": "1401907e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "stance"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "perchStanceAnimIndex_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setProwlerPerchStance", 
+    "site": "140190857"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4i2", 
+    "kind": 2, 
+    "name": "ae_setReferenceJointOverride", 
+    "site": "1401908d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "forceFlush"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setSourcePosePosition", 
+    "site": "140190944"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "pieceIndex", 
+      "stageIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_setStage", 
+    "site": "1401909b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "staggerTimeScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float"
+    ], 
+    "fmt": "4f", 
+    "kind": 2, 
+    "name": "ae_setStaggerLength", 
+    "site": "140190a24"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "suppress"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setSuppressAimDownMuzzle", 
+    "site": "140190a94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "groups"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_setSyncMeleeQueriedGroups", 
+    "site": "140190b04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "value"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_setTakesDamage", 
+    "site": "140190b74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "name"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_setThreatManagementDeclByName", 
+    "site": "140190be4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "shouldPositionUpdate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4sb", 
+    "kind": 2, 
+    "name": "ae_setUpdateItemPosition", 
+    "site": "140190c57"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setViewAnglesFromCamera", 
+    "site": "140190cd7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "updateVelocityFromPhysics", 
+      "updateVelocityFromCamera", 
+      "clipMove"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iii", 
+    "kind": 2, 
+    "name": "ae_setViewAnglesFromCameraExt", 
+    "site": "140190d54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_setViewAnglesToDefault", 
+    "site": "140190dc4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "walkState", 
+      "locked"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "walkState_t", 
+      "bool"
+    ], 
+    "fmt": "4ib", 
+    "kind": 2, 
+    "name": "ae_setWalkState", 
+    "site": "140190e34"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "select"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiSelectCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_setupThrowProjectile", 
+    "site": "140190ea4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showArgentSelection", 
+    "site": "140190f17"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_showAttachment", 
+    "site": "140190f97"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showEntity", 
+    "site": "140191014"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showHands", 
+    "site": "140191084"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showHudForContextPrompt", 
+    "site": "1401910f4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "meshName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_showMesh", 
+    "site": "140191167"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName", 
+      "meshName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_showMeshForSlot", 
+    "site": "1401911e7"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showRenderModel", 
+    "site": "140191267"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showRuneMenu", 
+    "site": "1401912e4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "rechargeShield"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_showShieldAttachment", 
+    "site": "140191354"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_showThrowItem", 
+    "site": "1401913c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "distance", 
+      "timeMS", 
+      "accelTimeMS", 
+      "decelTimeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4fiii", 
+    "kind": 2, 
+    "name": "ae_slideCameraToDistance", 
+    "site": "140191447"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_smashObstacle", 
+    "site": "1401914c4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "eventName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_snapEvent", 
+    "site": "140191534"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci", 
+      "snap"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t", 
+      "bool"
+    ], 
+    "fmt": "4ib", 
+    "kind": 2, 
+    "name": "ae_snapHeadTrackingToAnim", 
+    "site": "1401915a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_sound", 
+    "site": "140191617"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundBody", 
+    "site": "140191797"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundBody2", 
+    "site": "140191697"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundBody3", 
+    "site": "140191717"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_soundBodyLoopStop", 
+    "site": "140191817"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundBodyLoopUntilAnimEnd", 
+    "site": "140191897"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundBodyLoopUntilStopped", 
+    "site": "140191917"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundItem", 
+    "site": "140191997"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundMusic", 
+    "site": "140191a17"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundNoSkip", 
+    "site": "140191a94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundNoTracking", 
+    "site": "140191b07"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundVoice", 
+    "site": "140191c07"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundVoice2", 
+    "site": "140191b87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundVoiceHighPrio", 
+    "site": "140191c87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_soundWeapon", 
+    "site": "140191d07"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "breakable", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclEntityDef*", 
+      "char*"
+    ], 
+    "fmt": "4ds", 
+    "kind": 2, 
+    "name": "ae_spawnBreakable", 
+    "site": "140191d87"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entDef", 
+      "tagName", 
+      "slaveAnimator"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclEntityDef*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4dsb", 
+    "kind": 2, 
+    "name": "ae_spawnEntityAtTag", 
+    "site": "140191e04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "locationKey", 
+      "itemOutKey", 
+      "ignoreGravity"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*", 
+      "bool"
+    ], 
+    "fmt": "4ssb", 
+    "kind": 2, 
+    "name": "ae_spawnProjectileAtLocation", 
+    "site": "140191e74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "sphereName", 
+      "heightOffset", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "char*"
+    ], 
+    "fmt": "4sfs", 
+    "kind": 2, 
+    "name": "ae_sphereBlastTelegraph", 
+    "site": "140191ee4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sprayStart", 
+    "site": "140191f54"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_sprayStop", 
+    "site": "140191fc4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "playing"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_sprintTransitionPlaying", 
+    "site": "140192037"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shakeDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAdvancedViewShake*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_startAdvancedScreenShake", 
+    "site": "1401920b7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "sweepName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_startAttackSweep", 
+    "site": "140192134"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "blur_radius", 
+      "lerpTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4fi", 
+    "kind": 2, 
+    "name": "ae_startBlur", 
+    "site": "1401921a7"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "alignJoint", 
+      "originJoint"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idJointName&"
+    ], 
+    "fmt": "422", 
+    "kind": 2, 
+    "name": "ae_startCalculateLedgeGrabHandOffset", 
+    "site": "140192227"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declViewShake"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclViewShake*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_startCameraShake", 
+    "site": "1401922a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "declViewShake"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclAdvancedViewShake*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_startCameraShakeBerserk", 
+    "site": "140192314"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "dof_near", 
+      "dof_far", 
+      "dof_focus", 
+      "lerpTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float", 
+      "int"
+    ], 
+    "fmt": "4fffi", 
+    "kind": 2, 
+    "name": "ae_startDOF", 
+    "site": "140192387"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_startFX", 
+    "site": "140192407"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t", 
+      "idJointName&"
+    ], 
+    "fmt": "4i2", 
+    "kind": 2, 
+    "name": "ae_startFXWithAutoStop", 
+    "site": "140192487"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition", 
+      "context"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t", 
+      "aiFXContext_t"
+    ], 
+    "fmt": "4ii", 
+    "kind": 2, 
+    "name": "ae_startFX_CheckContext", 
+    "site": "140192504"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_startFX_Networked", 
+    "site": "140192574"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_startFX_ThisAnimOnly", 
+    "site": "1401925e4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_startJetPackFX", 
+    "site": "140192654"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "sweepName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_startLaserSweep", 
+    "site": "1401926c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_startMeleeLunge", 
+    "site": "140192737"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "boundsDiameter", 
+      "durationInSeconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4sff", 
+    "kind": 2, 
+    "name": "ae_startProjectileBoundsTests", 
+    "site": "1401927b4"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "velocityTime", 
+      "slomoStartTime", 
+      "slomoEndTime"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iii", 
+    "kind": 2, 
+    "name": "ae_startRagdoll", 
+    "site": "140192827"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_startRetaliationChecks", 
+    "site": "1401928a4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shakeDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclViewShake*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_startScreenShake", 
+    "site": "140192917"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "easeInSecs", 
+      "easeOutSecs", 
+      "timeScale"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_startSlowMotion", 
+    "site": "140192994"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointGroupName", 
+      "damageDecl", 
+      "stopFirstHit"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclDamage*", 
+      "bool"
+    ], 
+    "fmt": "4sdb", 
+    "kind": 2, 
+    "name": "ae_startSphereModelTrace", 
+    "site": "140192a04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointGroupName", 
+      "damageDecl", 
+      "stopFirstHit"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclDamage*", 
+      "bool"
+    ], 
+    "fmt": "4sdb", 
+    "kind": 2, 
+    "name": "ae_startSphereModelTraceWithAutoStop", 
+    "site": "140192a74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointGroupName", 
+      "damageDecl", 
+      "stopFirstHit", 
+      "lifetimeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclDamage*", 
+      "bool", 
+      "int"
+    ], 
+    "fmt": "4sdbi", 
+    "kind": 2, 
+    "name": "ae_startSphereModelTraceWithLifetime", 
+    "site": "140192ae4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fxDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclFX*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_startTeamFXAtOwnerPos", 
+    "site": "140192b57"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_startThrowItem", 
+    "site": "140192bd7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_startWeaponFX", 
+    "site": "140192c54"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_stopFX", 
+    "site": "140192cc7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_stopFX_Networked", 
+    "site": "140192d44"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_stopJetPackFX", 
+    "site": "140192db4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_stopMeleeLunge", 
+    "site": "140192e27"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_stopSlowMotion", 
+    "site": "140192ea4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_stopVoiceOver", 
+    "site": "140192f14"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "condition"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "fxCondition_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_stopWeaponFX", 
+    "site": "140192f84"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_suppressHeadTracking", 
+    "site": "140192ff4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_suppressLightFalter", 
+    "site": "140193064"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "suppress"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_suppressVisualOffset", 
+    "site": "1401930d4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_swapPlayerModels", 
+    "site": "140193147"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_swapToDemonPlayerHands", 
+    "site": "1401931c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "targetIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_syncActivateTarget", 
+    "site": "140193247"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "targetIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_syncActivateTargetPlayer", 
+    "site": "1401932c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "inputType", 
+      "inputMode", 
+      "duration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "playerInput_t", 
+      "inputMode_t", 
+      "int"
+    ], 
+    "fmt": "4iiii", 
+    "kind": 2, 
+    "name": "ae_syncAfterRandomInputWindow", 
+    "site": "140193347"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "participantIndex"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "int"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_syncBindParticipant", 
+    "site": "1401933c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "syncSubWebName", 
+      "syncStateName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*"
+    ], 
+    "fmt": "4ss", 
+    "kind": 2, 
+    "name": "ae_syncChangeState", 
+    "site": "140193447"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "optionalGoreNode"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_syncDealtLethalBlow", 
+    "site": "1401934c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "delayType", 
+      "seconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "syncDelayType_t", 
+      "float"
+    ], 
+    "fmt": "4if", 
+    "kind": 2, 
+    "name": "ae_syncEnd", 
+    "site": "140193547"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_syncEndBeatMatchWindow", 
+    "site": "1401935c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "inputType", 
+      "inputMode", 
+      "targetRate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "playerInput_t", 
+      "inputMode_t", 
+      "float"
+    ], 
+    "fmt": "4iiif", 
+    "kind": 2, 
+    "name": "ae_syncEndInput", 
+    "site": "140193647"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "damageThreshold"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "float"
+    ], 
+    "fmt": "4if", 
+    "kind": 2, 
+    "name": "ae_syncForceStateOnDamage", 
+    "site": "1401936c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_syncForceStateOnDeath", 
+    "site": "140193747"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_syncForceStateOnLose", 
+    "site": "1401937c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName", 
+      "timeMS"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "int"
+    ], 
+    "fmt": "4si", 
+    "kind": 2, 
+    "name": "ae_syncInterpolateToTarget", 
+    "site": "140193847"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "inputType", 
+      "inputMode", 
+      "earliestStartFrame", 
+      "duration"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "playerInput_t", 
+      "inputMode_t", 
+      "int", 
+      "int"
+    ], 
+    "fmt": "4iiiii", 
+    "kind": 2, 
+    "name": "ae_syncRandomInputWindow", 
+    "site": "1401938c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_syncRestAnimRate", 
+    "site": "140193947"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_syncScaleAnimRate", 
+    "site": "1401939c7"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_syncStartBeatMatchWindow", 
+    "site": "140193a47"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "inputType", 
+      "inputMode", 
+      "targetRate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "playerInput_t", 
+      "inputMode_t", 
+      "float"
+    ], 
+    "fmt": "4iiif", 
+    "kind": 2, 
+    "name": "ae_syncStartInput", 
+    "site": "140193ac7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "inputType", 
+      "inputMode", 
+      "targetRate"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "playerInput_t", 
+      "inputMode_t", 
+      "float"
+    ], 
+    "fmt": "4iiif", 
+    "kind": 2, 
+    "name": "ae_syncStartWindow", 
+    "site": "140193b47"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "inputWindow", 
+      "op", 
+      "health"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "inputWindow_t", 
+      "compareOp_t", 
+      "float"
+    ], 
+    "fmt": "4iif", 
+    "kind": 2, 
+    "name": "ae_syncWindowHealthSpec", 
+    "site": "140193bc7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "damageDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclDamage*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_takeDamage", 
+    "site": "140193c44"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_teleportParticipantsToTarget", 
+    "site": "140193cb7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "minJoint", 
+      "maxJoint", 
+      "modelSpaceExpansionMin", 
+      "modelSpaceExpansionMax", 
+      "flags"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idJointName&", 
+      "idVec3&", 
+      "idVec3&", 
+      "aiBoundsTestFlags_t"
+    ], 
+    "fmt": "422vvi", 
+    "kind": 2, 
+    "name": "ae_testBounds", 
+    "site": "140193d34"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fromJoint", 
+      "testDistance"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "float"
+    ], 
+    "fmt": "42f", 
+    "kind": 2, 
+    "name": "ae_testFloorHeight", 
+    "site": "140193da4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_testGloryKill", 
+    "site": "140193e17"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fromJoint", 
+      "testDistance", 
+      "thresholdOperator", 
+      "threshold"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "float", 
+      "char*", 
+      "float"
+    ], 
+    "fmt": "42fsf", 
+    "kind": 2, 
+    "name": "ae_testTraceForward", 
+    "site": "140193e94"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fromJoint"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_testTraceToEnemy", 
+    "site": "140193f04"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "fromJoint", 
+      "radius"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "float"
+    ], 
+    "fmt": "42f", 
+    "kind": 2, 
+    "name": "ae_testTraceToEnemyWithRadius", 
+    "site": "140193f74"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&"
+    ], 
+    "fmt": "42", 
+    "kind": 2, 
+    "name": "ae_throwGrenade", 
+    "site": "140193fe4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_throwItem", 
+    "site": "140194057"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "jointName", 
+      "projectileDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idJointName&", 
+      "idDeclProjectile*"
+    ], 
+    "fmt": "42d", 
+    "kind": 2, 
+    "name": "ae_throwProjectile", 
+    "site": "1401940d4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "projectileDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "idDeclProjectile*"
+    ], 
+    "fmt": "4sd", 
+    "kind": 2, 
+    "name": "ae_throwProjectileFromTag", 
+    "site": "140194144"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "tagName", 
+      "targetKey", 
+      "flat", 
+      "projDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "char*", 
+      "bool", 
+      "idDeclProjectile*"
+    ], 
+    "fmt": "4ssbd", 
+    "kind": 2, 
+    "name": "ae_throwProjectileFromTagToTarget", 
+    "site": "1401941b4"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "slotName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_throwThrowItem", 
+    "site": "140194227"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_throwWeapon", 
+    "site": "1401942a7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "entityName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_trigger", 
+    "site": "140194324"
+  }, 
+  {
+    "argNames": [
+      "animHandle"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_triggerAttachments", 
+    "site": "140194394"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "interaction"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclSyncInteraction*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_trySyncInteraction", 
+    "site": "140194404"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_tryTraversalAttack", 
+    "site": "140194474"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*"
+    ], 
+    "fmt": "4s", 
+    "kind": 2, 
+    "name": "ae_turretFire", 
+    "site": "1401944e4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_unbind", 
+    "site": "140194554"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_unequipDefaultMeleeWeapon", 
+    "site": "1401945c7"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "weaponDecl"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclWeapon*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_unequipWeapon", 
+    "site": "140194647"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "foci"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "aiFoci_t"
+    ], 
+    "fmt": "4i", 
+    "kind": 2, 
+    "name": "ae_unsuppressHeadTracking", 
+    "site": "1401946c4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_unsuppressLightFalter", 
+    "site": "140194734"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "enable"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_updateEchoProjectorPosition", 
+    "site": "1401947a4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_updateTrajectories", 
+    "site": "140194814"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_useQueuedEquipmentItem", 
+    "site": "140194887"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "distance", 
+      "FOV_degrees", 
+      "predictionSeconds"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "float", 
+      "float", 
+      "float"
+    ], 
+    "fmt": "4fff", 
+    "kind": 2, 
+    "name": "ae_validateAttackTarget", 
+    "site": "140194904"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_virtualGui_Back", 
+    "site": "140194977"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_virtualGui_PointSelect", 
+    "site": "1401949f7"
+  }, 
+  {
+    "argNames": [
+      "animHandle", 
+      "vo"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idDeclVoiceOver*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_voiceOver", 
+    "site": "140194a74"
+  }, 
+  {
+    "argNames": [
+      "vo", 
+      "trackIndex"
+    ], 
+    "argTypes": [
+      "idDeclVoiceOver*", 
+      "int"
+    ], 
+    "fmt": "di", 
+    "kind": 2, 
+    "name": "ae_voiceTrack", 
+    "site": "140194ae4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_waveBlast", 
+    "site": "140194b54"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "waveType", 
+      "heightOffset", 
+      "tagName"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "char*", 
+      "float", 
+      "char*"
+    ], 
+    "fmt": "4sfs", 
+    "kind": 2, 
+    "name": "ae_waveBlastTelegraph", 
+    "site": "140194bc4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_waveShield", 
+    "site": "140194c34"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponAdvanceCylinder", 
+    "site": "140194ca4"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponAnimFireAmmo", 
+    "site": "140194d17"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponAnimReloadAmmo", 
+    "site": "140194d97"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponAnimResetAmmo", 
+    "site": "140194e17"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponAnimUpdateAmmo", 
+    "site": "140194e97"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponClearCollapsibleJoints", 
+    "site": "140194f17"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "show"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_weaponGUIShow", 
+    "site": "140194f97"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "flag"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "bool"
+    ], 
+    "fmt": "4b", 
+    "kind": 2, 
+    "name": "ae_weaponRequiresReload", 
+    "site": "140195017"
+  }, 
+  {
+    "argNames": [
+      "anim", 
+      "shader"
+    ], 
+    "argTypes": [
+      "idMD6Anim*", 
+      "idSoundShader*"
+    ], 
+    "fmt": "4d", 
+    "kind": 2, 
+    "name": "ae_weaponSwitchOnEmpty", 
+    "site": "140195097"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_weaponThrowIgnoresIsReloading", 
+    "site": "140195117"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_zoomIn", 
+    "site": "140195197"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_zoomInhibitOff", 
+    "site": "140195217"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_zoomInhibitOn", 
+    "site": "140195297"
+  }, 
+  {
+    "argNames": [
+      "anim"
+    ], 
+    "argTypes": [
+      "idMD6Anim*"
+    ], 
+    "fmt": "4", 
+    "kind": 2, 
+    "name": "ae_zoomOut", 
+    "site": "140195317"
+  }
+]

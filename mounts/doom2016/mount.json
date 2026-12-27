@@ -1,0 +1,33 @@
+{
+  "schema": "doomforge.mount.v1",
+  "id": "doom2016",
+  "title": "DOOM (2016)",
+  "engine": "idTech 6",
+  "source_game_id": "doom2016-stock",
+  "native_kind": "stock2016",
+  "adapter": "mounts.doom2016.stock2016.source",
+  "description": "Zero-redistribution stock DOOM 2016 archive pointers and custom world modules.",
+  "aliases": [
+    "stock2016",
+    "doom_2016"
+  ],
+  "env_vars": [
+    "DOOM_INSTALL",
+    "DOOM_ROOT",
+    "SNAPMAPPLUS_DOOM_ROOT"
+  ],
+  "local_path_vars": [
+    "DOOM_INSTALL"
+  ],
+  "steam_app_ids": [
+    379720
+  ],
+  "signatures": [
+    "base/gameresources.index",
+    "base/gameresources.pindex",
+    "DOOMx64vk.exe",
+    "DOOMx64.exe"
+  ],
+  "codec_notes": [],
+  "supports_ui_catalog": true
+}

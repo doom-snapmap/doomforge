@@ -1,0 +1,152 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-whiplash",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "whiplash.lua": "mod/whiplash.lua"
+  },
+  "library": [
+    "whiplash_brain.lua",
+    "eternal_chain.lua"
+  ],
+  "positionings": "whiplash_positionings.lua",
+  "generated": [
+    "whiplash_combat.lua",
+    "whiplash_attackgraph.lua",
+    "whiplash_positioning.lua",
+    "whiplash_component.lua",
+    "ai_tokens.lua",
+    "whiplash_damagestates.lua",
+    "whiplash_tags.lua",
+    "whiplash_fk.lua",
+    "whiplash_web.lua",
+    "whiplash_entity.lua",
+    "whiplash_behavior.lua",
+    "ai_monster_types.lua",
+    "whiplash_positionings.lua",
+    "whiplash_positionawareness.lua",
+    "whiplash_waveblast.lua"
+  ],
+  "sources": [
+    {
+      "output": "whiplash_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/whiplash.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "whiplash_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/whiplash.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "whiplash_positioning.lua",
+      "candidates": [
+        "aipositioningparms/whiplash/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "whiplash_component.lua",
+      "candidates": [
+        "aicomponent_whiplash/aicomponent/whiplash/whiplash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "whiplash_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/whiplash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "whiplash_paingraph.lua",
+      "candidates": [
+        "aipaingraph/whiplash.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "whiplash_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/whiplash/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "whiplash_entity.lua",
+      "candidates": [
+        "entitydef/ai/heavy/whiplash.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "whiplash_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/whiplash/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.dodging.namedBounds",
+        "edit.isSpectre",
+        "edit.excludeAIFromEncounterHighlight"
+      ]
+    },
+    {
+      "output": "whiplash_waveblast.lua",
+      "candidates": [
+        "aicomponent_waveblast/aicomponent/waveblast/whiplash/lashes.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    }
+  ],
+  "tags": {
+    "output": "whiplash_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/whiplash/base/whiplash.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "whiplash_fk.lua",
+    "candidates": [
+      "fkgraph/whiplash.decl"
+    ]
+  },
+  "web": {
+    "output": "whiplash_web.lua",
+    "root": "animweb/characters/monsters/whiplash",
+    "candidates": [
+      "animweb/animweb/characters/monsters/whiplash.decl"
+    ]
+  }
+}

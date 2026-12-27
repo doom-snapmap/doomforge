@@ -1,0 +1,900 @@
+{
+  "schema": "doomforge.emit-recipe.v1",
+  "kind": "weapon",
+  "id": "combat-shotgun",
+  "inventory": "sources:inventory.json",
+  "name": "DOOM Eternal Combat Shotgun",
+  "description": "DOOM Eternal's Combat Shotgun ported for DOOM 2016 SnapMap across all 5 variants (Stock, Sticky Bombs, Sticky Bombs Mastered, Full Auto, and Full Auto Mastered) with in-play R-key mod switching, DOOM Eternal's own 3-pip and 5-pip reticles, Salvo Extender mastery, and cross-mod weak-point signaling.",
+  "strings": {
+    "eternal_cs_base_name": "Combat Shotgun (Eternal)",
+    "eternal_cs_base_desc": "DOOM Eternal's pump-action Combat Shotgun. Primary buckshot fire only, with no weapon mod installed.",
+    "eternal_cs_sticky_name": "Combat Shotgun -- Sticky Bombs",
+    "eternal_cs_sticky_desc": "DOOM Eternal Combat Shotgun with the Sticky Bombs mod (3-bomb capacity). Press [R] in play to switch to Full Auto.",
+    "eternal_cs_sticky_mastered_name": "Combat Shotgun -- Sticky Bombs (Mastered)",
+    "eternal_cs_sticky_mastered_desc": "Mastered Sticky Bombs mod: 5-bomb capacity, faster recharge, and wider blast radius. Press [R] in play to switch to Full Auto (Mastered).",
+    "eternal_cs_fullauto_name": "Combat Shotgun -- Full Auto",
+    "eternal_cs_fullauto_desc": "DOOM Eternal Combat Shotgun with the Full Auto rotary barrel mod. Press [R] in play to switch to Sticky Bombs.",
+    "eternal_cs_fullauto_mastered_name": "Combat Shotgun -- Full Auto (Mastered)",
+    "eternal_cs_fullauto_mastered_desc": "Mastered Full Auto mod: faster spin-up and recovery, full movement speed, and Salvo Extender shell refunds on kill. Press [R] in play to switch to Sticky Bombs (Mastered).",
+    "eternal_cs_prop_play_pickup_animation": "PLAY PICKUP ANIMATION",
+    "eternal_cs_prop_play_pickup_animation_desc": "Play the first-time Combat Shotgun pickup intro animation when picked up.",
+    "eternal_cs_prop_enable_mod_switching": "ENABLE MOD SWITCHING",
+    "eternal_cs_prop_enable_mod_switching_desc": "Allow pressing [R] in Play to switch between Sticky Bombs and Full Auto.",
+    "eternal_cs_prop_arcade_style_pickup": "ARCADE STYLE PICKUP",
+    "eternal_cs_prop_arcade_style_pickup_desc": "Show a glowing arcade-style pickup model and aura instead of the standard world weapon."
+  },
+  "editor": {
+    "entity_properties": {
+      "weapons/combat_shotgun": {
+        "play_pickup_animation": {
+          "type": "bool",
+          "title": "eternal_cs_prop_play_pickup_animation",
+          "description": "eternal_cs_prop_play_pickup_animation_desc",
+          "default": false
+        },
+        "enable_mod_switching": {
+          "type": "bool",
+          "title": "eternal_cs_prop_enable_mod_switching",
+          "description": "eternal_cs_prop_enable_mod_switching_desc",
+          "default": true
+        },
+        "arcade_style_pickup": {
+          "type": "bool",
+          "title": "eternal_cs_prop_arcade_style_pickup",
+          "description": "eternal_cs_prop_arcade_style_pickup_desc",
+          "default": false,
+          "when_true": {
+            "renderModelToUse": "meshes/objects/weapons/combat_shotgun/combatshotgun_pickup_arcade.lwo",
+            "spawnerEntityPair.entityStatic": "entities/coop/pickup/combat_shotgun_arcade_one_use",
+            "spawnerEntityPair.entityPinata": "entities/coop/pickup/combat_shotgun_arcade_drop"
+          },
+          "when_false": {
+            "renderModelToUse": "meshes/objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+            "spawnerEntityPair.entityStatic": "entities/coop/pickup/combat_shotgun_one_use",
+            "spawnerEntityPair.entityPinata": "entities/coop/pickup/combat_shotgun_drop"
+          }
+        }
+      }
+    }
+  },
+  "skeletons": [
+    "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6skl",
+    "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6skl",
+    "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun_poprocket_ammo.md6skl"
+  ],
+  "meshes": [
+    "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6mesh",
+    "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6mesh",
+    "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun_poprocket_ammo.md6mesh"
+  ],
+  "static_models": [
+    {
+      "source": "art/weapons/combatshotgun/combatshotgun_pickup.lwo",
+      "out": "objects/weapons/combat_shotgun/combatshotgun_pickup.bmodel",
+      "material_remap": {
+        "art/weapons/combatshotgun/combatshotgun_base_pickup": "art/weapons/combatshotgun/combatshotgun_base_world",
+        "art/weapons/combatshotgun/combatshotgun_barrel_pickup": "art/weapons/combatshotgun/combatshotgun_barrel_world"
+      }
+    },
+    {
+      "source": "art/weapons/combatshotgun/combatshotgun_pickup.lwo",
+      "out": "objects/weapons/combat_shotgun/combatshotgun_pickup_arcade.bmodel"
+    }
+  ],
+  "material_variants": {
+    "art/weapons/combatshotgun/combatshotgun_base_world": {
+      "source": "art/weapons/combatshotgun/combatshotgun_base",
+      "kind": "pickup"
+    },
+    "art/weapons/combatshotgun/combatshotgun_barrel_world": {
+      "source": "art/weapons/combatshotgun/combatshotgun_barrel",
+      "kind": "pickup"
+    },
+    "art/weapons/combatshotgun/combatshotgun_base_pickup": {
+      "kind": "arcade_pickup"
+    },
+    "art/weapons/combatshotgun/combatshotgun_barrel_pickup": {
+      "kind": "arcade_pickup"
+    }
+  },
+  "mesh_material_keep": [
+    "_emptyname",
+    "textures/common/nodraw"
+  ],
+  "anim_exclude": [
+    "*cineractive*",
+    "*photo_mode*",
+    "*doom1/*"
+  ],
+  "md6defs": {
+    "objects/weapons/combat_shotgun/shotgun.md6": {
+      "mesh": "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6mesh",
+      "source": "md6def/objects/weapons/shotguns/shotgun.md6",
+      "clip_event_supplements": {
+        "md6/objects/weapons/shotguns/shotgun/motion/player/human/base/core/shoot_delay.md6anim": [
+          {
+            "command": "ae_soundBody",
+            "frame": 4,
+            "row": 1,
+            "sound": "play_wpn_sp_shotgun_pump_in"
+          },
+          {
+            "command": "ae_soundBody2",
+            "frame": 10,
+            "row": 2,
+            "sound": "play_wpn_sp_shotgun_pump_out"
+          }
+        ]
+      }
+    },
+    "objects/weapons/combat_shotgun/shotgun_3p.md6": {
+      "mesh": "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6mesh",
+      "source": "md6def/objects/weapons/shotguns/shotgun_3p.md6"
+    },
+    "objects/weapons/combat_shotgun/shotgun_poprocket_ammo.md6": {
+      "mesh": "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun_poprocket_ammo.md6mesh",
+      "source": "md6def/objects/weapons/shotguns/shotgun_poprocket_ammo.md6"
+    }
+  },
+  "surfacetype": "surftype_metal",
+  "engine_generic": [
+    "player/fp_hands.md6",
+    "weapon/player/mp/loadout/combat_shotgun",
+    "weapon/zion/player/sp/shotgun_secondary_pop_rockets",
+    "ammo/zion/base/12gauge",
+    "ammo/zion/sharedAmmoPool/shells",
+    "projectile/player/coop/loadout/combat_shotgun_mp_base",
+    "projectile/zion/player/sp/shotgun_pop_rocket",
+    "projectile_ent/zion/player/sp/shotgun_pop_rocket",
+    "damage/zion/firearm/sp/12_gauge",
+    "damage/zion/firearm/sp/pop_rocket",
+    "damage/zion/firearm/sp/pop_rocket_splash",
+    "weapon/coop/base",
+    "coop/pickup/default",
+    "weapons/weapon_base",
+    "outsidenonvmtr",
+    "shadownonvmtr",
+    "guiblend",
+    "projectile/player/coop/directional_melee",
+    "projectile/player/coop/directional_melee_one_hit_kill",
+    "weapon/zion/base/shotgun"
+  ],
+  "slots": {
+    "bank": "combat_shotgun"
+  },
+  "sound": {
+    "codec": "adpcm",
+    "flatten_switches": true,
+    "extra_events": [
+      "play_wpn_sp_shotgun_fire",
+      "play_wpn_sp_shotgun_fire_end",
+      "play_wpn_sp_shotgun_pump_in",
+      "play_wpn_sp_shotgun_pump_out",
+      "play_sfx_rocket_passby",
+      "play_low_ammo_alert",
+      "play_shotgun_burst_fire",
+      "play_shotgun_pop_rocket_fire",
+      "play_shotgun_pop_rocket_upgrade_fire",
+      "play_cs_sticky_bomb_timer_1_mono",
+      "play_sticky_bomb_explosion",
+      "play_sticky_bomb_explode_v2_large",
+      "play_cs_sticky_reload_passive",
+      "play_cs_sticky_reload_1",
+      "play_cs_sticky_reload_full_1",
+      "play_cs_sticky_reload_full_2",
+      "play_cs_barrel_normal_in",
+      "play_cs_barrel_normal_out",
+      "play_cs_barrel_fast_in",
+      "play_cs_barrel_fast_out",
+      "play_cs_full_auto_fullycharged",
+      "play_combat_shotgun_mod_swap_sticky_2",
+      "play_combat_shotgun_mod_swap_full_auto_2"
+    ],
+    "vgmstream": "tools/sound/bin/vgmstream-cli.exe"
+  },
+  "weapon": {
+    "base_weapon": "weapon/player/shotgun",
+    "base_inherit": "weapon/player/mp/loadout/combat_shotgun",
+    "family_inspector": "combat_shotgun",
+    "hands_model_md6": "objects/weapons/combat_shotgun/shotgun.md6",
+    "third_person_md6": "objects/weapons/combat_shotgun/shotgun_3p.md6",
+    "source_weapon_md6": "md6def/objects/weapons/shotguns/shotgun.md6",
+    "source_hands_md6": "md6def/player/human/base/fp_hands.md6",
+    "hands_base_md6": "player/fp_hands.md6",
+    "hands_carrier_md6": "player/combat_shotgun_hands_carrier.md6",
+    "hands_skeleton": "md6/player/human/base/assets/mesh/marine.md6skl",
+    "attach_tag": "right_hand",
+    "parent_joint": "righthandattach",
+    "mesh_1p": "md6/objects/weapons/shotguns/shotgun/assets/mesh/shotgun.md6mesh",
+    "mesh_3p": "md6/objects/weapons/shotguns/shotgun_3p/base/assets/mesh/shotgun_3p.md6mesh",
+    "source_animweb": "animweb/player/fp_hands",
+    "source_subweb": "shotgun",
+    "subweb_variants": [
+      {
+        "name": "eternal_combat_shotgun_base",
+        "mod_index": 0
+      },
+      {
+        "name": "eternal_combat_shotgun_sticky",
+        "mod_index": 2,
+        "extra_states": [
+          {
+            "name": "secondary_reload",
+            "hands_clip": "md6/player/human/base/motion/core/shotguns/shotgun/idle.md6anim",
+            "weapon_clip": "md6/objects/weapons/shotguns/shotgun/motion/player/human/base/core/additive/poprockets_reload.md6anim",
+            "weapon_base_clip": "md6/objects/weapons/shotguns/shotgun/motion/player/human/base/core/idle_pose.md6anim",
+            "bake_additive": true,
+            "from_states": ["idle", "charge", "charge_idle", "shoot", "shoot_delay", "shoot_grenade", "shoot_grenade_last", "alt_shoot", "alt_shoot_delay", "dryfire"],
+            "interrupt_states": ["shoot", "bringdown", "melee_into", "jump", "fall", "throw_into", "generic_unhide_mod_select"]
+          }
+        ]
+      },
+      {
+        "name": "eternal_combat_shotgun_fullauto",
+        "mod_index": 1
+      }
+    ],
+    "include_base": true,
+    "include_upgrades": false,
+    "include_mastery": false,
+    "include_mastery_variants": true,
+    "selection_group": "WEAPONSELECTIONGROUP_1",
+    "weapon_fx": "fx/weapons/combatshotgun/combatshotgun_1st",
+    "third_person_fx": "fx/weapons/combatshotgun/combatshotgun_3rd",
+    "hud_icon": {
+      "source_image": "textures/swf_images/hud/weapon_icon/weaponicon_shotgun.png",
+      "name": "hud/weapon_icon/combat_shotgun"
+    },
+    "decl_plan": {
+      "damages": [
+        {
+          "source": "damage/firearm/12_gauge",
+          "out": "damage/player/combat_shotgun_pellet",
+          "inherit": "damage/zion/firearm/sp/12_gauge"
+        },
+        {
+          "source": "damage/firearm/12_gauge_full_auto",
+          "out": "damage/player/combat_shotgun_fullauto_pellet",
+          "inherit": "damage/zion/firearm/sp/12_gauge"
+        },
+        {
+          "source": "damage/firearm/pop_rocket",
+          "out": "damage/player/combat_shotgun_sticky_direct",
+          "inherit": "damage/zion/firearm/sp/pop_rocket"
+        },
+        {
+          "source": "damage/firearm/pop_rocket_splash",
+          "out": "damage/player/combat_shotgun_sticky_splash",
+          "inherit": "damage/zion/firearm/sp/pop_rocket_splash"
+        },
+        {
+          "source": "damage/firearm/pop_rocket_splash",
+          "out": "damage/player/combat_shotgun_sticky_splash_mastered",
+          "inherit": "damage/zion/firearm/sp/pop_rocket_splash",
+          "extra_fields": {
+            "damageParms": {
+              "radius": 255.905512
+            }
+          }
+        }
+      ],
+      "projectile_entities": [
+        {
+          "source": "projectile_ent/player/shotgun_pop_rocket",
+          "out": "projectile_ent/player/combat_shotgun_sticky_bomb",
+          "inherit": "projectile_ent/zion/player/sp/shotgun_pop_rocket",
+          "model": "objects/weapons/combat_shotgun/shotgun_poprocket_ammo.md6",
+          "projectile": "projectile/player/combat_shotgun_sticky_bomb",
+          "extra_fields": {
+            "stickOnImpact": true,
+            "stickToActors": true,
+            "stickToEverything": true,
+            "explodeOnImpact": false,
+            "causesDirectDamage": true
+          }
+        },
+        {
+          "source": "projectile_ent/player/shotgun_pop_rocket",
+          "out": "projectile_ent/player/combat_shotgun_sticky_bomb_mastered",
+          "inherit": "projectile_ent/zion/player/sp/shotgun_pop_rocket",
+          "model": "objects/weapons/combat_shotgun/shotgun_poprocket_ammo.md6",
+          "projectile": "projectile/player/combat_shotgun_sticky_bomb_mastered",
+          "extra_fields": {
+            "stickOnImpact": true,
+            "stickToActors": true,
+            "stickToEverything": true,
+            "explodeOnImpact": false,
+            "causesDirectDamage": true
+          }
+        }
+      ],
+      "projectile_fxs": [
+        {
+          "out": "fx/projectile/player/combat_shotgun_sticky_bomb",
+          "explosion_particle": "explosions/shotgun_pop_rocket",
+          "explosion_size": 1.0,
+          "decal_size": 150.0,
+          "light_radius": 450.0
+        },
+        {
+          "out": "fx/projectile/player/combat_shotgun_sticky_bomb_mastered",
+          "explosion_particle": "explosions/shotgun_pop_rocket",
+          "explosion_size": 1.45,
+          "decal_size": 210.0,
+          "light_radius": 550.0
+        }
+      ],
+      "projectiles": [
+        {
+          "source": "projectile/player/shotgun",
+          "out": "projectile/player/combat_shotgun_primary",
+          "inherit": "projectile/player/coop/loadout/combat_shotgun_mp_base",
+          "damage": "damage/player/combat_shotgun_pellet",
+          "extra_fields": {
+            "spawnCount": 10,
+            "spawnNumCircles": 1,
+            "fireSound": "play_wpn_sp_shotgun_fire"
+          }
+        },
+        {
+          "source": "projectile/player/shotgun_full_auto",
+          "out": "projectile/player/combat_shotgun_fullauto",
+          "inherit": "projectile/player/coop/loadout/combat_shotgun_mp_base",
+          "damage": "damage/player/combat_shotgun_fullauto_pellet",
+          "extra_fields": {
+            "spawnCount": 10,
+            "spawnNumCircles": 2,
+            "fireSound": "play_shotgun_burst_fire"
+          }
+        },
+        {
+          "source": "projectile/player/shotgun_pop_rocket",
+          "out": "projectile/player/combat_shotgun_sticky_bomb",
+          "inherit": "projectile/zion/player/sp/shotgun_pop_rocket",
+          "damage": "damage/player/combat_shotgun_sticky_direct",
+          "splash_damage": "damage/player/combat_shotgun_sticky_splash",
+          "entity_def": "projectile_ent/player/combat_shotgun_sticky_bomb",
+          "fx": "fx/projectile/player/combat_shotgun_sticky_bomb",
+          "extra_fields": {
+            "fireSound": "play_shotgun_pop_rocket_fire",
+            "notHitscanInfo": {
+              "explodeSound": "play_sticky_bomb_explosion",
+              "grenadeInfo": {
+                "minDetonationDelay": 500,
+                "maxDetonationDelay": 500,
+                "countDownOnThrow": false,
+                "bouncesBeforeDetonationTimerStart": 1
+              }
+            }
+          }
+        },
+        {
+          "source": "projectile/player/shotgun_pop_rocket",
+          "out": "projectile/player/combat_shotgun_sticky_bomb_mastered",
+          "inherit": "projectile/zion/player/sp/shotgun_pop_rocket",
+          "damage": "damage/player/combat_shotgun_sticky_direct",
+          "splash_damage": "damage/player/combat_shotgun_sticky_splash_mastered",
+          "entity_def": "projectile_ent/player/combat_shotgun_sticky_bomb_mastered",
+          "fx": "fx/projectile/player/combat_shotgun_sticky_bomb_mastered",
+          "extra_fields": {
+            "fireSound": "play_shotgun_pop_rocket_upgrade_fire",
+            "notHitscanInfo": {
+              "explodeSound": "play_sticky_bomb_explode_v2_large",
+              "grenadeInfo": {
+                "minDetonationDelay": 500,
+                "maxDetonationDelay": 500,
+                "countDownOnThrow": false,
+                "bouncesBeforeDetonationTimerStart": 1
+              }
+            }
+          }
+        }
+      ],
+      "ammos": [
+        {
+          "source": "ammo/player/shotgun",
+          "out": "ammo/player/combat_shotgun_shells",
+          "inherit": "ammo/zion/base/12gauge",
+          "projectile": "projectile/player/combat_shotgun_primary",
+          "shared_ammo_pool": null,
+          "extra_fields": {
+            "maxCount": 20,
+            "count": 20,
+            "lowAmmoWarningSound": "play_low_ammo_alert"
+          }
+        },
+        {
+          "source": "ammo/player/shotgun_pop_rocket",
+          "out": "ammo/player/combat_shotgun_sticky_shells",
+          "inherit": "ammo/zion/base/12gauge",
+          "projectile": "projectile/player/combat_shotgun_sticky_bomb",
+          "shared_ammo_pool": null,
+          "extra_fields": {
+            "maxCount": 20,
+            "count": 20,
+            "lowAmmoWarningSound": "play_low_ammo_alert"
+          }
+        },
+        {
+          "source": "ammo/player/shotgun_pop_rocket",
+          "out": "ammo/player/combat_shotgun_sticky_shells_mastered",
+          "inherit": "ammo/zion/base/12gauge",
+          "projectile": "projectile/player/combat_shotgun_sticky_bomb_mastered",
+          "shared_ammo_pool": null,
+          "extra_fields": {
+            "maxCount": 20,
+            "count": 20,
+            "lowAmmoWarningSound": "play_low_ammo_alert"
+          }
+        },
+        {
+          "source": "ammo/player/shotgun_full_auto",
+          "out": "ammo/player/combat_shotgun_fullauto_shells",
+          "inherit": "ammo/zion/base/12gauge",
+          "projectile": "projectile/player/combat_shotgun_fullauto",
+          "shared_ammo_pool": null,
+          "extra_fields": {
+            "maxCount": 20,
+            "count": 20,
+            "lowAmmoWarningSound": "play_low_ammo_alert"
+          }
+        }
+      ],
+      "secondary_weapons": [
+        {
+          "source": "weapon/player/shotgun_secondary_pop_rockets",
+          "out": "weapon/player/combat_shotgun_secondary_sticky",
+          "inherit": "weapon/zion/base/shotgun",
+          "initial_ammo": "ammo/player/combat_shotgun_sticky_shells",
+          "valid_ammos": [
+            "ammo/player/combat_shotgun_shells",
+            "ammo/player/combat_shotgun_sticky_shells"
+          ],
+          "subweb_normal": "eternal_combat_shotgun_sticky",
+          "weapon_fx": "fx/weapons/combatshotgun/combatshotgun_poprocket_1st",
+          "third_person_fx": "fx/weapons/combatshotgun/combatshotgun_3rd",
+          "reticle": "weaponreticle/combat_shotgun_sticky",
+          "extra_fields": {
+            "initialBurstMode": "BURSTMODE_SEMI",
+            "burstInfo": {
+              "burstInfo[0]": {
+                "canInterruptBurst": true
+              },
+              "burstInfo[1]": {
+                "canInterruptBurst": true
+              }
+            },
+            "forbidZoomIfCannotCharge": false,
+            "scaleShootAnimToFiringInterval": true,
+            "firingInterval": 200,
+            "otherFireModeFiringInterval": 400,
+            "triggerMode": "WEAPONTRIGGERMODE_SECONDARY_HOLD_PRIMARY_PRESS",
+            "usePrimaryFireButton": true,
+            "chargeInfo": {
+              "chargeTimeMS": 20,
+              "dischargeTimeoutMS": 0,
+              "dischargePercentPerShot": 0,
+              "fullyChargedSound": null,
+              "chargeItems": {
+                "item[0]": {
+                  "intervalSound": null
+                }
+              }
+            },
+            "heatInfo": {
+              "maxHeatPercent": 1,
+              "heatIncrement": 0.34,
+              "heatDecrement": 0.08,
+              "glowIncrement": 0.25,
+              "coolingDelayMS": 750,
+              "overheatDelayMS": 2500,
+              "coolDuringOverheatDelay": false,
+              "showHeatBar": true
+            },
+            "ironSightZoom": {
+              "zoomTime": 120,
+              "zoomedFOV": 80,
+              "zoomedHandsFOV": 55,
+              "hasBlendedZoom": true
+            },
+            "zoomMode": "ZOOM_WEAPON_NO_HANDANIM",
+            "meleeProjectile": "projectile/player/coop/directional_melee",
+            "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill",
+            "meleeSprintProjectile": null
+          }
+        },
+        {
+          "source": "weapon/player/shotgun_secondary_pop_rockets",
+          "out": "weapon/player/combat_shotgun_secondary_sticky_mastered",
+          "inherit": "weapon/zion/base/shotgun",
+          "initial_ammo": "ammo/player/combat_shotgun_sticky_shells_mastered",
+          "valid_ammos": [
+            "ammo/player/combat_shotgun_shells",
+            "ammo/player/combat_shotgun_sticky_shells_mastered"
+          ],
+          "subweb_normal": "eternal_combat_shotgun_sticky",
+          "weapon_fx": "fx/weapons/combatshotgun/combatshotgun_poprocket_1st",
+          "third_person_fx": "fx/weapons/combatshotgun/combatshotgun_3rd",
+          "reticle": "weaponreticle/combat_shotgun_sticky_mastered",
+          "extra_fields": {
+            "initialBurstMode": "BURSTMODE_SEMI",
+            "burstInfo": {
+              "burstInfo[0]": {
+                "canInterruptBurst": true
+              },
+              "burstInfo[1]": {
+                "canInterruptBurst": true
+              }
+            },
+            "forbidZoomIfCannotCharge": false,
+            "scaleShootAnimToFiringInterval": true,
+            "firingInterval": 200,
+            "otherFireModeFiringInterval": 400,
+            "triggerMode": "WEAPONTRIGGERMODE_SECONDARY_HOLD_PRIMARY_PRESS",
+            "usePrimaryFireButton": true,
+            "chargeInfo": {
+              "chargeTimeMS": 20,
+              "dischargeTimeoutMS": 0,
+              "dischargePercentPerShot": 0,
+              "fullyChargedSound": null,
+              "chargeItems": {
+                "item[0]": {
+                  "intervalSound": null
+                }
+              }
+            },
+            "heatInfo": {
+              "maxHeatPercent": 1,
+              "heatIncrement": 0.205,
+              "heatDecrement": 0.06,
+              "glowIncrement": 0.205,
+              "coolingDelayMS": 650,
+              "overheatDelayMS": 2000,
+              "coolDuringOverheatDelay": false,
+              "showHeatBar": true
+            },
+            "ironSightZoom": {
+              "zoomTime": 120,
+              "zoomedFOV": 80,
+              "zoomedHandsFOV": 55,
+              "hasBlendedZoom": true
+            },
+            "zoomMode": "ZOOM_WEAPON_NO_HANDANIM",
+            "meleeProjectile": "projectile/player/coop/directional_melee",
+            "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill",
+            "meleeSprintProjectile": null
+          }
+        },
+        {
+          "source": "weapon/player/shotgun_secondary_full_auto",
+          "out": "weapon/player/combat_shotgun_secondary_fullauto",
+          "inherit": "weapon/zion/base/shotgun",
+          "initial_ammo": "ammo/player/combat_shotgun_fullauto_shells",
+          "valid_ammos": [
+            "ammo/player/combat_shotgun_shells",
+            "ammo/player/combat_shotgun_fullauto_shells"
+          ],
+          "subweb_normal": "eternal_combat_shotgun_fullauto",
+          "weapon_fx": "fx/weapons/combatshotgun/combatshotgun_trippleburst_1st",
+          "third_person_fx": "fx/weapons/combatshotgun/combatshotgun_tripleburst_3rd",
+          "reticle": "weaponreticle/combat_shotgun_fullauto",
+          "extra_fields": {
+            "initialBurstMode": "BURSTMODE_FULLAUTO",
+            "firingInterval": 160,
+            "otherFireModeFiringInterval": 300,
+            "movementSpeedScaleZoomed": 0.8,
+            "triggerMode": "WEAPONTRIGGERMODE_SECONDARY_HOLD_PRIMARY_PRESS",
+            "usePrimaryFireButton": true,
+            "chargeInfo": {
+              "chargeTimeMS": 300,
+              "dischargeTimeoutMS": 300,
+              "dischargeFireMode": "WEAPONFIREMODE_SECONDARY",
+              "chargeAnimStateName": "charge",
+              "fullyChargedSound": "play_cs_full_auto_fullycharged"
+            },
+            "animatedSpinnyThing": {
+              "additiveAnim": "additive_barrel_rotation",
+              "minDegsPerSecond": 0,
+              "maxDegsPerSecond": 100000,
+              "perShotDegs": 120,
+              "perShotDegsPerSecond": 1100,
+              "degsPerSecondDecay": 480
+            },
+            "ironSightZoom": {
+              "zoomTime": 300,
+              "zoomedFOV": 82,
+              "zoomedHandsFOV": 70,
+              "hasBlendedZoom": true
+            },
+            "zoomMode": "ZOOM_WEAPON_NO_HANDANIM",
+            "zoomInSound": "play_cs_barrel_normal_in",
+            "zoomOutSound": "play_cs_barrel_normal_out",
+            "meleeProjectile": "projectile/player/coop/directional_melee",
+            "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill",
+            "meleeSprintProjectile": null
+          }
+        },
+        {
+          "source": "weapon/player/shotgun_secondary_full_auto",
+          "out": "weapon/player/combat_shotgun_secondary_fullauto_mastered",
+          "inherit": "weapon/zion/base/shotgun",
+          "initial_ammo": "ammo/player/combat_shotgun_fullauto_shells",
+          "valid_ammos": [
+            "ammo/player/combat_shotgun_shells",
+            "ammo/player/combat_shotgun_fullauto_shells"
+          ],
+          "subweb_normal": "eternal_combat_shotgun_fullauto",
+          "weapon_fx": "fx/weapons/combatshotgun/combatshotgun_trippleburst_1st",
+          "third_person_fx": "fx/weapons/combatshotgun/combatshotgun_tripleburst_3rd",
+          "reticle": "weaponreticle/combat_shotgun_fullauto",
+          "extra_fields": {
+            "initialBurstMode": "BURSTMODE_FULLAUTO",
+            "firingInterval": 160,
+            "otherFireModeFiringInterval": 200,
+            "movementSpeedScaleZoomed": 1.0,
+            "triggerMode": "WEAPONTRIGGERMODE_SECONDARY_HOLD_PRIMARY_PRESS",
+            "usePrimaryFireButton": true,
+            "chargeInfo": {
+              "chargeTimeMS": 200,
+              "dischargeTimeoutMS": 200,
+              "dischargeFireMode": "WEAPONFIREMODE_SECONDARY",
+              "chargeAnimStateName": "charge",
+              "fullyChargedSound": "play_cs_full_auto_fullycharged"
+            },
+            "animatedSpinnyThing": {
+              "additiveAnim": "additive_barrel_rotation",
+              "minDegsPerSecond": 0,
+              "maxDegsPerSecond": 100000,
+              "perShotDegs": 120,
+              "perShotDegsPerSecond": 1440,
+              "degsPerSecondDecay": 480
+            },
+            "ironSightZoom": {
+              "zoomTime": 200,
+              "zoomedFOV": 82,
+              "zoomedHandsFOV": 70,
+              "hasBlendedZoom": true
+            },
+            "zoomMode": "ZOOM_WEAPON_NO_HANDANIM",
+            "zoomInSound": "play_cs_barrel_fast_in",
+            "zoomOutSound": "play_cs_barrel_fast_out",
+            "meleeProjectile": "projectile/player/coop/directional_melee",
+            "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill",
+            "meleeSprintProjectile": null
+          }
+        }
+      ]
+    },
+    "variant_overrides": {
+      "base": {
+        "out": "weapon/player/combat_shotgun",
+        "secondary_weapon": null,
+        "primary_ammo": "ammo/player/combat_shotgun_shells",
+        "valid_ammos": [
+          "ammo/player/combat_shotgun_shells"
+        ],
+        "subweb_normal": "eternal_combat_shotgun_base",
+        "reticle": "weaponreticle/mp/shotgun_base",
+        "extra_fields": {
+          "firingInterval": 850,
+          "zoomMode": "ZOOM_NONE",
+          "meleeProjectile": "projectile/player/coop/directional_melee",
+          "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill"
+        }
+      },
+      "pop_rocket": {
+        "out": "weapon/player/combat_shotgun_sticky",
+        "secondary_weapon": "weapon/player/combat_shotgun_secondary_sticky",
+        "primary_ammo": "ammo/player/combat_shotgun_shells",
+        "valid_ammos": [
+          "ammo/player/combat_shotgun_shells",
+          "ammo/player/combat_shotgun_sticky_shells"
+        ],
+        "subweb_normal": "eternal_combat_shotgun_sticky",
+        "reticle": "weaponreticle/combat_shotgun_sticky",
+        "extra_fields": {
+          "firingInterval": 850,
+          "zoomMode": "ZOOM_NONE",
+          "meleeProjectile": "projectile/player/coop/directional_melee",
+          "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill"
+        }
+      },
+      "pop_rocket_mastered": {
+        "out": "weapon/player/combat_shotgun_sticky_mastered",
+        "secondary_weapon": "weapon/player/combat_shotgun_secondary_sticky_mastered",
+        "primary_ammo": "ammo/player/combat_shotgun_shells",
+        "valid_ammos": [
+          "ammo/player/combat_shotgun_shells",
+          "ammo/player/combat_shotgun_sticky_shells_mastered"
+        ],
+        "subweb_normal": "eternal_combat_shotgun_sticky",
+        "reticle": "weaponreticle/combat_shotgun_sticky_mastered",
+        "extra_fields": {
+          "firingInterval": 850,
+          "zoomMode": "ZOOM_NONE",
+          "meleeProjectile": "projectile/player/coop/directional_melee",
+          "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill"
+        }
+      },
+      "secondary_full_auto": {
+        "out": "weapon/player/combat_shotgun_fullauto",
+        "secondary_weapon": "weapon/player/combat_shotgun_secondary_fullauto",
+        "primary_ammo": "ammo/player/combat_shotgun_shells",
+        "valid_ammos": [
+          "ammo/player/combat_shotgun_shells",
+          "ammo/player/combat_shotgun_fullauto_shells"
+        ],
+        "subweb_normal": "eternal_combat_shotgun_fullauto",
+        "reticle": "weaponreticle/combat_shotgun_fullauto",
+        "extra_fields": {
+          "firingInterval": 850,
+          "movementSpeedScaleZoomed": 0.8,
+          "zoomMode": "ZOOM_NONE",
+          "meleeProjectile": "projectile/player/coop/directional_melee",
+          "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill"
+        }
+      },
+      "secondary_full_auto_mastered": {
+        "out": "weapon/player/combat_shotgun_fullauto_mastered",
+        "secondary_weapon": "weapon/player/combat_shotgun_secondary_fullauto_mastered",
+        "primary_ammo": "ammo/player/combat_shotgun_shells",
+        "valid_ammos": [
+          "ammo/player/combat_shotgun_shells",
+          "ammo/player/combat_shotgun_fullauto_shells"
+        ],
+        "subweb_normal": "eternal_combat_shotgun_fullauto",
+        "reticle": "weaponreticle/combat_shotgun_fullauto",
+        "extra_fields": {
+          "firingInterval": 850,
+          "zoomMode": "ZOOM_NONE",
+          "meleeProjectile": "projectile/player/coop/directional_melee",
+          "meleeOneHitKillProjectile": "projectile/player/coop/directional_melee_one_hit_kill"
+        }
+      }
+    },
+    "pickups": [
+      {
+        "weapon_decl": "weapon/player/combat_shotgun",
+        "model": "objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+        "arcade_model": "objects/weapons/combat_shotgun/combatshotgun_pickup_arcade.lwo",
+        "arcade_pickup_static": "coop/pickup/combat_shotgun_arcade_one_use",
+        "arcade_pickup_drop": "coop/pickup/combat_shotgun_arcade_drop",
+        "arcade_fx": "fx/coop/pickup/bfg_pickup",
+        "propitem": "weapon/coop/combat_shotgun",
+        "pickup_static": "coop/pickup/combat_shotgun_one_use",
+        "pickup_drop": "coop/pickup/combat_shotgun_drop",
+        "spawner": "snapmaps/pickups/weapons/combat_shotgun",
+        "toybox": "weapons/combat_shotgun",
+        "display_name_key": "eternal_cs_base_name",
+        "description_key": "eternal_cs_base_desc",
+        "placeable": true,
+        "sort_priority": 500,
+        "preview_source_image": "textures/swf_images/hud/weapon_icon/weaponicon_shotgun.png"
+      },
+      {
+        "weapon_decl": "weapon/player/combat_shotgun_sticky",
+        "model": "objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+        "propitem": "weapon/coop/combat_shotgun_sticky",
+        "pickup_static": "coop/pickup/combat_shotgun_sticky_one_use",
+        "pickup_drop": "coop/pickup/combat_shotgun_sticky_drop",
+        "spawner": "snapmaps/pickups/weapons/combat_shotgun_sticky",
+        "toybox": "weapons/combat_shotgun_sticky",
+        "display_name_key": "eternal_cs_sticky_name",
+        "description_key": "eternal_cs_sticky_desc",
+        "placeable": false,
+        "sort_priority": 501,
+        "preview_source_image": "textures/guis/icons/perks/weapons/weapon_shotgun/mod2/icon_mod_stickybomb.png"
+      },
+      {
+        "weapon_decl": "weapon/player/combat_shotgun_sticky_mastered",
+        "model": "objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+        "propitem": "weapon/coop/combat_shotgun_sticky_mastered",
+        "pickup_static": "coop/pickup/combat_shotgun_sticky_mastered_one_use",
+        "pickup_drop": "coop/pickup/combat_shotgun_sticky_mastered_drop",
+        "spawner": "snapmaps/pickups/weapons/combat_shotgun_sticky_mastered",
+        "toybox": "weapons/combat_shotgun_sticky_mastered",
+        "display_name_key": "eternal_cs_sticky_mastered_name",
+        "description_key": "eternal_cs_sticky_mastered_desc",
+        "placeable": false,
+        "sort_priority": 502,
+        "preview_source_image": "textures/swf_images/dossier/arsenal/mastery_cards/shotgun_5spots.png"
+      },
+      {
+        "weapon_decl": "weapon/player/combat_shotgun_fullauto",
+        "model": "objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+        "propitem": "weapon/coop/combat_shotgun_fullauto",
+        "pickup_static": "coop/pickup/combat_shotgun_fullauto_one_use",
+        "pickup_drop": "coop/pickup/combat_shotgun_fullauto_drop",
+        "spawner": "snapmaps/pickups/weapons/combat_shotgun_fullauto",
+        "toybox": "weapons/combat_shotgun_fullauto",
+        "display_name_key": "eternal_cs_fullauto_name",
+        "description_key": "eternal_cs_fullauto_desc",
+        "placeable": false,
+        "sort_priority": 503,
+        "preview_source_image": "textures/guis/icons/perks/weapons/weapon_shotgun/mod1/icon_mod_fullauto.png"
+      },
+      {
+        "weapon_decl": "weapon/player/combat_shotgun_fullauto_mastered",
+        "model": "objects/weapons/combat_shotgun/combatshotgun_pickup.lwo",
+        "propitem": "weapon/coop/combat_shotgun_fullauto_mastered",
+        "pickup_static": "coop/pickup/combat_shotgun_fullauto_mastered_one_use",
+        "pickup_drop": "coop/pickup/combat_shotgun_fullauto_mastered_drop",
+        "spawner": "snapmaps/pickups/weapons/combat_shotgun_fullauto_mastered",
+        "toybox": "weapons/combat_shotgun_fullauto_mastered",
+        "display_name_key": "eternal_cs_fullauto_mastered_name",
+        "description_key": "eternal_cs_fullauto_mastered_desc",
+        "placeable": false,
+        "sort_priority": 504,
+        "preview_source_image": "textures/swf_images/dossier/arsenal/mastery_cards/shotgun_salvo.png"
+      }
+    ],
+    "hud": {
+      "icons": [
+        {
+          "name": "reticle/arc",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_top.png"
+        },
+        {
+          "name": "reticle/arc_glow",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_glow.png"
+        },
+        {
+          "name": "reticle/arc_mastered",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_mastered_top.png"
+        },
+        {
+          "name": "reticle/arc_mastered_glow",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_mastered_glow.png"
+        },
+        {
+          "name": "reticle/pin",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_pin_top.png"
+        },
+        {
+          "name": "reticle/pin_glow",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_circle_pin_glow.png"
+        },
+        {
+          "name": "reticle/chevron",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_ammo_top.png"
+        },
+        {
+          "name": "reticle/chevron_glow",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_sticky_ammo_glow.png"
+        },
+        {
+          "name": "reticle/barrel",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_fullauto_circle_top.png"
+        },
+        {
+          "name": "reticle/barrel_glow",
+          "source_image": "textures/swf_images/reticles/combat_shotgun/ret_combatshotgun_fullauto_circle_glow.png"
+        }
+      ],
+      "reticles": [
+        {
+          "name": "weaponreticle/combat_shotgun_sticky",
+          "style": "RETICLE_STYLE_MP_COMBAT_SHOTGUN",
+          "show_while_zoomed": true,
+          "show_heat": true
+        },
+        {
+          "name": "weaponreticle/combat_shotgun_sticky_mastered",
+          "style": "RETICLE_STYLE_MP_COMBAT_SHOTGUN",
+          "show_while_zoomed": true,
+          "show_heat": true
+        },
+        {
+          "name": "weaponreticle/combat_shotgun_fullauto",
+          "style": "RETICLE_STYLE_MP_COMBAT_SHOTGUN",
+          "show_while_zoomed": true,
+          "show_charge": true
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "libraries": ["doomforge/eternal/lua/weapon_hud.lua"],
+    "folder": "doomforge/weapons/combat-shotgun/lua"
+  }
+}

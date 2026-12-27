@@ -1,0 +1,211 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "eternal-shield-soldier",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "shield_soldier.lua": "mod/shield_soldier.lua"
+  },
+  "library": [
+    "shield_soldier_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua",
+    "eternal_shield_combat.lua"
+  ],
+  "positionings": "shield_soldier_positionings.lua",
+  "generated": [
+    "shotguncombat.lua",
+    "shield_soldier_attackgraph.lua",
+    "shield_soldier_positioning.lua",
+    "shield_soldier_component.lua",
+    "ai_tokens.lua",
+    "shield_soldier_damagestates.lua",
+    "shield_soldier_tags.lua",
+    "shield_soldier_fk.lua",
+    "shield_soldier_web.lua",
+    "shield_soldier_entity.lua",
+    "shield_soldier_behavior.lua",
+    "ai_monster_types.lua",
+    "shield_soldier_positionings.lua",
+    "shield_soldier_positionawareness.lua",
+    "shield_soldier_shield.lua",
+    "shield_soldier_hits_player_power_direct.lua",
+    "shield_soldier_hits_weapon_plasmagun.lua",
+    "shield_soldier_hits_mod_plasmagun_heatblast.lua",
+    "shield_soldier_hits_mod_plasmagun_microwavebeam.lua",
+    "shield_soldier_hits_mastery_plasmagun_heatblast.lua"
+  ],
+  "sources": [
+    {
+      "output": "shotguncombat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/shotguncombat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES",
+      "behavior": "shield_soldier_behavior.lua"
+    },
+    {
+      "output": "shield_soldier_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/soldier_shield.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "shield_soldier_positioning.lua",
+      "candidates": [
+        "aipositioningparms/soldier_shield/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "shield_soldier_component.lua",
+      "candidates": [
+        "aicomponent_shield/soldier_shield.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/soldier_shield.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_paingraph.lua",
+      "candidates": [
+        "aipaingraph/soldier_blaster.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/soldier_shield/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_entity.lua",
+      "candidates": [
+        "entitydef/ai/fodder/soldier_shield.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "shield_soldier_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/soldier_shield/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.damageBehaviors.hideMeshesOnDeath",
+        "edit.damageBehaviors.hideEquipSlotItemsOnDeath",
+        "edit.damageBehaviors.breakConstraintsOnDeath",
+        "edit.soundInfo.soundHooks"
+      ]
+    },
+    {
+      "output": "shield_soldier_shield.lua",
+      "candidates": [
+        "entitydef/ai/fodder/soldier/shield_proto.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.clipModelInfo.size",
+        "edit.clipModelInfo.offset",
+        "edit.startingHealth",
+        "edit.damageScales",
+        "edit.passthroughPains",
+        "edit.disableFromEMP",
+        "edit.ignoreDamageFromOwner"
+      ]
+    },
+    {
+      "output": "shield_soldier_hits_player_power_direct.lua",
+      "candidates": [
+        "aidamagedeclcollection/player_power_direct.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_hits_weapon_plasmagun.lua",
+      "candidates": [
+        "aidamagedeclcollection/weapon_plasmagun.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_hits_mod_plasmagun_heatblast.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_plasmagun_heatblast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_hits_mod_plasmagun_microwavebeam.lua",
+      "candidates": [
+        "aidamagedeclcollection/mod_plasmagun_microwavebeam.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "shield_soldier_hits_mastery_plasmagun_heatblast.lua",
+      "candidates": [
+        "aidamagedeclcollection/mastery_plasmagun_heatblast.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    }
+  ],
+  "tags": {
+    "output": "shield_soldier_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/soldier_shield/base/soldier_shield.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "shield_soldier_fk.lua",
+    "candidates": [
+      "fkgraph/soldier_shield.decl"
+    ]
+  },
+  "web": {
+    "output": "shield_soldier_web.lua",
+    "root": "animweb/characters/monsters/soldier_blaster",
+    "candidates": [
+      "animweb/animweb/characters/monsters/soldier_blaster.decl"
+    ]
+  }
+}

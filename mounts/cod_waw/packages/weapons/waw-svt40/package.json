@@ -1,0 +1,67 @@
+{
+  "schema": "doomforge.package.v1",
+  "kind": "weapon",
+  "id": "waw-svt40",
+  "name": "SVT-40",
+  "description": "Ten-round Soviet semi-automatic battle rifle for fast, accurate medium-range fire.",
+  "source": {
+    "game": "codwaw",
+    "language": "english",
+    "load": [
+      "common"
+    ],
+    "zone": "ber3b",
+    "patches": [],
+    "weapon": "svt40",
+    "variants": [],
+    "hands": "viewmodel_rus_guard_arms"
+  },
+  "target": {
+    "game": "doom-2016",
+    "mod": "cod-waw-weapons",
+    "variants": {
+      "svt40": {
+        "tile": "svt40",
+        "title": "SVT-40"
+      }
+    }
+  },
+  "facets": {
+    "identity": {
+      "status": "ported",
+      "provider": "emit"
+    },
+    "view_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "world_model": {
+      "status": "ported",
+      "provider": "xmodel"
+    },
+    "motion": {
+      "status": "ported",
+      "provider": "xanim"
+    },
+    "fire_modes": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "projectiles": {
+      "status": "ported",
+      "provider": "weapon-decls"
+    },
+    "voice": {
+      "status": "ported",
+      "provider": "sound"
+    },
+    "hud": {
+      "status": "ported",
+      "provider": "magazine"
+    },
+    "pickup": {
+      "status": "ported",
+      "provider": "pickup-chain"
+    }
+  }
+}

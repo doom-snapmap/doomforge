@@ -1,0 +1,223 @@
+{
+  "schema": "doomforge.brain-description.v1",
+  "demon": "marauder",
+  "note": "The campaign combat graph, actor, shield component and summoned actor.",
+  "decls_cache": "cache:eternal_decls",
+  "entry": {
+    "marauder.lua": "mod/marauder.lua"
+  },
+  "library": [
+    "marauder_brain.lua",
+    "eternal_guard.lua",
+    "eternal_guard_queries.lua",
+    "eternal_summon.lua"
+  ],
+  "generated": [
+    "marauder_combat.lua",
+    "marauder_attackgraph.lua",
+    "marauder_positioning.lua",
+    "marauder_component.lua",
+    "ai_tokens.lua",
+    "marauder_damagestates.lua",
+    "marauder_behavior.lua",
+    "ai_monster_types.lua",
+    "marauder_tags.lua",
+    "marauder_fk.lua",
+    "marauder_web.lua",
+    "marauder_positionings.lua",
+    "marauder_entity.lua",
+    "marauder_positionawareness.lua",
+    "marauder_wolf_combat.lua",
+    "marauder_wolf_attackgraph.lua",
+    "marauder_axe.lua",
+    "marauder_shotgun.lua",
+    "marauder_shield_large.lua",
+    "marauder_shield_deflect.lua",
+    "marauder_wolf_behavior.lua"
+  ],
+  "sources": [
+    {
+      "output": "marauder_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/marauder.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "marauder_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/marauder.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "marauder_positioning.lua",
+      "candidates": [
+        "aipositioningparms/marauder/default.decl"
+      ],
+      "mode": "raw",
+      "rules": "POSITIONING_UNIT_RULES"
+    },
+    {
+      "output": "marauder_component.lua",
+      "candidates": [
+        "aicomponent_shield/marauder.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "marauder_damagestates.lua",
+      "candidates": [
+        "aidamagestategraph/monsters/marauder.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "ai_tokens.lua",
+      "candidates": [
+        "aiglobalsettings/default.decl"
+      ],
+      "mode": "tokens",
+      "rules": null
+    },
+    {
+      "output": "marauder_behavior.lua",
+      "candidates": [
+        "aibehavior/behaviors/marauder/default.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.weaponUseBehaviors.recoilAnimAlias",
+        "edit.animation.aliasRemappings",
+        "edit.customInfo.friendlyToSpawn",
+        "edit.damageBehaviors.damageMitigationInfo",
+        "edit.damageBehaviors.hideMeshesOnDeath",
+        "edit.damageBehaviors.hideEquipSlotItemsOnDeath",
+        "edit.damageBehaviors.breakConstraintsOnDeath",
+        "edit.dodging.namedBounds"
+      ]
+    },
+    {
+      "output": "marauder_entity.lua",
+      "candidates": [
+        "entitydef/ai/superheavy/marauder.decl"
+      ],
+      "mode": "keys",
+      "rules": null,
+      "keys": [
+        "edit.actorConstants.footstepEffectTable",
+        "edit.actorConstants.footstepEffectTable_Sprint",
+        "edit.actorConstants.footstepEffectTable_SlowWalk",
+        "edit.aiEditable.spawnSettings.entranceAnimPath"
+      ]
+    },
+    {
+      "output": "marauder_positionawareness.lua",
+      "candidates": [
+        "aicomponent_positionawareness/aicomponent/positionawareness/marauder/base.decl"
+      ],
+      "mode": "raw",
+      "rules": null
+    },
+    {
+      "output": "marauder_wolf_combat.lua",
+      "candidates": [
+        "aifsmmanager/states/aitypes/wolf_combat.decl"
+      ],
+      "mode": "fsm",
+      "rules": "FSM_UNIT_RULES"
+    },
+    {
+      "output": "marauder_wolf_attackgraph.lua",
+      "candidates": [
+        "attackgraph/ai/marauder_wolf.decl"
+      ],
+      "mode": "raw",
+      "rules": "ATTACKGRAPH_UNIT_RULES"
+    },
+    {
+      "output": "marauder_shotgun.lua",
+      "mode": "keys",
+      "rules": null,
+      "candidates": [
+        "weapon/weapon/ai/marauder/shotgun.decl"
+      ],
+      "keys": [
+        "edit.spreadParams.spread"
+      ]
+    },
+    {
+      "output": "marauder_axe.lua",
+      "mode": "keys",
+      "rules": null,
+      "candidates": [
+        "projectile/projectile/ai/marauder/axe.decl"
+      ],
+      "keys": [
+        "edit.notHitscanInfo.speed",
+        "edit.notHitscanInfo.physicsProperties.motionProperties.gravityFactor"
+      ]
+    },
+    {
+      "output": "marauder_shield_large.lua",
+      "mode": "keys",
+      "rules": null,
+      "candidates": [
+        "entitydef/ai/superheavy/marauder/shield_large_b.decl"
+      ],
+      "keys": [
+        "edit.impactMappings",
+        "edit.clipModelInfo.size",
+        "edit.clipModelInfo.offset"
+      ]
+    },
+    {
+      "output": "marauder_shield_deflect.lua",
+      "mode": "keys",
+      "rules": null,
+      "candidates": [
+        "entitydef/ai/superheavy/marauder/shield_medium.decl"
+      ],
+      "keys": [
+        "edit.clipModelInfo.size",
+        "edit.clipModelInfo.offset"
+      ]
+    },
+    {
+      "output": "marauder_wolf_behavior.lua",
+      "mode": "keys",
+      "rules": null,
+      "candidates": [
+        "aibehavior/behaviors/marauder_wolf/default.decl"
+      ],
+      "keys": [
+        "edit.soundInfo.soundHooks"
+      ]
+    }
+  ],
+  "tags": {
+    "output": "marauder_tags.lua",
+    "candidates": [
+      "md6def/md6def/characters/monsters/marauder/base/marauder.md6.decl"
+    ]
+  },
+  "fk": {
+    "output": "marauder_fk.lua",
+    "candidates": [
+      "fkgraph/marauder.decl"
+    ]
+  },
+  "web": {
+    "output": "marauder_web.lua",
+    "root": "animweb/characters/monsters/marauder",
+    "candidates": [
+      "animweb/animweb/characters/monsters/marauder.decl"
+    ]
+  },
+  "positionings": "marauder_positionings.lua"
+}

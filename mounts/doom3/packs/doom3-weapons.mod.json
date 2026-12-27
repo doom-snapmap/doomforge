@@ -1,0 +1,32 @@
+{
+  "schema": "doomforge.mod.v1",
+  "id": "doom3-weapons",
+  "name": "DOOM 3 Weapons",
+  "player_skins": [
+    {
+      "id": "doom3_marine",
+      "name": "DOOM 3 Marine",
+      "description": "UAC Mars City marine armor and bare arms from DOOM 3.",
+      "first_person": "meshes/skins/doom3_marine/fp_hands.md6",
+      "third_person": "entities/skins/doom3_marine/tp_body",
+      "fallback": "default"
+    }
+  ],
+  "packages": [
+    "doom3-fists",
+    "doom3-flashlight",
+    "doom3-pistol",
+    "doom3-shotgun",
+    "doom3-machinegun",
+    "doom3-chaingun",
+    "doom3-handgrenade",
+    "doom3-plasmagun",
+    "doom3-rocketlauncher",
+    "doom3-bfg",
+    "doom3-chainsaw",
+    "doom3-soulcube",
+    "doom3-shotgun-double",
+    "doom3-grabber",
+    "doom3-artifact"
+  ]
+}

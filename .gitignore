@@ -5,6 +5,13 @@ tests/obj/
 .worktrees/
 .local/
 
+# Local agent state and Python bytecode
+.claude/
+.codex/
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # Editor, OS, and compiled artifacts
 *.exe
 *.dll
