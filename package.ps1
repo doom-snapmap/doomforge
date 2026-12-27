@@ -40,6 +40,27 @@ Copy-Item -LiteralPath $wvSrc -Destination (Join-Path $OutDir "WebView2Loader.dl
 Copy-Item -LiteralPath (Join-Path $here "LICENSE") -Destination (Join-Path $OutDir "LICENSE") -Force
 Copy-Item -LiteralPath (Join-Path $here "README.md") -Destination (Join-Path $OutDir "README.md") -Force
 
+# 1b. Desktop IDE web assets and shared studio.css theme tokens
+$uiWebSrc = Join-Path $here "src\ui\web"
+$uiWebDst = Join-Path $OutDir "ui\web"
+$uiSharedDst = Join-Path $OutDir "ui\shared"
+New-Item -ItemType Directory -Force $uiWebDst | Out-Null
+New-Item -ItemType Directory -Force $uiSharedDst | Out-Null
+$allowedUiExts = @(".html", ".css", ".js")
+Get-ChildItem -LiteralPath $uiWebSrc -Recurse -File | Where-Object {
+    $allowedUiExts -contains $_.Extension.ToLowerInvariant()
+} | ForEach-Object {
+    $relUi = $_.FullName.Substring($uiWebSrc.Length + 1)
+    $dstFile = Join-Path $uiWebDst $relUi
+    $dstParent = Split-Path -Parent $dstFile
+    if (-not (Test-Path -LiteralPath $dstParent)) {
+        New-Item -ItemType Directory -Force $dstParent | Out-Null
+    }
+    Copy-Item -LiteralPath $_.FullName -Destination $dstFile -Force
+}
+Copy-Item -LiteralPath (Join-Path $here "third_party\snapmap-plus\src\ui\webview\studio.css") `
+    -Destination (Join-Path $uiSharedDst "studio.css") -Force
+
 # 2. Pure-Python Blender 4.2-5.3+ Extension ZIP (explicit forward slashes, zero __pycache__/.pyc)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

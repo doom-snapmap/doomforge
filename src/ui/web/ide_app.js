@@ -2114,8 +2114,10 @@
 
         byId('menuBtnFile').click();
         if (byId('menu-file').hidden) throw new Error('File menu popup did not open');
+        var undoResP = waitForKind('undoRedoResult', 5000);
         var undoLoadP = waitForKind('fileLoaded', 5000);
         byId('menuFileUndo').click();
+        await undoResP;
         var undoneMsg = await undoLoadP;
         var restoredExact = (undoneMsg.content === originalText);
         await waitFrames(10);

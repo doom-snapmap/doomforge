@@ -39,8 +39,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File package.ps1
 
 ### 2. Launch the Desktop IDE
 
+Double-click `doomforge.exe` in File Explorer (or drag a mod folder / `mod.json` onto it), or run from a terminal:
+
 ```powershell
-.\build\doomforge.exe ui
+.\build\doomforge.exe
+.\build\doomforge.exe C:\Users\<you>\AppData\Local\snapmap-plus\mods\my-mod
 .\build\doomforge.exe ui C:\Users\<you>\AppData\Local\snapmap-plus\mods\my-mod
 ```
 

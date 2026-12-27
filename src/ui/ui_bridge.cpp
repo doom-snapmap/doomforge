@@ -2757,6 +2757,7 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         df_ui_post_json(app, jw.buf);
 
         if (ok) {
+            app->pending_bus_events.clear();
             if (cmd == "createFile") {
                 DfJWriter tjw;
                 tjw.raw("{\"kind\":\"projectTreeUpdated\",");
@@ -2820,6 +2821,7 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         df_ui_post_json(app, jw.buf);
 
         if (ok) {
+            app->pending_bus_events.clear();
             send_file_loaded(app, rel_slash);
         }
         return;
@@ -2859,6 +2861,7 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         df_ui_post_json(app, jw.buf);
 
         if (ok) {
+            app->pending_bus_events.clear();
             DfJWriter tjw;
             tjw.raw("{\"kind\":\"projectTreeUpdated\",");
             append_project_snapshot_fields(app, tjw);

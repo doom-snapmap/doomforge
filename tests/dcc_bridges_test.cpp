@@ -458,6 +458,8 @@ static void test_portable_packager(const std::string &repo_root, const std::stri
     CHECK(file_exists_ascii(dist_out + "\\WebView2Loader.dll"), "packaged WebView2Loader.dll exists");
     CHECK(file_exists_ascii(dist_out + "\\LICENSE"), "packaged LICENSE exists");
     CHECK(file_exists_ascii(dist_out + "\\README.md"), "packaged README.md exists");
+    CHECK(file_exists_ascii(dist_out + "\\ui\\web\\index.html"), "packaged ui\\web\\index.html exists");
+    CHECK(file_exists_ascii(dist_out + "\\ui\\shared\\studio.css"), "packaged ui\\shared\\studio.css exists");
 
     /* Inspect io_snapmap_studio.zip central directory */
     std::string zip_path = dist_out + "\\integrations\\blender\\io_snapmap_studio.zip";

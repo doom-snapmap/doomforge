@@ -114,6 +114,15 @@ static bool resolve_repo_asset_dirs(DfUiApp *app)
                 app->shared_webview_dir = sp_web;
                 return true;
             }
+            std::string pkg_web = df_ui_join_path(root, "ui\\web");
+            std::string pkg_shared = df_ui_join_path(root, "ui\\shared");
+            if (df_ui_file_exists(df_ui_join_path(pkg_web, "index.html")) &&
+                df_ui_file_exists(df_ui_join_path(pkg_shared, "studio.css"))) {
+                app->repo_root = root;
+                app->ui_web_dir = pkg_web;
+                app->shared_webview_dir = pkg_shared;
+                return true;
+            }
             cur = parent_dir_wide(cur);
         }
     }
@@ -668,6 +677,13 @@ void df_ui_request_screenshot(DfUiApp *app, const std::string &out_png_path, boo
     }
 }
 
+static void maybe_show_startup_error(bool headless_smoke, const char *msg)
+{
+    if (!headless_smoke && GetConsoleWindow() == nullptr && msg && msg[0]) {
+        MessageBoxA(nullptr, msg, "Doomforge", MB_OK | MB_ICONERROR);
+    }
+}
+
 extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
 {
     enable_per_monitor_dpi_v2();
@@ -675,6 +691,49 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
     DfUiApp app;
     if (opts) app.opts = *opts;
     app.headless_smoke = (app.opts.headless_smoke != 0);
+    if (!app.headless_smoke) {
+        char smoke_env[16] = {0};
+        if (GetEnvironmentVariableA("DOOMFORGE_HEADLESS_SMOKE", smoke_env, sizeof(smoke_env)) > 0 &&
+            smoke_env[0] == '1') {
+            app.headless_smoke = true;
+            app.opts.headless_smoke = 1;
+        }
+    }
+    std::string env_dump_path;
+    if (!app.opts.headless_dump_json_path || !app.opts.headless_dump_json_path[0]) {
+        char dump_env[1400] = {0};
+        if (GetEnvironmentVariableA("DOOMFORGE_HEADLESS_DUMP", dump_env, sizeof(dump_env)) > 0 && dump_env[0]) {
+            env_dump_path = dump_env;
+            app.opts.headless_dump_json_path = env_dump_path.c_str();
+        }
+    }
+    std::string normalized_mod_dir;
+    if (app.opts.mod_dir && app.opts.mod_dir[0]) {
+        std::string raw_mod = app.opts.mod_dir;
+        size_t sep = raw_mod.find_last_of("\\/");
+        std::string leaf = (sep == std::string::npos) ? raw_mod : raw_mod.substr(sep + 1);
+        if (_stricmp(leaf.c_str(), "mod.json") == 0 && df_ui_file_exists(raw_mod)) {
+            if (sep == std::string::npos) {
+                normalized_mod_dir = ".";
+            } else if (sep == 2 && raw_mod[1] == ':') {
+                normalized_mod_dir = raw_mod.substr(0, 3);
+            } else {
+                normalized_mod_dir = (sep == 0) ? raw_mod.substr(0, 1) : raw_mod.substr(0, sep);
+            }
+            app.opts.mod_dir = normalized_mod_dir.c_str();
+        }
+    }
+    if (!app.headless_smoke) {
+        HANDLE h_out = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD con_pids[2] = {0, 0};
+        if (h_out && h_out != INVALID_HANDLE_VALUE &&
+            GetFileType(h_out) == FILE_TYPE_CHAR &&
+            GetConsoleProcessList(con_pids, 2) == 1) {
+            HWND con_hwnd = GetConsoleWindow();
+            if (con_hwnd) ShowWindow(con_hwnd, SW_HIDE);
+            FreeConsole();
+        }
+    }
     app.current_theme = (app.opts.theme && _stricmp(app.opts.theme, "light") == 0) ? "light" : "dark";
     app.boot_tick_ms = GetTickCount64();
 
@@ -689,25 +748,28 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
     }
 
     if (!resolve_repo_asset_dirs(&app)) {
-        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_ASSETS_NOT_FOUND", "", 0,
-                    "Could not locate src/ui/web/index.html or third_party/snapmap-plus/src/ui/webview/studio.css.");
+        const char *msg = "Could not locate UI assets (src/ui/web/index.html or ui/web/index.html).";
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_ASSETS_NOT_FOUND", "", 0, msg);
+        maybe_show_startup_error(app.headless_smoke, msg);
         return 0;
     }
 
     std::string loader_path;
     HMODULE wv_loader = load_webview2_loader_dll(app.repo_root, loader_path);
     if (!wv_loader) {
-        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_WEBVIEW2_LOADER_MISSING", "", 0,
-                    "Could not load WebView2Loader.dll via LoadLibraryW.");
+        const char *msg = "Could not load WebView2Loader.dll via LoadLibraryW.";
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_WEBVIEW2_LOADER_MISSING", "", 0, msg);
+        maybe_show_startup_error(app.headless_smoke, msg);
         return 0;
     }
 
     auto create_env_fn = reinterpret_cast<PFN_CreateCoreWebView2EnvironmentWithOptions>(
         GetProcAddress(wv_loader, "CreateCoreWebView2EnvironmentWithOptions"));
     if (!create_env_fn) {
+        const char *msg = "CreateCoreWebView2EnvironmentWithOptions export missing in WebView2Loader.dll.";
         FreeLibrary(wv_loader);
-        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_WEBVIEW2_ENTRY_MISSING", loader_path.c_str(), 0,
-                    "CreateCoreWebView2EnvironmentWithOptions export missing in WebView2Loader.dll.");
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_WEBVIEW2_ENTRY_MISSING", loader_path.c_str(), 0, msg);
+        maybe_show_startup_error(app.headless_smoke, msg);
         return 0;
     }
 
@@ -758,11 +820,12 @@ extern "C" int df_ui_run(const df_ui_opts_t *opts, df_diag_list_t *diags)
         nullptr, nullptr, GetModuleHandleW(nullptr), &app);
 
     if (!app.hwnd) {
+        const char *msg = "CreateWindowExW failed for Doomforge IDE window.";
         df_ui_bridge_shutdown(&app);
         if (uninit_com) CoUninitialize();
         FreeLibrary(wv_loader);
-        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_HWND_FAILED", "", 0,
-                    "CreateWindowExW failed for Doomforge IDE window.");
+        df_diag_add(diags, 0, DF_SEV_ERROR, "DF_UI_HWND_FAILED", "", 0, msg);
+        maybe_show_startup_error(app.headless_smoke, msg);
         return 0;
     }
 

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "ui/df_ui.h"
+#include "cli/df_cli.h"
 #include "core/df_core.h"
 #include "core/ipc/df_coedit_bus.h"
 
@@ -590,6 +591,60 @@ int main(int argc, char **argv)
               "Cold-launch No Mod Open verified Empty stage (0 tris), .win-controls, and WebGL2 orbit");
     }
     SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", nullptr);
+
+    /* -------------------------------------------------------------------------
+     * PASS 5: Explorer Zero-Arg & Drag-and-Drop CLI Entry (df_cli_run)
+     * ------------------------------------------------------------------------- */
+    SetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", nullptr);
+    SetEnvironmentVariableA("DOOMFORGE_HEADLESS_SMOKE", "1");
+    {
+        char exe_arg[] = "doomforge.exe";
+        std::string zero_dump = work_root + "\\receipt_zero_arg.json";
+        SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", "1");
+        SetEnvironmentVariableA("DOOMFORGE_HEADLESS_DUMP", zero_dump.c_str());
+        char *zero_argv[] = { exe_arg, nullptr };
+        int rc0 = df_cli_run(1, zero_argv);
+        CHECK(rc0 == 0, "df_cli_run(0 args) launched desktop IDE cleanly");
+        std::string r0 = read_str_file(zero_dump);
+        CHECK(r0.find("\"ok\":true") != std::string::npos &&
+              r0.find("\"emptyLaunch\":true") != std::string::npos,
+              "df_cli_run(0 args) verified empty launch receipt");
+        SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", nullptr);
+
+        std::string drop_dir_mod = work_root + "\\mod_drop_dir";
+        populate_light_fixture_mod(drop_dir_mod);
+        std::string dir_dump = work_root + "\\receipt_drop_dir.json";
+        SetEnvironmentVariableA("DOOMFORGE_HEADLESS_DUMP", dir_dump.c_str());
+        std::vector<char> dir_buf(drop_dir_mod.begin(), drop_dir_mod.end());
+        dir_buf.push_back('\0');
+        char *dir_argv[] = { exe_arg, dir_buf.data(), nullptr };
+        int rc_dir = df_cli_run(2, dir_argv);
+        CHECK(rc_dir == 0, "df_cli_run(<mod-dir>) launched desktop IDE cleanly");
+        std::string r_dir = read_str_file(dir_dump);
+        CHECK(r_dir.find("\"ok\":true") != std::string::npos &&
+              has_substr_ci(r_dir, "mod_drop_dir") &&
+              r_dir.find("entities/foundry_guardian.decl") != std::string::npos,
+              "df_cli_run(<mod-dir>) opened Foundry Bastion Arena");
+
+        std::string drop_json_mod = work_root + "\\mod_drop_json";
+        populate_light_fixture_mod(drop_json_mod);
+        std::string json_dump = work_root + "\\receipt_drop_modjson.json";
+        SetEnvironmentVariableA("DOOMFORGE_HEADLESS_DUMP", json_dump.c_str());
+        std::string drop_json_arg = drop_json_mod + "\\mod.json";
+        std::vector<char> json_buf(drop_json_arg.begin(), drop_json_arg.end());
+        json_buf.push_back('\0');
+        char *json_argv[] = { exe_arg, json_buf.data(), nullptr };
+        int rc_json = df_cli_run(2, json_argv);
+        CHECK(rc_json == 0, "df_cli_run(<mod.json>) launched desktop IDE cleanly");
+        std::string r_json = read_str_file(json_dump);
+        CHECK(r_json.find("\"ok\":true") != std::string::npos &&
+              has_substr_ci(r_json, "mod_drop_json") &&
+              r_json.find("entities/foundry_guardian.decl") != std::string::npos,
+              "df_cli_run(<mod.json>) opened Foundry Bastion Arena");
+    }
+    SetEnvironmentVariableA("DOOMFORGE_HEADLESS_SMOKE", nullptr);
+    SetEnvironmentVariableA("DOOMFORGE_HEADLESS_DUMP", nullptr);
+    SetEnvironmentVariableA("DOOMFORGE_SCREENSHOT_DIR", shot_dir.c_str());
 
     /* Verify all full-window 1440x900 PNG screenshots were captured cleanly */
     static const char *const kShots[] = {

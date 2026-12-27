@@ -2348,6 +2348,8 @@ static void print_usage(void)
 {
     printf("Doomforge %s -- DOOM 2016 Mod Authoring IDE, Compiler, Verifier & MCP Suite\n\n"
            "Usage:\n"
+           "  doomforge [<mod-dir> | <mod.json>]\n"
+           "  doomforge ui [<mod-dir>] [--theme <dark|light>] [--warp]\n"
            "  doomforge [--version | --help]\n"
            "  doomforge init <mod-dir> [--id <salt>] [--name <title>] [--author <author>] [--template <empty|enemy|weapon|module|hud|skin|prop>] [--json]\n"
            "  doomforge inspect <path-or-stock-resource> [--doom <root>] [--json]\n"
@@ -2373,6 +2375,91 @@ static void print_usage(void)
            DOOMFORGE_VERSION);
 }
 
+static int resolve_explorer_mod_target(const char *arg, char *out_dir, size_t out_cap)
+{
+    wchar_t wbuf[2048];
+    size_t wlen;
+    DWORD attrs;
+    const char *slash_f;
+    const char *slash_b;
+    const char *last_sep;
+    const char *leaf;
+
+    if (!arg || !arg[0] || arg[0] == '-' || !out_dir || out_cap < 2) return 0;
+    if (MultiByteToWideChar(CP_UTF8, 0, arg, -1, wbuf, 2048) <= 0) return 0;
+    wlen = wcslen(wbuf);
+    while (wlen > 0 && (wbuf[wlen - 1] == L'/' || wbuf[wlen - 1] == L'\\')) {
+        if (wlen == 3 && wbuf[1] == L':') break;
+        if (wlen == 1) break;
+        wbuf[--wlen] = L'\0';
+    }
+    attrs = GetFileAttributesW(wbuf);
+    if (attrs == INVALID_FILE_ATTRIBUTES) return 0;
+
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+        return WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, out_dir, (int)out_cap, NULL, NULL) > 0;
+    }
+
+    slash_f = strrchr(arg, '/');
+    slash_b = strrchr(arg, '\\');
+    last_sep = (slash_f && (!slash_b || slash_f > slash_b)) ? slash_f : slash_b;
+    leaf = last_sep ? (last_sep + 1) : arg;
+    if (_stricmp(leaf, "mod.json") != 0) return 0;
+
+    if (!last_sep) {
+        out_dir[0] = '.';
+        out_dir[1] = '\0';
+        return 1;
+    }
+    {
+        size_t dir_len = (size_t)(last_sep - arg);
+        if (dir_len == 2 && arg[1] == ':') dir_len = 3;
+        if (dir_len == 0) dir_len = 1;
+        if (dir_len >= out_cap) return 0;
+        memcpy(out_dir, arg, dir_len);
+        out_dir[dir_len] = '\0';
+        return 1;
+    }
+}
+
+static int run_desktop_ui_cli(int argc, char **argv, int start_arg, const char *initial_mod_dir,
+                              const char *doom_root, const char *mods_root, int json_out,
+                              df_diag_list_t *diags)
+{
+    df_ui_opts_t uopts;
+    int i;
+    int ok;
+
+    memset(&uopts, 0, sizeof(uopts));
+    uopts.doom_root = doom_root;
+    uopts.mods_root = mods_root;
+    uopts.theme = "dark";
+    uopts.width = 1440;
+    uopts.height = 900;
+    uopts.mod_dir = initial_mod_dir;
+
+    for (i = start_arg; i < argc; i++) {
+        if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) uopts.theme = argv[++i];
+        else if (strcmp(argv[i], "--warp") == 0) uopts.prefer_warp = 1;
+        else if (strcmp(argv[i], "--headless-smoke") == 0) uopts.headless_smoke = 1;
+        else if (strcmp(argv[i], "--headless-dump") == 0 && i + 1 < argc) uopts.headless_dump_json_path = argv[++i];
+        else if (strcmp(argv[i], "--width") == 0 && i + 1 < argc) uopts.width = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--height") == 0 && i + 1 < argc) uopts.height = atoi(argv[++i]);
+        else if (argv[i][0] != '-' && !uopts.mod_dir) uopts.mod_dir = argv[i];
+    }
+
+    ok = df_ui_run(&uopts, diags);
+    if (json_out) {
+        char *js = df_diag_list_to_json(diags, ok);
+        printf("%s\n", js ? js : "{\"ok\":false}");
+        free(js);
+    } else if (!ok && diags->count > 0) {
+        fprintf(stderr, "ui failed: %s\n", diags->items[0].message);
+    }
+    df_diag_list_free(diags);
+    return ok ? 0 : 1;
+}
+
 int df_cli_run(int argc, char **argv)
 {
     const char *cmd;
@@ -2382,7 +2469,12 @@ int df_cli_run(int argc, char **argv)
     int i;
     df_diag_list_t diags;
 
-    if (argc <= 1 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0 ||
+    if (argc <= 1) {
+        df_diag_list_init(&diags);
+        return run_desktop_ui_cli(argc, argv, 1, NULL, NULL, NULL, 0, &diags);
+    }
+
+    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0 ||
         _stricmp(argv[1], "help") == 0) {
         print_usage();
         return 0;
@@ -3204,31 +3296,7 @@ int df_cli_run(int argc, char **argv)
 
     /* 8b. Phase 2 Desktop IDE Shell: `doomforge ui [<mod-dir>]` */
     if (strcmp(cmd, "ui") == 0 || strcmp(cmd, "--ui") == 0) {
-        df_ui_opts_t uopts;
-        int ok;
-        memset(&uopts, 0, sizeof(uopts));
-        uopts.doom_root = doom_root;
-        uopts.mods_root = mods_root;
-        uopts.theme = "dark";
-        uopts.width = 1440;
-        uopts.height = 900;
-        for (i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) uopts.theme = argv[++i];
-            else if (strcmp(argv[i], "--warp") == 0) uopts.prefer_warp = 1;
-            else if (strcmp(argv[i], "--headless-smoke") == 0) uopts.headless_smoke = 1;
-            else if (strcmp(argv[i], "--headless-dump") == 0 && i + 1 < argc) uopts.headless_dump_json_path = argv[++i];
-            else if (strcmp(argv[i], "--width") == 0 && i + 1 < argc) uopts.width = atoi(argv[++i]);
-            else if (strcmp(argv[i], "--height") == 0 && i + 1 < argc) uopts.height = atoi(argv[++i]);
-            else if (argv[i][0] != '-' && !uopts.mod_dir) uopts.mod_dir = argv[i];
-        }
-        ok = df_ui_run(&uopts, &diags);
-        if (json_out) {
-            char *js = df_diag_list_to_json(&diags, ok);
-            printf("%s\n", js ? js : "{\"ok\":false}");
-            free(js);
-        }
-        df_diag_list_free(&diags);
-        return ok ? 0 : 1;
+        return run_desktop_ui_cli(argc, argv, 2, NULL, doom_root, mods_root, json_out, &diags);
     }
 
     /* 8c. Phase 2 D3D11/WARP Offscreen `render-sheet` & `bake-icon` */
@@ -3959,6 +4027,13 @@ int df_cli_run(int argc, char **argv)
         df_jbuf_free(&jb);
         df_diag_list_free(&diags);
         return ok ? 0 : 1;
+    }
+
+    {
+        char explorer_mod_dir[2048];
+        if (cmd[0] != '-' && resolve_explorer_mod_target(cmd, explorer_mod_dir, sizeof(explorer_mod_dir))) {
+            return run_desktop_ui_cli(argc, argv, 2, explorer_mod_dir, doom_root, mods_root, json_out, &diags);
+        }
     }
 
     if (json_out) {
