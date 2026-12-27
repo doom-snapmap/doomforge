@@ -192,18 +192,25 @@ try {
 
 if ($Check) {
     $drifted = [System.Collections.Generic.List[string]]::new()
-    foreach ($rel in $sortedRels) {
-        $srcF = Join-Path $SourceRoot $rel
-        $dstF = Join-Path $dstRoot $rel
-        if (-not [IO.File]::Exists($dstF)) {
-            $drifted.Add("missing: $rel")
-            continue
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($rel in $sortedRels) {
+            $srcF = Join-Path $SourceRoot $rel
+            $dstF = Join-Path $dstRoot $rel
+            if (-not [IO.File]::Exists($dstF)) {
+                $drifted.Add("missing: $rel")
+                continue
+            }
+            $sFs = [IO.File]::OpenRead($srcF)
+            try { $sh = [BitConverter]::ToString($sha.ComputeHash($sFs)).Replace('-', '') } finally { $sFs.Dispose() }
+            $dFs = [IO.File]::OpenRead($dstF)
+            try { $dh = [BitConverter]::ToString($sha.ComputeHash($dFs)).Replace('-', '') } finally { $dFs.Dispose() }
+            if ($sh -ne $dh) {
+                $drifted.Add("changed: $rel")
+            }
         }
-        $sh = (Get-FileHash -Algorithm SHA256 -LiteralPath $srcF).Hash
-        $dh = (Get-FileHash -Algorithm SHA256 -LiteralPath $dstF).Hash
-        if ($sh -ne $dh) {
-            $drifted.Add("changed: $rel")
-        }
+    } finally {
+        $sha.Dispose()
     }
     if ($drifted.Count -gt 0) {
         Write-Host ("[sync_format_sdk] drift detected ({0} file(s)):" -f $drifted.Count)

@@ -123,10 +123,20 @@ $distFiles = @(Get-ChildItem -LiteralPath $OutDir -Recurse -File |
         }
     } | Sort-Object RelPath)
 
+$sha = [System.Security.Cryptography.SHA256]::Create()
 $sb = New-Object System.Text.StringBuilder
-foreach ($item in $distFiles) {
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullPath).Hash.ToLowerInvariant()
-    [void]$sb.Append("$hash  $($item.RelPath)`n")
+try {
+    foreach ($item in $distFiles) {
+        $fs = [IO.File]::OpenRead($item.FullPath)
+        try {
+            $hash = [BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '').ToLowerInvariant()
+        } finally {
+            $fs.Dispose()
+        }
+        [void]$sb.Append("$hash  $($item.RelPath)`n")
+    }
+} finally {
+    $sha.Dispose()
 }
 [IO.File]::WriteAllBytes($sumsPath, [System.Text.Encoding]::ASCII.GetBytes($sb.ToString()))
 

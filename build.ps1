@@ -27,17 +27,32 @@ if (-not (Test-Path (Join-Path $wvInclude "WebView2.h"))) {
     $url = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$wvVer/microsoft.web.webview2.$wvVer.nupkg"
     $zip = Join-Path $outDir "webview2.$wvVer.zip"
     Invoke-WebRequest -Uri $url -OutFile $zip
-    $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $zFs = [IO.File]::OpenRead($zip)
+        try {
+            $got = [BitConverter]::ToString($sha.ComputeHash($zFs)).Replace('-', '').ToLowerInvariant()
+        } finally {
+            $zFs.Dispose()
+        }
+    } finally {
+        $sha.Dispose()
+    }
     if ($got -ne $wvSha) {
         Remove-Item $zip -Force
         throw "WebView2 SDK $wvVer SHA-256 mismatch ($got != $wvSha)"
     }
     if (Test-Path $wvSdkDir) { Remove-Item -Recurse -Force $wvSdkDir }
-    Expand-Archive -Path $zip -DestinationPath $wvSdkDir -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $wvSdkDir)
     Remove-Item $zip -Force
 }
 if (Test-Path $wvLoaderDll) {
-    Copy-Item -LiteralPath $wvLoaderDll -Destination (Join-Path $outDir "WebView2Loader.dll") -Force
+    $wvDst = Join-Path $outDir "WebView2Loader.dll"
+    $sameLoader = (Test-Path -LiteralPath $wvDst) -and ((Get-Item -LiteralPath $wvDst).Length -eq (Get-Item -LiteralPath $wvLoaderDll).Length)
+    if (-not $sameLoader) {
+        Copy-Item -LiteralPath $wvLoaderDll -Destination $wvDst -Force
+    }
 }
 
 $spSrc = Join-Path $here "third_party\snapmap_format\src"
