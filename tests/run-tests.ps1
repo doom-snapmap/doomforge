@@ -164,26 +164,27 @@ try {
         Write-Host ("[tests] all {0} test executable(s) up to date" -f $testFiles.Count)
     }
 
-    # 3. Parallel execution with explicit weights and slot reservations
-    $wvSlots = if ($maxProcs -le 4) { $maxProcs } else { [Math]::Max(2, [int]($maxProcs / 2)) }
-    $hlslSlots = [Math]::Min(4, $maxProcs)
+    # 3. Parallel execution with explicit LPT weights and slot reservations
+    $wvSlots = [Math]::Min(2, $maxProcs)
+    $hlslSlots = [Math]::Min(2, $maxProcs)
     $weights = @{
-        "audit_7layer_test"          = @{ w = 75; s = $maxProcs }
-        "ui_shell_test"              = @{ w = 60; s = $wvSlots }
-        "render_hlsl_shaders_test"   = @{ w = 45; s = $hlslSlots }
-        "deep_tuning_cli_mcp_test"   = @{ w = 35; s = $wvSlots }
-        "smart_code_editor_test"     = @{ w = 25; s = $wvSlots }
-        "frontier_gameplay_test"     = @{ w = 22; s = 1 }
-        "render_sheet_oracle_test"   = @{ w = 12; s = 1 }
-        "viewport_world_terrain_test"= @{ w = 8;  s = 1 }
-        "composers_suite_test"       = @{ w = 7;  s = 1 }
-        "dcc_bridges_test"           = @{ w = 6;  s = 1 }
-        "wb_worlddoc_test"           = @{ w = 5;  s = 1 }
-        "wb_md6_actors_test"         = @{ w = 5;  s = 1 }
-        "wb_weapons_skins_test"      = @{ w = 5;  s = 1 }
-        "frontier_world_media_test"  = @{ w = 5;  s = 1 }
-        "world_terrain_builder_test" = @{ w = 5;  s = 1 }
-        "cli_verbs_test"             = @{ w = 4;  s = 1 }
+        "audit_7layer_test"          = @{ w = 100; s = $maxProcs }
+        "world_terrain_builder_test" = @{ w = 90;  s = 1 }
+        "ui_shell_test"              = @{ w = 85;  s = $wvSlots }
+        "frontier_gameplay_test"     = @{ w = 80;  s = 1 }
+        "smart_code_editor_test"     = @{ w = 75;  s = $wvSlots }
+        "render_hlsl_shaders_test"   = @{ w = 70;  s = $hlslSlots }
+        "frontier_world_media_test"  = @{ w = 65;  s = 1 }
+        "composers_suite_test"       = @{ w = 60;  s = 1 }
+        "deep_tuning_cli_mcp_test"   = @{ w = 55;  s = 1 }
+        "dcc_bridges_test"           = @{ w = 50;  s = 1 }
+        "wb_worlddoc_test"           = @{ w = 45;  s = 1 }
+        "render_sheet_oracle_test"   = @{ w = 40;  s = 1 }
+        "importers_suite_test"       = @{ w = 35;  s = 1 }
+        "wb_md6_actors_test"         = @{ w = 25;  s = 1 }
+        "wb_weapons_skins_test"      = @{ w = 25;  s = 1 }
+        "viewport_world_terrain_test"= @{ w = 20;  s = 1 }
+        "cli_verbs_test"             = @{ w = 15;  s = 1 }
     }
 
     $runJobs = @()
