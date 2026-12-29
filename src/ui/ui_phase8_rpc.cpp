@@ -1406,5 +1406,26 @@ bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
         post_phase8_json(app, jw.buf);
         return true;
     }
+    if (cmd == "inspectUnitCatalog") {
+        int req_id = msg.integer("reqId", 0);
+        bool compute_hashes = msg.boolean("computeHashes", false);
+        char *uc = nullptr;
+        if (!app->active_mod_dir.empty()) {
+            df_diag_list_t udl;
+            df_diag_list_init(&udl);
+            uc = df_core_inspect_unit_assets_json(&app->core, app->active_mod_dir.c_str(),
+                                                  compute_hashes ? 1 : 0, &udl);
+            df_diag_list_free(&udl);
+        }
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"unitCatalogResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"computeHashes\":"); jw.boolean(compute_hashes);
+        jw.raw(",\"catalog\":");
+        jw.raw((uc && uc[0]) ? uc : "{\"ok\":true,\"unitCount\":0,\"unreferencedCount\":0,\"units\":[],\"unreferencedFiles\":[],\"fileReasons\":{}}");
+        jw.ch('}');
+        std::free(uc);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
     return false;
 }

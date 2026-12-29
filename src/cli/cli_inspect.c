@@ -177,7 +177,7 @@ static size_t count_files_in_dir(const char *dir_path)
     return n;
 }
 
-static int inspect_mod_directory(const char *mod_dir, int json_out, df_jbuf_t *out_json)
+static int inspect_mod_directory(df_core_ctx_t *core_opt, const char *mod_dir, int json_out, df_jbuf_t *out_json)
 {
     char mod_json_path[1200];
     char studio_dir[1200];
@@ -293,7 +293,20 @@ static int inspect_mod_directory(const char *mod_dir, int json_out, df_jbuf_t *o
             df_jbuf_str(out_json, inv.items[i].kind);
             df_jbuf_raw(out_json, "}");
         }
-        df_jbuf_raw(out_json, "],\"errors\":0,\"warnings\":0,\"diagnostics\":[]}");
+        df_jbuf_raw(out_json, "]");
+        if (has_mod_json) {
+            df_diag_list_t udiags;
+            char *uc_json;
+            df_diag_list_init(&udiags);
+            uc_json = df_core_inspect_unit_assets_json(core_opt, mod_dir, 0, &udiags);
+            df_diag_list_free(&udiags);
+            if (uc_json && uc_json[0]) {
+                df_jbuf_raw(out_json, ",\"unit_assets\":");
+                df_jbuf_raw(out_json, uc_json);
+            }
+            free(uc_json);
+        }
+        df_jbuf_raw(out_json, ",\"errors\":0,\"warnings\":0,\"diagnostics\":[]}");
     }
 
     if (!json_out && !out_json) {
@@ -790,7 +803,7 @@ int df_cli_do_inspect(df_core_ctx_t *core_opt, const char *doom_root,
     }
 
     if (df_cli_dir_exists(resolved)) {
-        int ok = inspect_mod_directory(resolved, json_out, out_json);
+        int ok = inspect_mod_directory(core, resolved, json_out, out_json);
         df_diag_list_free(&diags);
         return ok;
     }

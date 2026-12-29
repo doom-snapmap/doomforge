@@ -271,6 +271,14 @@ static void populate_dark_fixture_mod(const std::string &mod_dir)
         "    toybox yes\n"
         "}\n");
 
+    write_str_file(mod_dir, "scripts/sentinel_striker.lua",
+        "api = 1\n"
+        "on.spawn(\"sentinel_striker\", function(ent)\n"
+        "    if net.is_host() then\n"
+        "        net.set_var(\"striker_ready\", true)\n"
+        "    end\n"
+        "end)\n");
+
     write_str_file(mod_dir, "materials/sentinel_coil.decl",
         "{\n"
         "    type layered\n"
@@ -467,6 +475,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"explorerToggleOk\":true") != std::string::npos, "Ctrl+B collapsed and restored the Explorer");
         CHECK(receipt.find("\"bottomToggleOk\":true") != std::string::npos, "Ctrl+J expanded and collapsed the bottom dock");
         CHECK(receipt.find("\"docTabsOk\":true") != std::string::npos, "Multi-tab #docTabstrip, mod.json Overview, full-width Code IDE, and Peek Compiled verified");
+        CHECK(receipt.find("\"unitAssetsOk\":true") != std::string::npos, "Dark Unit-Slice Assets explorer, multi-file composite Asset Tab, member switch, and 64-hex Slice Closure verified");
         CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output bottom dock and Play Sandbox center stage verified");
         CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Two-column property grid: enums, toggles, 38% labels, filter, reset");
         CHECK(receipt.find("\"viewportExtrasOk\":true") != std::string::npos, "Camera presets and wireframe/socket overlays rendered");
@@ -555,6 +564,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"noLegacyDomainTabstrip\":true") != std::string::npos, "Light run removed legacy #domainTabstrip");
         CHECK(receipt.find("\"noBottomDockCoopSim\":true") != std::string::npos, "Light run removed bottom-dock Co-op Simulator");
         CHECK(receipt.find("\"docTabsOk\":true") != std::string::npos, "Light run multi-tab #docTabstrip & Peek Compiled");
+        CHECK(receipt.find("\"unitAssetsOk\":true") != std::string::npos, "Light run Unit-Slice Assets explorer & 64-hex Slice Closure verified");
         CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock & Play Sandbox tab");
         CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Light frameless .win-controls flush at top-right");
         CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Light zero-robot gate passed");
@@ -657,6 +667,8 @@ int main(int argc, char **argv)
     /* Verify all full-window 1440x900 PNG screenshots were captured cleanly */
     static const char *const kShots[] = {
         "doomforge_clean_files_dark.png",
+        "doomforge_unit_assets_dark.png",
+        "doomforge_unit_closure_light.png",
         "doomforge_mod_overview_dark.png",
         "doomforge_code_ide_dark.png",
         "doomforge_sandbox_dark.png",

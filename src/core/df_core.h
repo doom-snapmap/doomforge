@@ -169,6 +169,14 @@ int df_core_slice_units(df_core_ctx_t *ctx, const char *mod_dir,
                         df_unit_slice_list_t *out_slices, df_diag_list_t *diags);
 void df_unit_slice_list_free(df_unit_slice_list_t *list);
 
+/* Inspect a mod folder's canonical modunit unit-slice assets, member closures,
+ * per-file `via` provenance, shared support/map slice, and unreferenced files.
+ * Strictly read-only on disk. Caller frees returned JSON string with free(). */
+char *df_core_inspect_unit_assets_json(df_core_ctx_t *ctx_opt,
+                                       const char *mod_dir,
+                                       int compute_hashes,
+                                       df_diag_list_t *diags);
+
 /* Standalone HDP plane encoder & .mega2 virtual texture page table tile decoder. */
 int df_core_hdp_encode_plane(const unsigned char *rgba, int width, int height,
                              int quality, int rgb_order,

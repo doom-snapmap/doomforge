@@ -968,6 +968,22 @@ static void append_project_snapshot_fields(DfUiApp *app, DfJWriter &jw)
         jw.ch('}');
     }
     jw.ch(']');
+    jw.ch(',');
+    jw.key("unitCatalog");
+    if (!app->active_mod_dir.empty()) {
+        df_diag_list_t udiags;
+        df_diag_list_init(&udiags);
+        char *uc_json = df_core_inspect_unit_assets_json(&app->core, app->active_mod_dir.c_str(), 0, &udiags);
+        df_diag_list_free(&udiags);
+        if (uc_json && uc_json[0]) {
+            jw.raw(uc_json);
+        } else {
+            jw.raw("{\"ok\":false,\"units\":[],\"unreferencedFiles\":[],\"fileReasons\":{}}");
+        }
+        free(uc_json);
+    } else {
+        jw.raw("{\"ok\":true,\"buildOk\":true,\"unitCount\":0,\"unreferencedCount\":0,\"units\":[],\"unreferencedFiles\":[],\"fileReasons\":{}}");
+    }
 }
 
 static void append_installed_mods_array(const std::string &mods_root, DfJWriter &jw)

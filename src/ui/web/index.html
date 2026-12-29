@@ -261,11 +261,14 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     <aside class="df-dock df-left-sidebar" id="leftSidebar" aria-label="Explorer">
       <div class="df-dock-head df-explorer-head">
         <div class="df-dock-tabs" role="tablist">
-          <button type="button" class="df-dock-tab active" id="tabLeftProject" data-left-tab="project" role="tab" aria-selected="true">
-            <span>Mod Files</span><span class="df-count" id="projectFileCount">0</span>
+          <button type="button" class="df-dock-tab active" id="tabLeftAssets" data-left-tab="assets" role="tab" aria-selected="true">
+            <span>Assets</span><span class="df-count" id="unitAssetCount">0</span>
+          </button>
+          <button type="button" class="df-dock-tab" id="tabLeftProject" data-left-tab="project" role="tab" aria-selected="false">
+            <span>Files</span><span class="df-count" id="projectFileCount">0</span>
           </button>
           <button type="button" class="df-dock-tab" id="tabLeftStock" data-left-tab="stock" role="tab" aria-selected="false">
-            <span>Game Mounts</span>
+            <span>Mounts</span>
           </button>
         </div>
         <div class="df-dock-actions">
@@ -287,7 +290,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       <div class="df-explorer-search">
         <div class="search-field">
           <svg class="ui-icon"><use href="#icon-search"></use></svg>
-          <input type="text" id="leftSearchInput" placeholder="Filter files...">
+          <input type="text" id="leftSearchInput" placeholder="Filter assets...">
         </div>
         <div class="df-seg" role="group" aria-label="Explorer view mode">
             <button type="button" class="df-icon-btn active" id="btnExplorerTree" aria-pressed="true" title="Tree view" aria-label="Tree view"><svg class="ui-icon"><use href="#icon-list"></use></svg></button>
@@ -295,7 +298,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           </div>
       </div>
 
-      <div class="df-dock-body" id="projectTreePane">
+      <div class="df-dock-body" id="assetsTreePane">
+        <div class="df-stock-status" id="assetsBuildNotice" hidden></div>
+        <div id="assetsTree" class="df-tree-host"></div>
+      </div>
+
+      <div class="df-dock-body" id="projectTreePane" hidden>
         <div id="projectTree" class="df-tree-host"></div>
       </div>
 
@@ -414,6 +422,15 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           </div>
         </div>
 
+        <div class="df-unit-member-bar" id="unitMemberBar" hidden>
+          <div class="df-unit-member-pills" id="unitMemberPills" role="tablist" aria-label="Unit slice editable files"></div>
+          <div class="df-unit-member-actions">
+            <select id="unitMemberSelect" class="df-tool-select df-unit-member-select" aria-label="All files in unit slice" title="Switch to any member file in this unit slice" hidden></select>
+            <button type="button" class="btn st-btn small" id="btnToggleUnitClosure" title="Inspect modunit slice closure, SHA-256 manifest hash, and provenance chain">Slice Closure</button>
+            <button type="button" class="df-icon-btn" id="btnPopOutMemberTab" title="Open active member file in its own standalone file tab" aria-label="Open member in standalone tab"><svg class="ui-icon"><use href="#icon-external-link"></use></svg></button>
+          </div>
+        </div>
+
         <div class="df-subtabs-bar" id="editorSubtabsBar">
           <div class="df-subtabs" role="tablist" aria-label="Inspector views">
             <button type="button" class="df-subtab" id="subTabVisual" role="tab" data-subtab="visual" aria-selected="false" aria-controls="paneVisual">Visual</button>
@@ -421,6 +438,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             <button type="button" class="df-subtab" id="subTabTimeline" role="tab" data-subtab="timeline" aria-selected="false" aria-controls="paneTimeline">Timeline</button>
             <button type="button" class="df-subtab active" id="subTabCode" role="tab" data-subtab="code" aria-selected="true" aria-controls="paneCode">Code</button>
             <button type="button" class="df-subtab" id="subTabProps" role="tab" data-subtab="properties" aria-selected="false" aria-controls="paneProps">Properties<span class="df-count" id="cstFieldCountBadge" hidden>0</span></button>
+            <button type="button" class="df-subtab" id="subTabClosure" role="tab" data-subtab="closure" aria-selected="false" aria-controls="paneClosure" hidden>Slice Closure<span class="df-count" id="unitClosureCountBadge">0</span></button>
           </div>
         </div>
 
@@ -515,6 +533,10 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
               </div>
             </details>
           </div>
+        </div>
+
+        <div class="df-tab-pane" id="paneClosure" role="tabpanel" aria-labelledby="subTabClosure" hidden>
+          <div class="df-props-scroll" id="unitClosureMount"></div>
         </div>
       </div>
       </div>

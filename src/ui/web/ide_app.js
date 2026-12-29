@@ -109,7 +109,14 @@
     files: [],
     installedMods: [],
     stockItems: [],
-    leftTab: 'project',
+    unitCatalog: { ok: true, buildOk: true, unitCount: 0, unreferencedCount: 0, units: [], unreferencedFiles: [], fileReasons: {} },
+    collapsedAssetGroups: {},
+    expandedUnits: {},
+    pendingUnitFileLoad: null,
+    pendingExplicitFileOpen: '',
+    justOpenedProject: false,
+    unitHashPending: false,
+    leftTab: 'assets',
     searchFilter: '',
     openRelPath: '',
     openCategory: 'text',
@@ -201,13 +208,36 @@
       ta.scrollTop = Math.max(0, (sLn - 4) * lineH);
       if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + sLn + ', Col 1';
     }
-    var existing = findTab('file:' + rel.toLowerCase());
+    var actNow = getActiveTab();
+    if (actNow && actNow.kind === 'unit' && unitTabHasMember(actNow, rel)) {
+      if (actNow.relPath && actNow.relPath.toLowerCase() === rel.toLowerCase()) {
+        applySel();
+      } else if (actNow.memberBuffers && actNow.memberBuffers[rel.toLowerCase()]) {
+        switchUnitTabMember(actNow, rel);
+        applySel();
+      } else {
+        waitForKind('fileLoaded', 4000).then(applySel).catch(function () {});
+        switchUnitTabMember(actNow, rel);
+      }
+      return;
+    }
+    var existing = findExactTab('file:' + rel.toLowerCase()) || findTab('file:' + rel.toLowerCase());
     if (existing) {
+      if (existing.kind === 'unit' && (!existing.relPath || existing.relPath.toLowerCase() !== rel.toLowerCase())) {
+        if (existing.memberBuffers && existing.memberBuffers[rel.toLowerCase()]) {
+          switchUnitTabMember(existing, rel);
+          applySel();
+        } else {
+          waitForKind('fileLoaded', 4000).then(applySel).catch(function () {});
+          switchUnitTabMember(existing, rel);
+        }
+        return;
+      }
       activateTab(existing.id);
       applySel();
     } else {
       waitForKind('fileLoaded', 4000).then(applySel).catch(function () {});
-      post({ cmd: 'readFile', relPath: rel });
+      openProjectFile(rel, true);
     }
   }
 
@@ -633,18 +663,201 @@
     renderBreadcrumb();
   }
 
-  function openProjectFile(relPath) {
+  function openProjectFile(relPath, forceStandalone) {
     if (!relPath) return;
     var norm = normalizeTreePath(relPath);
-    var existing = findTab('file:' + norm.toLowerCase());
-    if (existing) {
-      activateTab(existing.id);
+    var existingExact = findExactTab('file:' + norm.toLowerCase());
+    if (existingExact) {
+      activateTab(existingExact.id);
       return;
+    }
+    if (!forceStandalone) {
+      var existingAny = findTab('file:' + norm.toLowerCase());
+      if (existingAny) {
+        activateTab('file:' + norm.toLowerCase());
+        return;
+      }
     }
     if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
       window.DoomforgeViewport.setComposerOverlay('none', null);
     }
+    state.pendingExplicitFileOpen = norm.toLowerCase();
     post({ cmd: 'readFile', relPath: norm });
+  }
+
+  var UNIT_GROUP_ORDER = ['demons', 'playable', 'weapons', 'huds', 'worlds', 'props', 'shared'];
+  var UNIT_GROUP_META = {
+    demons:   { label: 'Demons & Actors',    icon: 'skull',     tone: 'rust' },
+    playable: { label: 'Playable Demons',    icon: 'skull',     tone: 'rust' },
+    weapons:  { label: 'Weapons & Gear',     icon: 'crosshair', tone: 'rust' },
+    huds:     { label: 'HUDs & Player',      icon: 'film',      tone: 'violet' },
+    worlds:   { label: 'World Rooms',        icon: 'layers',    tone: 'module' },
+    props:    { label: 'Props & Logic',      icon: 'box',       tone: 'blue' },
+    shared:   { label: 'Shared & Map Rules', icon: 'workflow',  tone: 'gold' }
+  };
+
+  function unitVisual(unit) {
+    if (!unit) return { icon: 'box', tone: 'blue' };
+    var rt = String(unit.root || '').toLowerCase();
+    if (rt.indexOf('asset/player_skins/') === 0) return { icon: 'shirt', tone: 'violet' };
+    if (rt.indexOf('asset/crosshairs/') === 0) return { icon: 'crosshair', tone: 'violet' };
+    if (rt.indexOf('asset/fonts/') === 0) return { icon: 'type', tone: 'blue' };
+    var grp = String(unit.group || '').toLowerCase();
+    if (grp === 'demons' || grp === 'enemies' || grp === 'playable') return { icon: 'skull', tone: 'rust' };
+    if (grp === 'weapons') return { icon: 'crosshair', tone: 'rust' };
+    if (grp === 'huds') return { icon: 'film', tone: 'violet' };
+    if (grp === 'worlds') return { icon: 'layers', tone: 'module' };
+    if (grp === 'shared') return { icon: 'workflow', tone: 'gold' };
+    var dom = String(unit.domain || '').toLowerCase();
+    if (dom === 'material') return { icon: 'swatch-book', tone: 'violet' };
+    if (dom === 'audio') return { icon: 'volume-2', tone: 'teal' };
+    if (dom === 'gameplay') return { icon: 'workflow', tone: 'gold' };
+    return { icon: 'box', tone: 'blue' };
+  }
+
+  function formatUnitBytes(bytes) {
+    var n = Number(bytes || 0);
+    if (!isFinite(n) || n <= 0) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function humanUnitKind(kindStr) {
+    var k = String(kindStr || '').toLowerCase();
+    if (k === 'module') return 'Room Module';
+    if (k === 'toybox') return 'Toybox Asset';
+    if (k === 'entity') return 'Entity Slice';
+    if (k === 'asset') return 'Player Asset';
+    if (k === 'support') return 'Shared Support';
+    if (k === 'map') return 'Map Rules';
+    if (k === 'draft') return 'Authoring Draft';
+    return 'Unit Slice';
+  }
+
+  function humanMemberRole(roleStr) {
+    var r = String(roleStr || '').toLowerCase();
+    if (r === 'primary') return 'Primary';
+    if (r === 'script') return 'Script';
+    if (r === 'decl') return 'Decl';
+    if (r === 'model') return '3D Model';
+    if (r === 'anim') return 'Animation';
+    if (r === 'material') return 'Material';
+    if (r === 'texture') return 'Texture';
+    if (r === 'audio') return 'Audio';
+    if (r === 'ui') return 'UI / Font';
+    if (r === 'studio') return 'Studio Draft';
+    return 'Asset';
+  }
+
+  function findUnitByRoot(rootStr) {
+    var want = String(rootStr || '').toLowerCase();
+    if (!want || !state.unitCatalog || !Array.isArray(state.unitCatalog.units)) return null;
+    for (var i = 0; i < state.unitCatalog.units.length; i++) {
+      var u = state.unitCatalog.units[i];
+      if (String(u.root || u.id || '').toLowerCase() === want) return u;
+    }
+    return null;
+  }
+
+  function findUnitByPrimaryFile(relPath) {
+    var want = normalizeTreePath(relPath).toLowerCase();
+    if (!want || !state.unitCatalog || !Array.isArray(state.unitCatalog.units)) return null;
+    for (var i = 0; i < state.unitCatalog.units.length; i++) {
+      var u = state.unitCatalog.units[i];
+      if (normalizeTreePath(u.primaryFile || '').toLowerCase() === want) return u;
+    }
+    return null;
+  }
+
+  function unitTabHasMember(tab, relPath) {
+    if (!tab || tab.kind !== 'unit' || !Array.isArray(tab.members)) return false;
+    var want = normalizeTreePath(relPath).toLowerCase();
+    for (var i = 0; i < tab.members.length; i++) {
+      if (normalizeTreePath(tab.members[i].path || '').toLowerCase() === want) return true;
+    }
+    return false;
+  }
+
+  function fileReasonTooltip(relPath) {
+    var norm = normalizeTreePath(relPath);
+    var frMap = (state.unitCatalog && state.unitCatalog.fileReasons) ? state.unitCatalog.fileReasons : null;
+    if (frMap && frMap[norm]) {
+      var fr = frMap[norm];
+      var owner = fr.rootTitle || fr.root || 'Unit slice';
+      var extra = (fr.rootsCount > 1) ? (' [shared across ' + fr.rootsCount + ' assets]') : '';
+      var via = fr.via ? (' via ' + fr.via) : '';
+      return norm + ' - Asset: ' + owner + extra + via;
+    }
+    var unref = (state.unitCatalog && Array.isArray(state.unitCatalog.unreferencedFiles)) ? state.unitCatalog.unreferencedFiles : [];
+    for (var i = 0; i < unref.length; i++) {
+      if (normalizeTreePath(unref[i]).toLowerCase() === norm.toLowerCase()) {
+        return norm + ' - Unreferenced by any unit slice';
+      }
+    }
+    return norm;
+  }
+
+  function requestUnitCatalogRefresh(computeHashes) {
+    if (!state.modDir) return;
+    if (computeHashes) state.unitHashPending = true;
+    post({ cmd: 'inspectUnitCatalog', computeHashes: !!computeHashes });
+  }
+
+  function applyUnitCatalog(cat, fromHashPass) {
+    if (fromHashPass) state.unitHashPending = false;
+    var next = (cat && typeof cat === 'object') ? cat : {};
+    state.unitCatalog = {
+      ok: next.ok !== false,
+      buildOk: next.buildOk !== false,
+      usedCachedManifest: !!next.usedCachedManifest,
+      buildError: next.buildError || '',
+      salt: next.salt || state.modSalt || '',
+      unitCount: typeof next.unitCount === 'number' ? next.unitCount : (Array.isArray(next.units) ? next.units.length : 0),
+      unreferencedCount: typeof next.unreferencedCount === 'number' ? next.unreferencedCount : (Array.isArray(next.unreferencedFiles) ? next.unreferencedFiles.length : 0),
+      units: Array.isArray(next.units) ? next.units : [],
+      unreferencedFiles: Array.isArray(next.unreferencedFiles) ? next.unreferencedFiles : [],
+      fileReasons: (next.fileReasons && typeof next.fileReasons === 'object') ? next.fileReasons : {}
+    };
+
+    /* Refresh metadata & hashes on any currently open unit: tabs (including draft -> built root upgrades) */
+    for (var i = 0; i < state.openTabs.length; i++) {
+      var t = state.openTabs[i];
+      if (t.kind !== 'unit') continue;
+      var u = findUnitByRoot(t.unitRoot) || (t.primaryFile ? findUnitByPrimaryFile(t.primaryFile) : null);
+      if (!u) continue;
+      var nextTabId = 'unit:' + String(u.root || u.id || t.unitRoot).toLowerCase();
+      if (t.id !== nextTabId && !findExactTab(nextTabId)) {
+        if (state.activeTabId === t.id) state.activeTabId = nextTabId;
+        t.id = nextTabId;
+      }
+      t.unitRoot = u.root || t.unitRoot;
+      t.title = u.title || t.title;
+      t.unitKind = u.kind || t.unitKind;
+      t.unitGroup = u.group || t.unitGroup;
+      t.primaryFile = normalizeTreePath(u.primaryFile || t.primaryFile);
+      t.modelFile = normalizeTreePath(u.modelFile || t.modelFile);
+      t.members = Array.isArray(u.members) ? u.members.slice() : t.members;
+      t.fileCount = u.fileCount || t.members.length;
+      t.compiledCount = u.compiledCount || t.fileCount;
+      t.byteSize = u.byteSize || t.byteSize;
+      if (u.hash) {
+        t.hash = u.hash;
+        t.pointerCount = u.pointerCount || 0;
+      }
+    }
+
+    renderAssetsTree();
+    renderProjectTree();
+    renderDocTabstrip();
+    renderUnitMemberBar();
+    if (state.activeSubTab === 'closure') {
+      renderUnitClosurePane();
+    }
+    var act = getActiveTab();
+    if (act && act.domain === 'manifest' && act.viewMode === 'visual') {
+      renderModOverviewStage(act);
+    }
   }
 
   function normalizeTreePath(p) {
@@ -736,14 +949,15 @@
 
   function buildFileRow(file, leafName) {
     var vis = ws.fileVisual(file.path, file.category);
+    var tip = fileReasonTooltip(file.path);
     var row = document.createElement('div');
     row.className = 'pf-item' + (file.path === state.openRelPath ? ' selected' : '');
     row.setAttribute('data-rel-path', file.path);
     row.innerHTML =
       '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
-      '<span class="pf-label" title="' + escapeHtml(file.path) + '">' + escapeHtml(leafName) + '</span>';
+      '<span class="pf-label" title="' + escapeHtml(tip) + '">' + escapeHtml(leafName) + '</span>';
     row.addEventListener('click', (function (relPath) {
-      return function () { openProjectFile(relPath); };
+      return function () { openProjectFile(relPath, true); };
     })(file.path));
     return row;
   }
@@ -894,28 +1108,311 @@
     }
   }
 
+  function renderAssetsTree() {
+    var host = byId('assetsTree');
+    var badge = byId('unitAssetCount');
+    var notice = byId('assetsBuildNotice');
+    var units = (state.unitCatalog && Array.isArray(state.unitCatalog.units)) ? state.unitCatalog.units : [];
+    var unref = (state.unitCatalog && Array.isArray(state.unitCatalog.unreferencedFiles)) ? state.unitCatalog.unreferencedFiles : [];
+    if (badge) badge.textContent = String(units.length);
+    if (notice) {
+      if (state.modDir && state.unitCatalog && state.unitCatalog.buildOk === false) {
+        notice.hidden = false;
+        notice.textContent = 'Draft view - fix syntax errors to trace full unit closures.';
+      } else {
+        notice.hidden = true;
+        notice.textContent = '';
+      }
+    }
+    if (!host) return;
+
+    if (!state.modDir) {
+      host.innerHTML = '<div class="list-empty">Open or create a mod workspace.</div>';
+      return;
+    }
+
+    var q = state.searchFilter.toLowerCase();
+    var filteredUnits = units.filter(function (u) {
+      if (!q) return true;
+      if (String(u.title || '').toLowerCase().indexOf(q) !== -1) return true;
+      if (String(u.root || '').toLowerCase().indexOf(q) !== -1) return true;
+      if (String(u.primaryFile || '').toLowerCase().indexOf(q) !== -1) return true;
+      var mems = Array.isArray(u.members) ? u.members : [];
+      for (var mi = 0; mi < mems.length; mi++) {
+        if (String(mems[mi].path || '').toLowerCase().indexOf(q) !== -1) return true;
+      }
+      return false;
+    });
+    var filteredUnref = unref.filter(function (p) {
+      return !q || String(p || '').toLowerCase().indexOf(q) !== -1;
+    });
+
+    if (!filteredUnits.length && !filteredUnref.length) {
+      host.innerHTML = '<div class="list-empty">' +
+        (units.length === 0
+          ? 'No unit assets in this mod yet. Click + to add an actor, weapon, HUD, or room.'
+          : 'No matching assets in mod.') +
+        '</div>';
+      return;
+    }
+
+    host.innerHTML = '';
+    var actTab = getActiveTab();
+    var activeUnitRootLow = (actTab && actTab.kind === 'unit') ? String(actTab.unitRoot || '').toLowerCase() : '';
+    var gridMode = (state.explorerMode === 'grid');
+
+    var byGroup = Object.create(null);
+    for (var ui = 0; ui < filteredUnits.length; ui++) {
+      var u = filteredUnits[ui];
+      var rawG = (u.group === 'enemies') ? 'demons' : u.group;
+      var gk = UNIT_GROUP_META[rawG] ? rawG : 'props';
+      if (!byGroup[gk]) byGroup[gk] = [];
+      byGroup[gk].push(u);
+    }
+
+    for (var gi = 0; gi < UNIT_GROUP_ORDER.length; gi++) {
+      var gKey = UNIT_GROUP_ORDER[gi];
+      var gList = byGroup[gKey];
+      if (!gList || !gList.length) continue;
+      var gMeta = UNIT_GROUP_META[gKey];
+
+      if (gridMode) {
+        var gh = document.createElement('div');
+        gh.className = 'df-grid-group-head';
+        gh.innerHTML = ws.toneIcon(gMeta.icon, gMeta.tone) + '<span>' + escapeHtml(gMeta.label) + '</span><span class="pf-fcount">' + gList.length + '</span>';
+        var grid = document.createElement('div');
+        grid.className = 'df-asset-grid';
+        for (var gti = 0; gti < gList.length; gti++) {
+          var gu = gList[gti];
+          var gVis = unitVisual(gu);
+          var gSel = (String(gu.root || '').toLowerCase() === activeUnitRootLow);
+          grid.appendChild(buildAssetTile(gu.primaryFile || gu.root, gu.title, gVis, gSel, (function (unitObj) {
+            return function () { openUnitAssetTab(unitObj); };
+          })(gu)));
+        }
+        host.appendChild(gh);
+        host.appendChild(grid);
+        continue;
+      }
+
+      var isCollapsed = !q && !!state.collapsedAssetGroups[gKey];
+      var grpDiv = document.createElement('div');
+      grpDiv.className = 'df-unit-group' + (isCollapsed ? ' collapsed' : '');
+      grpDiv.setAttribute('data-unit-group', gKey);
+
+      var headDiv = document.createElement('div');
+      headDiv.className = 'df-unit-group-head';
+      headDiv.innerHTML =
+        '<span class="df-unit-group-caret"><svg class="ui-icon"><use href="#icon-chevron-down"></use></svg></span>' +
+        ws.toneIcon(gMeta.icon, gMeta.tone) +
+        '<span class="df-unit-group-title">' + escapeHtml(gMeta.label) + '</span>' +
+        '<span class="pf-fcount">' + gList.length + '</span>';
+      headDiv.addEventListener('click', (function (gd, key) {
+        return function () {
+          var col = gd.classList.toggle('collapsed');
+          if (col) state.collapsedAssetGroups[key] = true;
+          else delete state.collapsedAssetGroups[key];
+        };
+      })(grpDiv, gKey));
+
+      var bodyDiv = document.createElement('div');
+      bodyDiv.className = 'df-unit-group-body';
+
+      for (var li = 0; li < gList.length; li++) {
+        var unit = gList[li];
+        var uRootLow = String(unit.root || '').toLowerCase();
+        var mems = Array.isArray(unit.members) ? unit.members : [];
+        var isExpanded = !!state.expandedUnits[uRootLow] || (!!q && mems.some(function (m) {
+          return String(m.path || '').toLowerCase().indexOf(q) !== -1 && String(unit.title || '').toLowerCase().indexOf(q) === -1;
+        }));
+        var isSelected = (uRootLow === activeUnitRootLow);
+        var uVis = unitVisual(unit);
+        var fCount = unit.fileCount || mems.length || 1;
+
+        var entryDiv = document.createElement('div');
+        entryDiv.className = 'df-unit-entry' + (isExpanded ? ' expanded' : '');
+        entryDiv.setAttribute('data-unit-root', unit.root);
+
+        var rowDiv = document.createElement('div');
+        rowDiv.className = 'df-unit-row' + (isSelected ? ' selected' : '');
+        rowDiv.title = unit.title + ' (' + humanUnitKind(unit.kind) + ' - ' + unit.root + ')';
+
+        if (mems.length > 0) {
+          var caretBtn = document.createElement('button');
+          caretBtn.type = 'button';
+          caretBtn.className = 'df-unit-caret';
+          caretBtn.setAttribute('aria-label', 'Toggle slice files for ' + unit.title);
+          caretBtn.innerHTML = '<svg class="ui-icon"><use href="#icon-chevron-right"></use></svg>';
+          caretBtn.addEventListener('click', (function (ed, rLow) {
+            return function (ev) {
+              ev.stopPropagation();
+              var exp = ed.classList.toggle('expanded');
+              if (exp) state.expandedUnits[rLow] = true;
+              else delete state.expandedUnits[rLow];
+            };
+          })(entryDiv, uRootLow));
+          rowDiv.appendChild(caretBtn);
+        } else {
+          var sp = document.createElement('span');
+          sp.className = 'df-unit-caret-spacer';
+          rowDiv.appendChild(sp);
+        }
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'tree-icon df-ticon tone-' + uVis.tone;
+        iconSpan.innerHTML = ws.iconSvg(uVis.icon);
+        rowDiv.appendChild(iconSpan);
+
+        var titleSpan = document.createElement('span');
+        titleSpan.className = 'df-unit-title';
+        titleSpan.textContent = unit.title || unit.root;
+        rowDiv.appendChild(titleSpan);
+
+        var metaSpan = document.createElement('span');
+        metaSpan.className = 'df-unit-meta';
+        metaSpan.textContent = fCount + (fCount === 1 ? ' file' : ' files');
+        rowDiv.appendChild(metaSpan);
+
+        rowDiv.addEventListener('click', (function (unitObj) {
+          return function () { openUnitAssetTab(unitObj); };
+        })(unit));
+        entryDiv.appendChild(rowDiv);
+
+        if (mems.length > 0) {
+          var memListDiv = document.createElement('div');
+          memListDiv.className = 'df-unit-members';
+          var cap = Math.min(mems.length, 40);
+          for (var mi = 0; mi < cap; mi++) {
+            var m = mems[mi];
+            var mv = ws.fileVisual(m.path, '');
+            var mLeaf = m.path.slice(m.path.lastIndexOf('/') + 1);
+            var mActive = isSelected && normalizeTreePath(state.openRelPath).toLowerCase() === normalizeTreePath(m.path).toLowerCase();
+            var mDiv = document.createElement('div');
+            mDiv.className = 'df-unit-member-item' + (mActive ? ' active' : '');
+            mDiv.setAttribute('data-member-path', m.path);
+            mDiv.title = m.path + (m.via ? (' (via ' + m.via + ')') : '');
+            mDiv.innerHTML =
+              '<span class="tree-icon df-ticon tone-' + mv.tone + '">' + ws.iconSvg(mv.icon) + '</span>' +
+              '<span class="df-unit-member-leaf">' + escapeHtml(mLeaf) + '</span>' +
+              '<span class="df-unit-member-role">' + escapeHtml(humanMemberRole(m.role)) + '</span>';
+            mDiv.addEventListener('click', (function (unitObj, mPath) {
+              return function () { openUnitAssetTab(unitObj, mPath); };
+            })(unit, m.path));
+            memListDiv.appendChild(mDiv);
+          }
+          entryDiv.appendChild(memListDiv);
+        }
+
+        bodyDiv.appendChild(entryDiv);
+      }
+
+      grpDiv.appendChild(headDiv);
+      grpDiv.appendChild(bodyDiv);
+      host.appendChild(grpDiv);
+    }
+
+    if (filteredUnref.length > 0 && !gridMode) {
+      var uCol = !q && !!state.collapsedAssetGroups.__unref__;
+      var uGrp = document.createElement('div');
+      uGrp.className = 'df-unit-group' + (uCol ? ' collapsed' : '');
+      uGrp.setAttribute('data-unit-group', 'unreferenced');
+      var uHead = document.createElement('div');
+      uHead.className = 'df-unit-group-head';
+      uHead.innerHTML =
+        '<span class="df-unit-group-caret"><svg class="ui-icon"><use href="#icon-chevron-down"></use></svg></span>' +
+        ws.toneIcon('circle-info', 'muted') +
+        '<span class="df-unit-group-title">Unreferenced Files</span>' +
+        '<span class="pf-fcount">' + filteredUnref.length + '</span>';
+      uHead.addEventListener('click', function () {
+        var col = uGrp.classList.toggle('collapsed');
+        if (col) state.collapsedAssetGroups.__unref__ = true;
+        else delete state.collapsedAssetGroups.__unref__;
+      });
+      var uBody = document.createElement('div');
+      uBody.className = 'df-unit-group-body';
+      for (var oi = 0; oi < filteredUnref.length; oi++) {
+        var op = filteredUnref[oi];
+        var oLeaf = op.slice(op.lastIndexOf('/') + 1);
+        uBody.appendChild(buildFileRow({ path: op, category: '' }, oLeaf));
+      }
+      uGrp.appendChild(uHead);
+      uGrp.appendChild(uBody);
+      host.appendChild(uGrp);
+    }
+  }
+
   function setExplorerMode(mode) {
     state.explorerMode = (mode === 'grid') ? 'grid' : 'tree';
     var tb = byId('btnExplorerTree');
     var gb = byId('btnExplorerGrid');
     if (tb) { tb.classList.toggle('active', state.explorerMode === 'tree'); tb.setAttribute('aria-pressed', state.explorerMode === 'tree' ? 'true' : 'false'); }
     if (gb) { gb.classList.toggle('active', state.explorerMode === 'grid'); gb.setAttribute('aria-pressed', state.explorerMode === 'grid' ? 'true' : 'false'); }
+    renderAssetsTree();
     renderProjectTree();
     if (state.stockItems.length) renderStockList(state.stockHasInstall);
   }
 
+  function setLeftTab(which) {
+    var next = (which === 'project' || which === 'stock') ? which : 'assets';
+    state.leftTab = next;
+    if (byId('tabLeftAssets')) {
+      byId('tabLeftAssets').classList.toggle('active', next === 'assets');
+      byId('tabLeftAssets').setAttribute('aria-selected', next === 'assets' ? 'true' : 'false');
+    }
+    if (byId('tabLeftProject')) {
+      byId('tabLeftProject').classList.toggle('active', next === 'project');
+      byId('tabLeftProject').setAttribute('aria-selected', next === 'project' ? 'true' : 'false');
+    }
+    if (byId('tabLeftStock')) {
+      byId('tabLeftStock').classList.toggle('active', next === 'stock');
+      byId('tabLeftStock').setAttribute('aria-selected', next === 'stock' ? 'true' : 'false');
+    }
+    if (byId('leftSearchInput')) {
+      byId('leftSearchInput').placeholder = next === 'stock'
+        ? 'Search game assets...'
+        : (next === 'project' ? 'Filter files...' : 'Filter assets...');
+    }
+    if (byId('assetsTreePane')) byId('assetsTreePane').hidden = (next !== 'assets');
+    if (byId('projectTreePane')) byId('projectTreePane').hidden = (next !== 'project');
+    if (byId('stockBrowserPane')) byId('stockBrowserPane').hidden = (next !== 'stock');
+    if (next === 'assets') {
+      renderAssetsTree();
+    } else if (next === 'project') {
+      renderProjectTree();
+    } else if (next === 'stock' && state.stockItems.length === 0) {
+      post({ cmd: 'mountList' });
+      post({ cmd: 'mountPackages' });
+      post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
+    }
+  }
+
   /* -------------------------------------------------------------------------
-   * Right Dock Header: clickable breadcrumbs + Visual | Code | Properties
+   * Right Dock Header: clickable breadcrumbs + Visual | Code | Properties | Slice Closure
    * ------------------------------------------------------------------------- */
   function renderBreadcrumb() {
     var host = byId('editorBreadcrumb');
     if (!host) return;
+    var act = getActiveTab();
     var parts = [];
     parts.push({
       label: state.modDir ? (state.modName || 'Untitled Mod') : 'No Mod Open',
       icon: 'package', tone: 'gold', action: 'mod', title: state.modDir || 'Open a mod workspace'
     });
-    if (state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
+    if (act && act.kind === 'unit') {
+      var uv = unitVisual({ root: act.unitRoot, group: act.unitGroup, domain: act.domain });
+      var onClosure = (state.activeSubTab === 'closure');
+      parts.push({
+        label: act.title || act.unitRoot,
+        icon: uv.icon,
+        tone: uv.tone,
+        action: 'unit',
+        title: humanUnitKind(act.unitKind) + ' (' + act.unitRoot + ')',
+        current: onClosure && !state.openRelPath
+      });
+    }
+    if (state.activeSubTab === 'closure' && act && act.kind === 'unit') {
+      parts.push({ label: 'Slice Closure', icon: 'layers', tone: 'blue', action: 'none', current: true });
+    } else if (state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
       var dv = DOMAIN_VISUALS[state.activeDomain] || { icon: 'layers', tone: 'muted' };
       parts.push({ label: DOMAIN_TITLES[state.activeDomain] || 'Visual', icon: dv.icon, tone: dv.tone, action: 'domain', current: true });
     } else if (state.activeSubTab === 'logic') {
@@ -953,8 +1450,11 @@
     if (!c) return;
     if (c.action === 'mod') {
       modals.openOpenModModal();
+    } else if (c.action === 'unit') {
+      switchSubTab(state.activeSubTab === 'closure' ? 'code' : 'closure');
     } else if (c.action === 'folder') {
       layout.setExplorerVisible(true);
+      setLeftTab('project');
       var si = byId('leftSearchInput');
       if (si) {
         si.value = c.path + '/';
@@ -981,6 +1481,8 @@
   }
 
   function syncEditorHeader() {
+    var act = getActiveTab();
+    var isUnitTab = !!(act && act.kind === 'unit');
     var tlBtn = byId('subTabTimeline');
     if (tlBtn) {
       var showTl = timelineRelevant();
@@ -989,6 +1491,19 @@
         state.activeSubTab = 'code';
       }
     }
+    var clBtn = byId('subTabClosure');
+    var clBadge = byId('unitClosureCountBadge');
+    if (clBtn) {
+      clBtn.hidden = !isUnitTab;
+      if (clBadge && isUnitTab) {
+        var mLen = Array.isArray(act.members) ? act.members.length : 0;
+        clBadge.textContent = String(act.fileCount || mLen);
+      }
+      if (!isUnitTab && state.activeSubTab === 'closure') {
+        state.activeSubTab = 'code';
+      }
+    }
+    renderUnitMemberBar();
     renderBreadcrumb();
     var saveBtn = byId('btnSaveFile');
     if (saveBtn) {
@@ -997,8 +1512,180 @@
     }
   }
 
+  function renderUnitMemberBar() {
+    var bar = byId('unitMemberBar');
+    var pillsHost = byId('unitMemberPills');
+    var selEl = byId('unitMemberSelect');
+    var clToggleBtn = byId('btnToggleUnitClosure');
+    var act = getActiveTab();
+    if (!bar || !pillsHost || !selEl) return;
+    if (!act || act.kind !== 'unit') {
+      bar.hidden = true;
+      pillsHost.innerHTML = '';
+      selEl.hidden = true;
+      selEl.innerHTML = '';
+      return;
+    }
+    bar.hidden = false;
+    var mems = Array.isArray(act.members) ? act.members : [];
+    var activeLow = normalizeTreePath(act.relPath || '').toLowerCase();
+
+    var pillMembers = [];
+    var seenPill = Object.create(null);
+    for (var i = 0; i < mems.length; i++) {
+      var m = mems[i];
+      var mLow = normalizeTreePath(m.path).toLowerCase();
+      if ((m.editable || mLow === activeLow) && pillMembers.length < 7 && !seenPill[mLow]) {
+        seenPill[mLow] = true;
+        pillMembers.push(m);
+      }
+    }
+    if (activeLow && !seenPill[activeLow]) {
+      for (var ai = 0; ai < mems.length; ai++) {
+        if (normalizeTreePath(mems[ai].path).toLowerCase() === activeLow) {
+          pillMembers.push(mems[ai]);
+          break;
+        }
+      }
+    }
+
+    pillsHost.innerHTML = '';
+    for (var pi = 0; pi < pillMembers.length; pi++) {
+      var pm = pillMembers[pi];
+      var pNorm = normalizeTreePath(pm.path);
+      var pLow = pNorm.toLowerCase();
+      var pLeaf = pNorm.slice(pNorm.lastIndexOf('/') + 1);
+      var pVis = ws.fileVisual(pNorm, '');
+      var isOn = (pLow === activeLow && state.activeSubTab !== 'closure');
+      var mbEntry = act.memberBuffers ? act.memberBuffers[pLow] : null;
+      var isDirty = mbEntry ? !!mbEntry.dirty : (pLow === activeLow && !!state.dirty);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'df-unit-pill' + (isOn ? ' active' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+      btn.setAttribute('data-unit-member', pNorm);
+      btn.title = pNorm + (pm.via ? (' (via ' + pm.via + ')') : ' (' + humanMemberRole(pm.role) + ')');
+      btn.innerHTML =
+        ws.toneIcon(pVis.icon, pVis.tone) +
+        '<span>' + escapeHtml(pLeaf) + '</span>' +
+        (isDirty ? '<span class="df-unit-pill-dirty" title="Unsaved changes"></span>' : '');
+      btn.addEventListener('click', (function (mPath) {
+        return function () {
+          var curAct = getActiveTab();
+          if (!curAct || curAct.kind !== 'unit') return;
+          if (state.activeSubTab === 'closure') switchSubTab('code');
+          switchUnitTabMember(curAct, mPath);
+        };
+      })(pNorm));
+      pillsHost.appendChild(btn);
+    }
+
+    if (mems.length > pillMembers.length) {
+      selEl.hidden = false;
+      var optsHtml = '';
+      for (var si = 0; si < mems.length; si++) {
+        var sm = mems[si];
+        var sNorm = normalizeTreePath(sm.path);
+        var sSel = (sNorm.toLowerCase() === activeLow) ? ' selected' : '';
+        optsHtml += '<option value="' + escapeHtml(sNorm) + '"' + sSel + '>' +
+          escapeHtml(sNorm + ' (' + humanMemberRole(sm.role) + ')') + '</option>';
+      }
+      selEl.innerHTML = optsHtml;
+    } else {
+      selEl.hidden = true;
+      selEl.innerHTML = '';
+    }
+
+    if (clToggleBtn) {
+      clToggleBtn.classList.toggle('active', state.activeSubTab === 'closure');
+    }
+  }
+
+  function renderUnitClosurePane() {
+    var mount = byId('unitClosureMount');
+    if (!mount) return;
+    var act = getActiveTab();
+    if (!act || act.kind !== 'unit') {
+      mount.innerHTML = '<div class="list-empty">Open a unit-slice asset from Assets to inspect its closure.</div>';
+      return;
+    }
+    if (!act.hash && !state.unitHashPending && state.modDir && act.unitKind !== 'draft') {
+      requestUnitCatalogRefresh(true);
+    }
+
+    var uv = unitVisual({ root: act.unitRoot, group: act.unitGroup, domain: act.domain });
+    var mems = Array.isArray(act.members) ? act.members : [];
+    var fCount = mems.length || act.fileCount || 0;
+    var cCount = act.compiledCount || act.fileCount || fCount;
+    var hashText = act.hash
+      ? act.hash
+      : (act.unitKind === 'draft' ? 'Unbuilt authoring draft (cook or build mod to seal SHA-256)' : 'Computing modunit Format-2 SHA-256 digest...');
+    var ptrText = act.hash ? (cCount + ' entries / ' + String(act.pointerCount || 0) + ' refs') : (act.unitKind === 'draft' ? String(cCount) : '...');
+    var activeLow = normalizeTreePath(act.relPath || '').toLowerCase();
+
+    var rowsHtml = '';
+    for (var i = 0; i < mems.length; i++) {
+      var m = mems[i];
+      var mNorm = normalizeTreePath(m.path);
+      var mVis = ws.fileVisual(mNorm, '');
+      var isCur = (mNorm.toLowerCase() === activeLow);
+      var reachTxt = (m.sharedUnits && m.sharedUnits > 1) ? ('Shared (' + m.sharedUnits + ' units)') : 'Exclusive';
+      var provTxt = (m.role === 'primary') ? 'Unit root' : (m.via ? ('via ' + m.via) : 'Direct closure');
+      rowsHtml += '<tr class="df-closure-row' + (isCur ? ' active' : '') + '" data-closure-open="' + escapeHtml(mNorm) + '">' +
+        '<td><div class="df-closure-path-cell">' + ws.toneIcon(mVis.icon, mVis.tone) + '<span>' + escapeHtml(mNorm) + '</span></div></td>' +
+        '<td>' + escapeHtml(humanMemberRole(m.role)) + '</td>' +
+        '<td style="font-variant-numeric:tabular-nums;white-space:nowrap;">' + escapeHtml(formatUnitBytes(m.bytes)) + '</td>' +
+        '<td style="white-space:nowrap;">' + escapeHtml(reachTxt) + '</td>' +
+        '<td><span class="df-closure-via">' + escapeHtml(provTxt) + '</span></td>' +
+      '</tr>';
+    }
+    if (!rowsHtml) {
+      rowsHtml = '<tr><td colspan="5"><span class="st-note">No local mod files reached by this unit slice.</span></td></tr>';
+    }
+
+    mount.innerHTML =
+      '<div class="df-closure-summary">' +
+        '<div class="df-closure-head-row">' +
+          '<div class="df-closure-title-wrap">' +
+            ws.toneIcon(uv.icon, uv.tone) +
+            '<h3 class="df-closure-title">' + escapeHtml(act.title || act.unitRoot) + '</h3>' +
+          '</div>' +
+          '<span class="df-closure-root">' + escapeHtml(act.unitRoot) + '</span>' +
+        '</div>' +
+        '<div class="df-closure-kv-grid">' +
+          '<div class="df-closure-kv"><span class="df-closure-kv-lbl">Unit Kind</span><span class="df-closure-kv-val">' + escapeHtml(humanUnitKind(act.unitKind)) + '</span></div>' +
+          '<div class="df-closure-kv"><span class="df-closure-kv-lbl">Mod Files</span><span class="df-closure-kv-val">' + escapeHtml(String(fCount)) + '</span></div>' +
+          '<div class="df-closure-kv"><span class="df-closure-kv-lbl">Payload Size</span><span class="df-closure-kv-val">' + escapeHtml(formatUnitBytes(act.byteSize)) + '</span></div>' +
+          '<div class="df-closure-kv"><span class="df-closure-kv-lbl">Compiled Slice</span><span class="df-closure-kv-val">' + escapeHtml(ptrText) + '</span></div>' +
+        '</div>' +
+        '<div class="df-closure-hash-line">' +
+          '<span>Unit SHA-256:</span>' +
+          '<code class="df-closure-hash-code" id="unitClosureHashCode">' + escapeHtml(hashText) + '</code>' +
+        '</div>' +
+      '</div>' +
+      '<table class="df-closure-table">' +
+        '<thead><tr><th>Member File</th><th>Role</th><th>Size</th><th>Reach</th><th>Provenance</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+
+    var trs = mount.querySelectorAll('[data-closure-open]');
+    for (var ti = 0; ti < trs.length; ti++) {
+      trs[ti].addEventListener('click', function () {
+        var mp = this.getAttribute('data-closure-open');
+        var cur = getActiveTab();
+        if (cur && cur.kind === 'unit' && mp) {
+          switchSubTab('code');
+          switchUnitTabMember(cur, mp);
+        }
+      });
+    }
+  }
+
   function switchSubTab(subTab, preserveVisualInspector) {
-    var allowed = { visual: 1, logic: 1, timeline: 1, code: 1, properties: 1 };
+    var act = getActiveTab();
+    var allowed = { visual: 1, logic: 1, timeline: 1, code: 1, properties: 1, closure: (act && act.kind === 'unit') ? 1 : 0 };
     var target = allowed[subTab] ? subTab : 'code';
     var prev = state.activeSubTab;
     state.activeSubTab = target;
@@ -1010,7 +1697,7 @@
         typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
       window.DoomforgeViewport.setComposerOverlay('none', null);
     }
-    if ((target === 'code' || target === 'visual') && !preserveVisualInspector) {
+    if ((target === 'code' || target === 'visual' || target === 'closure') && !preserveVisualInspector) {
       state.visualInspector = null;
       syncInspectorBadge();
     }
@@ -1020,7 +1707,8 @@
       ['subTabLogic',    'paneLogic',    'logic'],
       ['subTabTimeline', 'paneTimeline', 'timeline'],
       ['subTabCode',     'paneCode',     'code'],
-      ['subTabProps',    'paneProps',    'properties']
+      ['subTabProps',    'paneProps',    'properties'],
+      ['subTabClosure',  'paneClosure',  'closure']
     ];
     for (var i = 0; i < tabMap.length; i++) {
       var btn = byId(tabMap[i][0]);
@@ -1042,6 +1730,8 @@
       timeline.activate();
     } else if (target === 'properties') {
       renderPropertyGridNow();
+    } else if (target === 'closure') {
+      renderUnitClosurePane();
     } else if (target === 'code' && codeIntel) {
       codeIntel.refresh();
     }
@@ -1072,8 +1762,17 @@
   function setDirtyState(isDirty) {
     state.dirty = !!isDirty;
     var act = getActiveTab();
-    if (act && act.editable) {
-      act.dirty = state.dirty;
+    if (act) {
+      if (act.kind === 'unit') {
+        var mLow = normalizeTreePath(act.relPath || '').toLowerCase();
+        if (mLow && act.memberBuffers && act.memberBuffers[mLow]) {
+          act.memberBuffers[mLow].dirty = state.dirty;
+        }
+        act.dirty = state.dirty || anyUnitMemberDirty(act);
+        renderUnitMemberBar();
+      } else if (act.editable) {
+        act.dirty = state.dirty;
+      }
       renderDocTabstrip();
     }
     var dot = byId('editorDirtyDot');
@@ -1408,11 +2107,36 @@
    * Multi-Tab Document Manager, Per-Tab Visual | Split | Code, Mod Overview,
    * Play Sandbox Tab, Stock / Compiled Tabs, & Adaptive Workspace Layout
    * ------------------------------------------------------------------------- */
-  function findTab(tabId) {
+  function findExactTab(tabId) {
     for (var i = 0; i < state.openTabs.length; i++) {
       if (state.openTabs[i].id === tabId) return state.openTabs[i];
     }
     return null;
+  }
+
+  function findTab(tabId) {
+    var exact = findExactTab(tabId);
+    if (exact) return exact;
+    if (typeof tabId === 'string' && tabId.indexOf('file:') === 0) {
+      var wantRel = tabId.slice(5).toLowerCase();
+      for (var i = 0; i < state.openTabs.length; i++) {
+        var t = state.openTabs[i];
+        if (t.kind !== 'unit') continue;
+        if ((t.relPath && t.relPath.toLowerCase() === wantRel) ||
+            (t.primaryFile && t.primaryFile.toLowerCase() === wantRel)) {
+          return t;
+        }
+      }
+    }
+    return null;
+  }
+
+  function anyUnitMemberDirty(tab) {
+    if (!tab || tab.kind !== 'unit' || !tab.memberBuffers) return false;
+    for (var k in tab.memberBuffers) {
+      if (tab.memberBuffers[k] && tab.memberBuffers[k].dirty) return true;
+    }
+    return false;
   }
 
   function getActiveTab() {
@@ -1516,13 +2240,32 @@
     } else if (ta && cur.relPath === state.openRelPath) {
       cur.content = ta.value;
     }
-    cur.dirty = !!(cur.editable && cur.content !== cur.savedContent);
+    var curMemberDirty = !!(cur.editable && cur.content !== cur.savedContent);
     cur.cstFields = Array.isArray(state.cstFields) ? state.cstFields.slice() : [];
     cur.subTab = state.activeSubTab;
     if (ta) {
       cur.selStart = ta.selectionStart || 0;
       cur.selEnd = ta.selectionEnd || 0;
       cur.scrollTop = ta.scrollTop || 0;
+    }
+    if (cur.kind === 'unit' && cur.relPath) {
+      if (!cur.memberBuffers) cur.memberBuffers = Object.create(null);
+      var mLow = normalizeTreePath(cur.relPath).toLowerCase();
+      cur.memberBuffers[mLow] = {
+        relPath: cur.relPath,
+        category: cur.category || 'text',
+        editable: !!cur.editable,
+        savedContent: cur.savedContent || '',
+        content: cur.content != null ? cur.content : '',
+        dirty: curMemberDirty,
+        cstFields: cur.cstFields.slice(),
+        selStart: cur.selStart || 0,
+        selEnd: cur.selEnd || 0,
+        scrollTop: cur.scrollTop || 0
+      };
+      cur.dirty = curMemberDirty || anyUnitMemberDirty(cur);
+    } else {
+      cur.dirty = curMemberDirty;
     }
   }
 
@@ -1556,7 +2299,7 @@
         '<h2 class="df-empty-ws-title">' + escapeHtml(state.modName || 'Untitled Mod') + '</h2>' +
       '</div>' +
       '<div class="df-empty-ws-path">' + escapeHtml(state.modDir) + '</div>' +
-      '<p class="df-empty-ws-sub">Select a file from Mod Files on the left to begin editing, add a new declaration or script to this mod, or open the Play Sandbox.</p>' +
+      '<p class="df-empty-ws-sub">Select an asset from Assets or a file from Files on the left to begin editing, add a new declaration or script to this mod, or open the Play Sandbox.</p>' +
       '<div class="df-empty-ws-actions">' +
         '<button type="button" class="btn st-btn primary" id="btnEmptyAddToMod">Add to Mod...</button>' +
         (hasModJson ? '<button type="button" class="btn st-btn" id="btnEmptyOpenModJson">Open mod.json</button>' : '') +
@@ -1787,7 +2530,7 @@
       var on = (t.id === state.activeTabId);
       var vis = (t.kind === 'sandbox')
         ? { icon: 'play', tone: 'teal' }
-        : ws.fileVisual(t.relPath, t.category);
+        : (t.kind === 'unit' ? unitVisual({ root: t.unitRoot, group: t.unitGroup, domain: t.domain }) : ws.fileVisual(t.relPath, t.category));
       html += '<div class="df-doc-tab' + (on ? ' active' : '') + '" role="tab" tabindex="' + (on ? '0' : '-1') +
         '" aria-selected="' + (on ? 'true' : 'false') + '" data-tab-id="' + escapeHtml(t.id) + '" title="' + escapeHtml(t.relPath || t.title) + '">' +
         ws.toneIcon(vis.icon, vis.tone) +
@@ -1828,7 +2571,7 @@
       }
     }
     if (bPeek) {
-      bPeek.hidden = !(act && act.kind === 'file' && act.editable && /\.decl$/i.test(act.relPath || ''));
+      bPeek.hidden = !(act && (act.kind === 'file' || act.kind === 'unit') && act.editable && /\.decl$/i.test(act.relPath || ''));
     }
     if (bCopyOvr) {
       bCopyOvr.hidden = !(act && act.kind === 'stock' && act.stockMeta && act.stockMeta.canOverride && state.modDir);
@@ -1918,11 +2661,42 @@
     }
   }
 
+  function viewportSubjectForTab(tab) {
+    if (!tab) return '';
+    if (tab.kind === 'unit') {
+      return tab.modelFile || tab.primaryFile || tab.relPath || '';
+    }
+    return tab.relPath || '';
+  }
+
+  function applyCachedMemberToUnitTab(tab, relLower) {
+    if (!tab || tab.kind !== 'unit' || !tab.memberBuffers || !tab.memberBuffers[relLower]) return false;
+    var mb = tab.memberBuffers[relLower];
+    tab.relPath = mb.relPath;
+    tab.category = mb.category || 'text';
+    tab.editable = !!mb.editable;
+    tab.savedContent = mb.savedContent || '';
+    tab.content = mb.content != null ? mb.content : tab.savedContent;
+    tab.cstFields = Array.isArray(mb.cstFields) ? mb.cstFields.slice() : [];
+    tab.selStart = mb.selStart || 0;
+    tab.selEnd = mb.selEnd || 0;
+    tab.scrollTop = mb.scrollTop || 0;
+    tab.dirty = !!mb.dirty || anyUnitMemberDirty(tab);
+    return true;
+  }
+
   function activateTab(tabId) {
     var next = findTab(tabId);
     if (!next) return;
-    if (state.activeTabId && state.activeTabId !== tabId) {
+    if (state.activeTabId && state.activeTabId !== next.id) {
       saveActiveTabBufferState();
+    }
+    if (typeof tabId === 'string' && tabId.indexOf('file:') === 0 && next.kind === 'unit') {
+      var wantRelLow = tabId.slice(5).toLowerCase();
+      if (next.relPath && next.relPath.toLowerCase() !== wantRelLow && next.memberBuffers && next.memberBuffers[wantRelLow]) {
+        saveActiveTabBufferState();
+        applyCachedMemberToUnitTab(next, wantRelLow);
+      }
     }
     state.activeTabId = next.id;
 
@@ -1931,6 +2705,7 @@
       state.openEditable = false;
       state.dirty = false;
       renderBreadcrumb();
+      renderAssetsTree();
       renderProjectTree();
       syncWorkspaceStageLayout();
       return;
@@ -1940,7 +2715,8 @@
     state.openCategory = next.category || 'text';
     state.openEditable = !!next.editable;
     state.savedContent = next.savedContent || '';
-    state.dirty = !!next.dirty;
+    var curMemberDirty = !!(next.editable && (next.content != null ? next.content : '') !== state.savedContent);
+    state.dirty = curMemberDirty;
     state.cstFields = Array.isArray(next.cstFields) ? next.cstFields.slice() : [];
     state.activeDomain = (next.domain && DOMAIN_TITLES[next.domain]) ? next.domain : 'scene';
     state.matFxMode = next.matFxMode || 'material';
@@ -1976,6 +2752,7 @@
     if (saveBtn) saveBtn.disabled = !state.openEditable || !state.openRelPath;
 
     mountCstTypedInspector(state.cstFields);
+    renderAssetsTree();
     renderProjectTree();
 
     var desiredSub = next.subTab || ((next.viewMode === 'visual' && next.supportsVisual && next.domain !== 'manifest' && next.domain !== 'lua') ? 'visual' : 'code');
@@ -1986,7 +2763,7 @@
     if (next.domain === 'world' && (next.viewMode === 'visual' || next.viewMode === 'split')) {
       viewport.setWorldActive(true);
     } else if (next.viewMode === 'visual' || next.viewMode === 'split') {
-      viewport.setTargetAsset(state.openRelPath);
+      viewport.setTargetAsset(viewportSubjectForTab(next));
     }
     if (vscript && /\.lua$/i.test(state.openRelPath)) {
       vscript.onLuaOpened(state.openRelPath);
@@ -2012,6 +2789,7 @@
         window.DoomforgeViewport.setComposerOverlay('none', null);
       }
       viewport.setWorldActive(false);
+      renderAssetsTree();
       renderProjectTree();
       renderBreadcrumb();
       syncWorkspaceStageLayout();
@@ -2044,8 +2822,209 @@
     syncWorkspaceStageLayout();
     if (nextMode !== 'code') {
       if (act.domain === 'world') viewport.setWorldActive(true);
-      else viewport.setTargetAsset(act.relPath);
+      else viewport.setTargetAsset(viewportSubjectForTab(act));
     }
+  }
+
+  function createOrUpdateUnitTabFromMsg(unit, msg) {
+    var rootStr = String(unit.root || unit.id || '');
+    var tabId = 'unit:' + rootStr.toLowerCase();
+    var rel = normalizeTreePath(msg.relPath || unit.primaryFile || '');
+    var relLow = rel.toLowerCase();
+    var content = msg.content != null ? String(msg.content) : '';
+    var cat = msg.category || 'text';
+    var primDom = inferTabDomain(unit.primaryFile || rel, content, cat);
+    var uDom = (unit.domain && unit.domain !== 'scene') ? unit.domain : primDom.domain;
+    var supVis = (uDom !== 'scene');
+    var supSplit = (uDom !== 'scene' && uDom !== 'manifest' && uDom !== 'lua');
+
+    var tab = findExactTab(tabId);
+    if (!tab && unit.primaryFile) {
+      var wantPrimLow = normalizeTreePath(unit.primaryFile).toLowerCase();
+      for (var pti = 0; pti < state.openTabs.length; pti++) {
+        if (state.openTabs[pti].kind === 'unit' &&
+            normalizeTreePath(state.openTabs[pti].primaryFile || '').toLowerCase() === wantPrimLow) {
+          tab = state.openTabs[pti];
+          if (state.activeTabId === tab.id) state.activeTabId = tabId;
+          tab.id = tabId;
+          tab.unitRoot = rootStr;
+          break;
+        }
+      }
+    }
+    saveActiveTabBufferState();
+    if (!tab) {
+      tab = {
+        id: tabId,
+        kind: 'unit',
+        unitRoot: rootStr,
+        unitKind: unit.kind || 'entity',
+        unitGroup: unit.group || 'props',
+        title: unit.title || rootStr,
+        tag: '',
+        primaryFile: normalizeTreePath(unit.primaryFile || rel),
+        modelFile: normalizeTreePath(unit.modelFile || ''),
+        members: Array.isArray(unit.members) ? unit.members.slice() : [],
+        memberBuffers: Object.create(null),
+        fileCount: unit.fileCount || (Array.isArray(unit.members) ? unit.members.length : 1),
+        compiledCount: unit.compiledCount || unit.fileCount || 1,
+        byteSize: unit.byteSize || 0,
+        hash: unit.hash || '',
+        pointerCount: unit.pointerCount || 0,
+        relPath: rel,
+        category: cat,
+        editable: !!msg.editable,
+        savedContent: content,
+        content: content,
+        dirty: false,
+        cstFields: msg.cstFields || [],
+        domain: uDom,
+        matFxMode: primDom.matFxMode || 'material',
+        supportsVisual: supVis,
+        supportsSplit: supSplit,
+        viewMode: 'code',
+        subTab: 'code'
+      };
+      tab.viewMode = defaultViewModeForTab(tab);
+      tab.subTab = (tab.viewMode === 'visual' && tab.supportsVisual && tab.domain !== 'manifest' && tab.domain !== 'lua') ? 'visual' : 'code';
+      state.openTabs.push(tab);
+    } else {
+      tab.title = unit.title || tab.title;
+      tab.unitKind = unit.kind || tab.unitKind;
+      tab.unitGroup = unit.group || tab.unitGroup;
+      tab.primaryFile = normalizeTreePath(unit.primaryFile || tab.primaryFile);
+      tab.modelFile = normalizeTreePath(unit.modelFile || tab.modelFile);
+      tab.members = Array.isArray(unit.members) ? unit.members.slice() : tab.members;
+      tab.fileCount = unit.fileCount || tab.fileCount;
+      tab.compiledCount = unit.compiledCount || tab.compiledCount || tab.fileCount;
+      tab.byteSize = unit.byteSize || tab.byteSize;
+      if (unit.hash) {
+        tab.hash = unit.hash;
+        tab.pointerCount = unit.pointerCount || 0;
+      }
+      tab.relPath = rel;
+      tab.category = cat;
+      tab.editable = !!msg.editable;
+      tab.savedContent = content;
+      tab.content = content;
+      tab.cstFields = msg.cstFields || [];
+    }
+
+    tab.memberBuffers[relLow] = {
+      relPath: rel,
+      category: cat,
+      editable: !!msg.editable,
+      savedContent: content,
+      content: content,
+      dirty: false,
+      cstFields: Array.isArray(msg.cstFields) ? msg.cstFields.slice() : [],
+      selStart: 0,
+      selEnd: 0,
+      scrollTop: 0
+    };
+    tab.dirty = anyUnitMemberDirty(tab);
+    activateTab(tab.id);
+    return tab;
+  }
+
+  function switchUnitTabMember(tab, memberRelPath) {
+    if (!tab || tab.kind !== 'unit') return;
+    var norm = normalizeTreePath(memberRelPath || tab.primaryFile || '');
+    if (!norm) return;
+    var normLow = norm.toLowerCase();
+    saveActiveTabBufferState();
+    if (tab.memberBuffers && tab.memberBuffers[normLow]) {
+      applyCachedMemberToUnitTab(tab, normLow);
+      activateTab(tab.id);
+      return;
+    }
+    state.pendingUnitFileLoad = { tabId: tab.id, relPath: normLow };
+    post({ cmd: 'readFile', relPath: norm });
+  }
+
+  function openUnitAssetTab(unit, focusMemberOpt) {
+    if (!unit) return;
+    var rootStr = String(unit.root || unit.id || '');
+    var tabId = 'unit:' + rootStr.toLowerCase();
+    var targetRel = normalizeTreePath(focusMemberOpt || unit.primaryFile ||
+      (Array.isArray(unit.members) && unit.members.length > 0 ? unit.members[0].path : ''));
+    var existing = findExactTab(tabId);
+    if (!existing && unit.primaryFile) {
+      var wantPLow = normalizeTreePath(unit.primaryFile).toLowerCase();
+      for (var ei = 0; ei < state.openTabs.length; ei++) {
+        if (state.openTabs[ei].kind === 'unit' &&
+            normalizeTreePath(state.openTabs[ei].primaryFile || '').toLowerCase() === wantPLow) {
+          existing = state.openTabs[ei];
+          if (state.activeTabId === existing.id) state.activeTabId = tabId;
+          existing.id = tabId;
+          existing.unitRoot = rootStr;
+          break;
+        }
+      }
+    }
+    if (existing) {
+      existing.title = unit.title || existing.title;
+      existing.unitKind = unit.kind || existing.unitKind;
+      existing.unitGroup = unit.group || existing.unitGroup;
+      existing.members = Array.isArray(unit.members) ? unit.members.slice() : existing.members;
+      existing.fileCount = unit.fileCount || existing.members.length;
+      existing.compiledCount = unit.compiledCount || existing.fileCount;
+      existing.byteSize = unit.byteSize || existing.byteSize;
+      existing.primaryFile = normalizeTreePath(unit.primaryFile || existing.primaryFile);
+      existing.modelFile = normalizeTreePath(unit.modelFile || existing.modelFile);
+      if (unit.hash) {
+        existing.hash = unit.hash;
+        existing.pointerCount = unit.pointerCount || 0;
+      }
+      if (!targetRel || (existing.relPath && existing.relPath.toLowerCase() === targetRel.toLowerCase())) {
+        activateTab(existing.id);
+      } else {
+        switchUnitTabMember(existing, targetRel);
+      }
+      return;
+    }
+    if (!targetRel) return;
+    var primDom = inferTabDomain(unit.primaryFile || targetRel, '', '');
+    var uDom = (unit.domain && unit.domain !== 'scene') ? unit.domain : primDom.domain;
+    var supVis = (uDom !== 'scene');
+    var supSplit = (uDom !== 'scene' && uDom !== 'manifest' && uDom !== 'lua');
+    saveActiveTabBufferState();
+    var tab = {
+      id: tabId,
+      kind: 'unit',
+      unitRoot: rootStr,
+      unitKind: unit.kind || 'entity',
+      unitGroup: unit.group || 'props',
+      title: unit.title || rootStr,
+      tag: '',
+      primaryFile: normalizeTreePath(unit.primaryFile || targetRel),
+      modelFile: normalizeTreePath(unit.modelFile || ''),
+      members: Array.isArray(unit.members) ? unit.members.slice() : [],
+      memberBuffers: Object.create(null),
+      fileCount: unit.fileCount || (Array.isArray(unit.members) ? unit.members.length : 1),
+      compiledCount: unit.compiledCount || unit.fileCount || 1,
+      byteSize: unit.byteSize || 0,
+      hash: unit.hash || '',
+      pointerCount: unit.pointerCount || 0,
+      relPath: targetRel,
+      category: 'decl',
+      editable: false,
+      savedContent: '',
+      content: '',
+      dirty: false,
+      cstFields: [],
+      domain: uDom,
+      matFxMode: primDom.matFxMode || 'material',
+      supportsVisual: supVis,
+      supportsSplit: supSplit,
+      viewMode: 'code',
+      subTab: 'code'
+    };
+    tab.viewMode = defaultViewModeForTab(tab);
+    tab.subTab = (tab.viewMode === 'visual' && tab.supportsVisual && tab.domain !== 'manifest' && tab.domain !== 'lua') ? 'visual' : 'code';
+    state.openTabs.push(tab);
+    state.pendingUnitFileLoad = { tabId: tab.id, relPath: targetRel.toLowerCase() };
+    post({ cmd: 'readFile', relPath: targetRel });
   }
 
   function upsertAndActivateFileTab(msg) {
@@ -2056,7 +3035,7 @@
     var cat = msg.category || 'text';
     var domInfo = inferTabDomain(rel, content, cat);
     var leaf = rel.slice(rel.lastIndexOf('/') + 1);
-    var existing = findTab(id);
+    var existing = findExactTab(id);
     if (existing) {
       existing.relPath = rel;
       existing.title = leaf;
@@ -2376,12 +3355,12 @@
 
     var matchTab = null;
     var act = getActiveTab();
-    if (act && act.domain === dom && act.kind === 'file') {
+    if (act && act.domain === dom && (act.kind === 'file' || act.kind === 'unit')) {
       matchTab = act;
     }
     if (!matchTab) {
       for (var ti = 0; ti < state.openTabs.length; ti++) {
-        if (state.openTabs[ti].domain === dom && state.openTabs[ti].kind === 'file') {
+        if (state.openTabs[ti].domain === dom && (state.openTabs[ti].kind === 'file' || state.openTabs[ti].kind === 'unit')) {
           matchTab = state.openTabs[ti];
           break;
         }
@@ -2447,6 +3426,33 @@
     var ta = byId('codeTextarea');
     if (!ta) return;
     var canonContent = codeIntel ? codeIntel.getCanonicalText() : ta.value;
+    if (act && act.kind === 'unit') {
+      saveActiveTabBufferState();
+      var savedAny = false;
+      for (var k in act.memberBuffers) {
+        var mb = act.memberBuffers[k];
+        if (mb && mb.editable && mb.dirty) {
+          mb.savedContent = mb.content;
+          mb.dirty = false;
+          savedAny = true;
+          post({ cmd: 'saveFile', relPath: mb.relPath, content: mb.content });
+        }
+      }
+      if (!savedAny) {
+        act.content = canonContent;
+        act.savedContent = canonContent;
+        var curLow = normalizeTreePath(state.openRelPath).toLowerCase();
+        if (act.memberBuffers[curLow]) {
+          act.memberBuffers[curLow].content = canonContent;
+          act.memberBuffers[curLow].savedContent = canonContent;
+          act.memberBuffers[curLow].dirty = false;
+        }
+        post({ cmd: 'saveFile', relPath: state.openRelPath, content: canonContent });
+      }
+      act.dirty = false;
+      renderUnitMemberBar();
+      return;
+    }
     if (act) {
       act.content = canonContent;
       act.savedContent = canonContent;
@@ -2628,12 +3634,30 @@
       add('Settings', 'Settings: ' + s[1], s[2], 'muted', function () { modals.openSettingsModal(s[0]); });
     });
 
+    var catUnits = (state.unitCatalog && Array.isArray(state.unitCatalog.units)) ? state.unitCatalog.units : [];
+    catUnits.forEach(function (u) {
+      var uv = unitVisual(u);
+      var fCnt = u.fileCount || (Array.isArray(u.members) ? u.members.length : 1);
+      var pStem = String(u.primaryFile || '').slice(String(u.primaryFile || '').lastIndexOf('/') + 1).replace(/\.[a-z0-9]+$/i, '');
+      items.push({
+        group: 'Assets',
+        label: u.title || u.root,
+        detail: humanUnitKind(u.kind) + ' - ' + fCnt + (fCnt === 1 ? ' file' : ' files') + (pStem ? (' (' + pStem + ')') : ''),
+        icon: uv.icon,
+        tone: uv.tone,
+        keywords: (u.title || '') + ' ' + pStem + ' ' + (u.root || '') + ' ' + (u.primaryFile || ''),
+        boost: 65,
+        run: (function (unitObj) { return function () { openUnitAssetTab(unitObj); }; })(u)
+      });
+    });
+
     state.files.forEach(function (f) {
       var v = ws.fileVisual(f.path, f.category);
       var slash = f.path.lastIndexOf('/');
+      var fileBoost = /\.decl$/i.test(f.path) ? 45 : 38;
       items.push({
         group: 'Files', label: f.path.slice(slash + 1), detail: slash > 0 ? f.path.slice(0, slash) : '',
-        icon: v.icon, tone: v.tone, keywords: f.path, boost: 40,
+        icon: v.icon, tone: v.tone, keywords: f.path, boost: fileBoost,
         run: (function (rp) { return function () { openProjectFile(rp); }; })(f.path)
       });
     });
@@ -2978,8 +4002,10 @@
       };
 
       if (dark && state.hasScreenshotDir) {
+        setLeftTab('project');
         await captureNamedScreenshot('doomforge_clean_files_dark.png');
         receipt.screenshotsCaptured.push('doomforge_clean_files_dark.png');
+        setLeftTab('assets');
       } else if (state.hasScreenshotTarget && !state.hasScreenshotDir) {
         await captureNamedScreenshot('');
       }
@@ -3065,6 +4091,104 @@
         receipt.postFixAudit = receipt.initialAudit;
       }
 
+      /* 8b. Unit-Slice Assets Explorer (Assets | Files | Mounts), Composite Multi-File Asset Tab, & Slice Closure */
+      setLeftTab('assets');
+      var catRefreshP = waitForKind('unitCatalogResult', 6000);
+      requestUnitCatalogRefresh(true);
+      await catRefreshP;
+      await waitFrames(15);
+
+      var assetsPaneVis = !byId('assetsTreePane').hidden && byId('projectTreePane').hidden;
+      var catUnitsNow = (state.unitCatalog && Array.isArray(state.unitCatalog.units)) ? state.unitCatalog.units : [];
+      var assetRowsCount = document.querySelectorAll('#assetsTree .df-unit-row').length;
+      if (!assetsPaneVis || catUnitsNow.length < 1 || assetRowsCount < 1) {
+        throw new Error('Assets explorer failed to render modunit slices: vis=' + assetsPaneVis + ' units=' + catUnitsNow.length + ' rows=' + assetRowsCount);
+      }
+
+      var primaryUnit = (targetDecl ? findUnitByPrimaryFile(targetDecl) : null) || catUnitsNow[0];
+      openUnitAssetTab(primaryUnit);
+      await waitUntil(function () {
+        var at = getActiveTab();
+        return !!(at && at.kind === 'unit' && at.relPath);
+      }, 4000);
+      setTabViewMode('split');
+      switchSubTab('code');
+      await waitFrames(15);
+
+      var uTabNow = getActiveTab();
+      var memberBarEl = byId('unitMemberBar');
+      var memberBarFlush = cssPx(memberBarEl, 'borderTopLeftRadius') === '0px';
+      var pillBtns = document.querySelectorAll('#unitMemberPills .df-unit-pill');
+      var memberSwitchSameTabOk = true;
+
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_unit_assets_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_unit_assets_dark.png');
+      }
+
+      if (pillBtns.length >= 2) {
+        var tabCountBeforeSwitch = state.openTabs.length;
+        var tabIdBeforeSwitch = uTabNow.id;
+        var secondPath = pillBtns[1].getAttribute('data-unit-member');
+        var needLoad2 = !(uTabNow.memberBuffers && uTabNow.memberBuffers[secondPath.toLowerCase()]);
+        var load2P = needLoad2 ? waitForKind('fileLoaded', 4000) : Promise.resolve(null);
+        pillBtns[1].click();
+        await load2P;
+        await waitFrames(12);
+        var afterSecondOk = (getActiveTab() && getActiveTab().id === tabIdBeforeSwitch &&
+                             state.openTabs.length === tabCountBeforeSwitch &&
+                             state.openRelPath.toLowerCase() === secondPath.toLowerCase() &&
+                             !byId('visualStageHost').hidden);
+        var firstPillNow = document.querySelector('#unitMemberPills .df-unit-pill');
+        if (firstPillNow) firstPillNow.click();
+        await waitFrames(10);
+        var backToFirstOk = (state.openRelPath.toLowerCase() === (primaryUnit.primaryFile || '').toLowerCase());
+        memberSwitchSameTabOk = afterSecondOk && backToFirstOk;
+      }
+
+      byId('btnToggleUnitClosure').click();
+      await waitUntil(function () {
+        var at = getActiveTab();
+        return !!(at && at.hash && at.hash.length === 64);
+      }, 4000);
+      await waitFrames(15);
+      var paneClosureEl = byId('paneClosure');
+      var closureFlushOk = !paneClosureEl.hidden && cssPx(paneClosureEl, 'borderTopLeftRadius') === '0px';
+      var hashVal = (getActiveTab() && getActiveTab().hash) ? getActiveTab().hash : '';
+      var hashHex64Ok = /^[0-9a-f]{64}$/.test(hashVal);
+      var closureRowsCount = document.querySelectorAll('#unitClosureMount .df-closure-row').length;
+
+      if (!dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_unit_closure_light.png');
+        receipt.screenshotsCaptured.push('doomforge_unit_closure_light.png');
+      }
+
+      switchSubTab('code');
+      await waitFrames(8);
+
+      var editableMembersCount = (uTabNow && Array.isArray(uTabNow.members))
+        ? uTabNow.members.filter(function (m) { return !!m.editable; }).length
+        : 0;
+      receipt.unitAssets = {
+        assetsExplorerVisible: assetsPaneVis,
+        unitCount: catUnitsNow.length,
+        activeUnitRoot: uTabNow ? uTabNow.unitRoot : '',
+        memberCount: uTabNow && Array.isArray(uTabNow.members) ? uTabNow.members.length : 0,
+        editableMembersCount: editableMembersCount,
+        pillCount: pillBtns.length,
+        memberBarFlush: memberBarFlush,
+        memberSwitchSameTabOk: memberSwitchSameTabOk,
+        closureFlushOk: closureFlushOk,
+        hashHex64Ok: hashHex64Ok,
+        closureRowsCount: closureRowsCount,
+        unitAssetsOk: assetsPaneVis && catUnitsNow.length >= 1 && !!uTabNow && uTabNow.kind === 'unit' &&
+                      !memberBarEl.hidden && memberBarFlush && memberSwitchSameTabOk &&
+                      closureFlushOk && hashHex64Ok && closureRowsCount >= 1 &&
+                      (editableMembersCount < 2 || pillBtns.length >= 2)
+      };
+      if (!receipt.unitAssets.unitAssetsOk) {
+        throw new Error('Unit-Slice Assets verification failed: ' + JSON.stringify(receipt.unitAssets));
+      }
       /* 9. Bottom dock (Problems + Build Output) & Play Sandbox Center Tab (F5) */
       byId('dockTabOutput').click();
       await waitFrames(10);
@@ -3940,6 +5064,12 @@
       state.files = msg.files || [];
       if (msg.kind === 'projectOpened') {
         state.expandedFolders = {};
+        state.collapsedAssetGroups = {};
+        state.expandedUnits = {};
+        state.pendingUnitFileLoad = null;
+        state.pendingExplicitFileOpen = '';
+        state.justOpenedProject = true;
+        state.unitHashPending = false;
         state.openTabs = [];
         state.activeTabId = '';
         state.lastSimResult = null;
@@ -3955,7 +5085,7 @@
         mountCstTypedInspector([]);
       }
       renderActiveModHeader();
-      renderProjectTree();
+      applyUnitCatalog(msg.unitCatalog, false);
       if (Array.isArray(msg.proposals)) renderProposals(msg.proposals);
       syncWorkspaceStageLayout();
       if (msg.kind === 'projectOpened') {
@@ -3992,20 +5122,101 @@
         if (st) { st.textContent = msg.error || 'Creation failed.'; st.className = 'st-modal-status err'; }
       }
     }
+    else if (msg.kind === 'unitCatalogResult') {
+      applyUnitCatalog(msg.catalog, !!msg.computeHashes);
+    }
     else if (msg.kind === 'fileLoaded') {
-      upsertAndActivateFileTab(msg);
+      var loadedRel = normalizeTreePath(msg.relPath || '');
+      var loadedLow = loadedRel.toLowerCase();
+      /* Sync any clean cached memberBuffers on open unit tabs */
+      for (var uti = 0; uti < state.openTabs.length; uti++) {
+        var ut = state.openTabs[uti];
+        if (ut.kind === 'unit' && ut.memberBuffers && ut.memberBuffers[loadedLow] && !ut.memberBuffers[loadedLow].dirty) {
+          ut.memberBuffers[loadedLow].savedContent = msg.content != null ? String(msg.content) : '';
+          ut.memberBuffers[loadedLow].content = ut.memberBuffers[loadedLow].savedContent;
+          ut.memberBuffers[loadedLow].category = msg.category || ut.memberBuffers[loadedLow].category;
+          ut.memberBuffers[loadedLow].editable = !!msg.editable;
+          ut.memberBuffers[loadedLow].cstFields = Array.isArray(msg.cstFields) ? msg.cstFields.slice() : [];
+        }
+      }
+
+      if (state.pendingExplicitFileOpen && state.pendingExplicitFileOpen === loadedLow) {
+        state.pendingExplicitFileOpen = '';
+        state.justOpenedProject = false;
+        upsertAndActivateFileTab(msg);
+      } else if (state.pendingUnitFileLoad && state.pendingUnitFileLoad.relPath === loadedLow) {
+        var pendingUTab = findExactTab(state.pendingUnitFileLoad.tabId);
+        state.pendingUnitFileLoad = null;
+        state.justOpenedProject = false;
+        if (pendingUTab && pendingUTab.kind === 'unit') {
+          var liveU = findUnitByRoot(pendingUTab.unitRoot) || {
+            root: pendingUTab.unitRoot,
+            kind: pendingUTab.unitKind,
+            group: pendingUTab.unitGroup,
+            domain: pendingUTab.domain,
+            title: pendingUTab.title,
+            primaryFile: pendingUTab.primaryFile,
+            modelFile: pendingUTab.modelFile,
+            members: pendingUTab.members,
+            fileCount: pendingUTab.fileCount,
+            byteSize: pendingUTab.byteSize,
+            hash: pendingUTab.hash,
+            pointerCount: pendingUTab.pointerCount
+          };
+          createOrUpdateUnitTabFromMsg(liveU, msg);
+        } else {
+          upsertAndActivateFileTab(msg);
+        }
+      } else if (state.justOpenedProject) {
+        state.justOpenedProject = false;
+        var bootUnit = findUnitByPrimaryFile(loadedRel);
+        if (bootUnit) {
+          createOrUpdateUnitTabFromMsg(bootUnit, msg);
+        } else {
+          upsertAndActivateFileTab(msg);
+        }
+      } else if (getActiveTab() && getActiveTab().kind === 'unit' &&
+                 normalizeTreePath(getActiveTab().relPath || '').toLowerCase() === loadedLow) {
+        var curUTab = getActiveTab();
+        var curU = findUnitByRoot(curUTab.unitRoot) || {
+          root: curUTab.unitRoot,
+          kind: curUTab.unitKind,
+          group: curUTab.unitGroup,
+          domain: curUTab.domain,
+          title: curUTab.title,
+          primaryFile: curUTab.primaryFile,
+          modelFile: curUTab.modelFile,
+          members: curUTab.members,
+          fileCount: curUTab.fileCount,
+          byteSize: curUTab.byteSize,
+          hash: curUTab.hash,
+          pointerCount: curUTab.pointerCount
+        };
+        createOrUpdateUnitTabFromMsg(curU, msg);
+      } else {
+        upsertAndActivateFileTab(msg);
+      }
     }
     else if (msg.kind === 'fileSaved' || msg.kind === 'cstPatchResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
       if (msg.ok) {
-        var savedTab = findTab('file:' + normalizeTreePath(msg.relPath || state.openRelPath).toLowerCase());
-        if (savedTab && codeIntel && savedTab.id === state.activeTabId) {
+        var savedRelNorm = normalizeTreePath(msg.relPath || state.openRelPath);
+        var savedRelLow = savedRelNorm.toLowerCase();
+        var savedTab = findExactTab('file:' + savedRelLow) || findTab('file:' + savedRelLow);
+        if (savedTab && codeIntel && savedTab.id === state.activeTabId &&
+            normalizeTreePath(savedTab.relPath || '').toLowerCase() === savedRelLow) {
           savedTab.savedContent = codeIntel.getCanonicalText();
           savedTab.content = savedTab.savedContent;
-          savedTab.dirty = false;
+          if (savedTab.kind === 'unit' && savedTab.memberBuffers && savedTab.memberBuffers[savedRelLow]) {
+            savedTab.memberBuffers[savedRelLow].savedContent = savedTab.savedContent;
+            savedTab.memberBuffers[savedRelLow].content = savedTab.savedContent;
+            savedTab.memberBuffers[savedRelLow].dirty = false;
+          }
+          savedTab.dirty = (savedTab.kind === 'unit') ? anyUnitMemberDirty(savedTab) : false;
           state.savedContent = savedTab.savedContent;
         }
         setDirtyState(false);
+        requestUnitCatalogRefresh(state.activeSubTab === 'closure');
         logOutput((msg.kind === 'cstPatchResult' ? 'Updated ' + (msg.keyPath || 'property') + ' in ' : 'Saved ') + (msg.relPath || ''), 'ok');
         if (!state.headlessSmoke) toast('Saved ' + (msg.relPath || ''), 'ok');
       } else if (msg.error) {
@@ -4015,6 +5226,7 @@
     }
     else if (msg.kind === 'undoRedoResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
+      if (msg.ok) requestUnitCatalogRefresh(state.activeSubTab === 'closure');
       logOutput(msg.ok ? ((msg.op === 'undo' ? 'Undo: ' : 'Redo: ') + (msg.relPath || 'workspace')) : (msg.message || 'Nothing to ' + msg.op), msg.ok ? '' : 'warn');
       if (!state.headlessSmoke) {
         toast(msg.ok ? ((msg.op === 'undo' ? 'Undid edit on ' : 'Redid edit on ') + (msg.relPath || 'workspace')) : (msg.message || 'Nothing to ' + msg.op), msg.ok ? 'ok' : 'warn');
@@ -4025,6 +5237,7 @@
       if (getActiveTab() && getActiveTab().kind === 'sandbox') renderSandboxStage();
     }
     else if (msg.kind === 'quickFixResult') {
+      if (msg.ok) requestUnitCatalogRefresh(state.activeSubTab === 'closure');
       logOutput('Quick-Fix: applied ' + (msg.fixesApplied || 0) + ' fix(es); re-check ' + (msg.passedAfter ? 'passed' : 'still has issues') +
         (typeof msg.warmMs === 'number' ? ' in ' + msg.warmMs.toFixed(1) + ' ms' : ''), msg.passedAfter ? 'ok' : 'warn');
       if (!state.headlessSmoke && msg.ok) {
@@ -4392,11 +5605,42 @@
     byId('explorerMenuNewFile').addEventListener('click', function () { closeExplorerMenu(); promptNewFile(); });
     byId('explorerMenuImport').addEventListener('click', function () { closeExplorerMenu(); modals.openImportAssetModal(); });
     byId('explorerMenuBakeIcon').addEventListener('click', function () { closeExplorerMenu(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
-    byId('explorerMenuCollapse').addEventListener('click', function () {
+    if (byId('explorerMenuCollapse')) byId('explorerMenuCollapse').addEventListener('click', function () {
       closeExplorerMenu();
-      state.expandedFolders = {};
-      renderProjectTree();
+      if (state.leftTab === 'assets') {
+        state.expandedUnits = {};
+        renderAssetsTree();
+      } else {
+        state.expandedFolders = {};
+        renderProjectTree();
+      }
     });
+
+    /* Unit-Slice Member Bar controls */
+    if (byId('unitMemberSelect')) {
+      byId('unitMemberSelect').addEventListener('change', function () {
+        var cur = getActiveTab();
+        if (cur && cur.kind === 'unit' && this.value) {
+          if (state.activeSubTab === 'closure') switchSubTab('code');
+          switchUnitTabMember(cur, this.value);
+        }
+      });
+    }
+    if (byId('btnToggleUnitClosure')) {
+      byId('btnToggleUnitClosure').addEventListener('click', function () {
+        var cur = getActiveTab();
+        if (!cur || cur.kind !== 'unit') return;
+        switchSubTab(state.activeSubTab === 'closure' ? 'code' : 'closure');
+      });
+    }
+    if (byId('btnPopOutMemberTab')) {
+      byId('btnPopOutMemberTab').addEventListener('click', function () {
+        var cur = getActiveTab();
+        if (cur && cur.kind === 'unit' && cur.relPath) {
+          openProjectFile(cur.relPath, true);
+        }
+      });
+    }
 
     /* Right dock header: breadcrumbs + undo/redo */
     byId('editorBreadcrumb').addEventListener('click', function (e) {
@@ -4455,22 +5699,8 @@
       mountActiveWorkbench();
     });
 
-    /* Left sidebar tabs + Add to Mod + Filter */
-    function setLeftTab(which) {
-      state.leftTab = which;
-      byId('tabLeftProject').classList.toggle('active', which === 'project');
-      byId('tabLeftStock').classList.toggle('active', which === 'stock');
-      byId('tabLeftProject').setAttribute('aria-selected', which === 'project' ? 'true' : 'false');
-      byId('tabLeftStock').setAttribute('aria-selected', which === 'stock' ? 'true' : 'false');
-      byId('leftSearchInput').placeholder = which === 'stock' ? 'Search game assets...' : 'Filter files...';
-      byId('projectTreePane').hidden = (which !== 'project');
-      byId('stockBrowserPane').hidden = (which !== 'stock');
-      if (which === 'stock' && state.stockItems.length === 0) {
-        post({ cmd: 'mountList' });
-        post({ cmd: 'mountPackages' });
-        post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
-      }
-    }
+    /* Left sidebar tabs (Assets | Files | Mounts) + Add to Mod + Filter */
+    if (byId('tabLeftAssets')) byId('tabLeftAssets').addEventListener('click', function () { setLeftTab('assets'); });
     byId('tabLeftProject').addEventListener('click', function () { setLeftTab('project'); });
     byId('tabLeftStock').addEventListener('click', function () { setLeftTab('stock'); });
 
@@ -4481,7 +5711,8 @@
 
     byId('leftSearchInput').addEventListener('input', function () {
       state.searchFilter = (this.value || '').trim();
-      if (state.leftTab === 'project') renderProjectTree();
+      if (state.leftTab === 'assets') renderAssetsTree();
+      else if (state.leftTab === 'project') renderProjectTree();
       else post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
     });
 

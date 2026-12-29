@@ -782,6 +782,15 @@
   padding-left: 4px;
 }
 
+.df-explorer-head .df-dock-tab {
+  padding: 0 7px;
+  gap: 4px;
+}
+
+.df-explorer-head .df-count {
+  padding: 0 5px;
+}
+
 .df-explorer-search {
   display: flex;
   align-items: center;
@@ -852,6 +861,435 @@
 
 .df-stock-status:empty {
   display: none;
+}
+
+/* Unit-Slice Assets Explorer (canonical modunit slices) */
+.df-unit-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+}
+
+.df-unit-group-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.df-unit-group:first-child .df-unit-group-head {
+  border-top: 0;
+}
+
+.df-unit-group-head:hover {
+  color: var(--text);
+  background: var(--panel2);
+}
+
+.df-unit-group-caret {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition: transform 0.1s ease;
+  flex: none;
+}
+
+.df-unit-group-caret .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.df-unit-group.collapsed .df-unit-group-caret {
+  transform: rotate(-90deg);
+}
+
+.df-unit-group.collapsed .df-unit-group-body {
+  display: none;
+}
+
+.df-unit-group-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-unit-group-body {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0;
+}
+
+.df-unit-entry {
+  display: flex;
+  flex-direction: column;
+}
+
+.df-unit-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 4px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.df-unit-row:hover {
+  background: var(--panel2);
+}
+
+.df-unit-row.selected {
+  background: var(--sel);
+  color: var(--selText);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.df-unit-caret {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+
+.df-unit-caret .ui-icon {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.1s ease;
+}
+
+.df-unit-caret:hover {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.df-unit-entry.expanded .df-unit-caret .ui-icon {
+  transform: rotate(90deg);
+}
+
+.df-unit-caret-spacer {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.df-unit-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-unit-meta {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.df-unit-row.selected .df-unit-meta {
+  color: var(--selText);
+  opacity: 0.8;
+}
+
+.df-unit-members {
+  display: none;
+  flex-direction: column;
+  margin-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.df-unit-entry.expanded .df-unit-members {
+  display: flex;
+}
+
+.df-unit-member-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 21px;
+  padding: 0 8px 0 8px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.df-unit-member-item:hover {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.df-unit-member-item.active {
+  background: var(--sel);
+  color: var(--selText);
+}
+
+.df-unit-member-leaf {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-unit-member-role {
+  flex: none;
+  font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Composite Unit-Slice Member Bar & Slice Closure Inspector (flush 0px radius) */
+.df-unit-member-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 8px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  flex: none;
+}
+
+.df-unit-member-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.df-unit-member-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.df-unit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+
+.df-unit-pill .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.df-unit-pill:hover {
+  background: var(--panel2);
+  border-color: var(--border2);
+  color: var(--text);
+}
+
+.df-unit-pill.active {
+  background: var(--sel);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border2));
+  color: var(--selText);
+  font-weight: 600;
+}
+
+.df-unit-pill-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.df-unit-member-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+
+.df-unit-member-select {
+  max-width: 165px;
+}
+
+.df-closure-summary {
+  padding: 12px 14px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+
+.df-closure-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.df-closure-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.df-closure-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.df-closure-root {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.df-closure-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.df-closure-kv {
+  padding: 6px 9px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-closure-kv:last-child {
+  border-right: 0;
+}
+
+.df-closure-kv-lbl {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.df-closure-kv-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-closure-hash-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.df-closure-hash-code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-closure-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.df-closure-table th {
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.df-closure-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.df-closure-row {
+  cursor: pointer;
+}
+
+.df-closure-row:hover td {
+  background: var(--panel2);
+}
+
+.df-closure-row.active td {
+  background: var(--sel);
+  color: var(--selText);
+}
+
+.df-closure-path-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.df-closure-via {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 /* Explorer grid mode */
