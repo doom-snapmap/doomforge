@@ -446,6 +446,7 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"noLivelinkStatus\":true") != std::string::npos, "Removed live-link status indicator");
         CHECK(receipt.find("\"hasSaveModAsModal\":true") != std::string::npos, "Added standalone Save Mod As modal");
         CHECK(receipt.find("\"hasAddToModModal\":true") != std::string::npos, "Added unified Add to Mod modal");
+        CHECK(receipt.find("\"noExplorerMountsTab\":true") != std::string::npos, "Removed Mounts tab from Explorer UI");
         CHECK(receipt.find("\"noLegacyDomainTabstrip\":true") != std::string::npos, "Removed legacy 8-category #domainTabstrip");
         CHECK(receipt.find("\"noBottomDockCoopSim\":true") != std::string::npos, "Removed 2D 3-dot bottom-dock Co-op Simulator");
         CHECK(receipt.find("\"noPublishModal\":true") != std::string::npos, "Removed duplicated #publishModal");

@@ -515,17 +515,8 @@ var DfIdeModals = (function () {
 
     function syncSettingsDetectedPaths() {
       var d = modalState.detectedInstalls || {};
-      var map = [
-        ['setPathStock2016', d.stock2016],
-        ['setPathEternal',   d.eternal],
-        ['setPathDarkAges',  d.darkages],
-        ['setPathDoom3',     d.doom3],
-        ['setPathCodWaw',    d.codwaw]
-      ];
-      for (var i = 0; i < map.length; i++) {
-        var el = byId(map[i][0]);
-        if (el) el.textContent = map[i][1] ? map[i][1] : 'Not detected on this PC';
-      }
+      var el = byId('setPathStock2016');
+      if (el) el.textContent = d.stock2016 ? d.stock2016 : 'Not detected on this PC';
     }
 
     function syncHostInfo(info) {

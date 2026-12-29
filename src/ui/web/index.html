@@ -267,9 +267,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" class="df-dock-tab" id="tabLeftProject" data-left-tab="project" role="tab" aria-selected="false">
             <span>Files</span><span class="df-count" id="projectFileCount">0</span>
           </button>
-          <button type="button" class="df-dock-tab" id="tabLeftStock" data-left-tab="stock" role="tab" aria-selected="false">
-            <span>Mounts</span>
-          </button>
         </div>
         <div class="df-dock-actions">
           <button type="button" class="df-icon-btn" id="btnNewFile" title="Add to Mod (Ctrl+N)" aria-label="Add to Mod"><svg class="ui-icon"><use href="#icon-plus"></use></svg></button>
@@ -305,11 +302,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
       <div class="df-dock-body" id="projectTreePane" hidden>
         <div id="projectTree" class="df-tree-host"></div>
-      </div>
-
-      <div class="df-dock-body" id="stockBrowserPane" hidden>
-        <div class="df-stock-status" id="stockInstallNotice"></div>
-        <div id="stockTree" class="df-tree-host"></div>
       </div>
     </aside>
 
@@ -769,7 +761,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     <div class="st-modal-head">
       <div class="st-modal-heading">
         <div class="st-modal-titlerow"><h2 class="st-modal-title" id="importAssetModalTitle">Import Asset</h2></div>
-        <div class="st-modal-sub">Import 3D models, rooms, textures, audio, or assets from local game installs into the active mod.</div>
+        <div class="st-modal-sub">Import 3D models, rooms, textures, audio, or stock DOOM (2016) archive assets into the active mod.</div>
       </div>
       <button type="button" class="btn icon icon-button" id="btnCloseImportAsset" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
     </div>
@@ -781,10 +773,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             <select id="impGameKind">
               <option value="dcc">Local DCC File (.glb, .fbx, .obj, .map, .wav, .png, .ttf)</option>
               <option value="stock2016">DOOM (2016) -- Local Install</option>
-              <option value="eternal">DOOM Eternal -- Local Install</option>
-              <option value="darkages">DOOM: The Dark Ages -- Local Install</option>
-              <option value="doom3">DOOM 3 / BFG -- Local Install</option>
-              <option value="codwaw">Call of Duty: World at War -- Local Install</option>
             </select>
           </div>
           <div class="df-form-group" id="impRootGroup">
@@ -992,7 +980,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <!-- Category 2: Game Paths -->
         <section class="settings-section" id="settingsPanePaths" data-settings-pane="paths" role="tabpanel" aria-labelledby="settingsNavPaths" hidden>
           <div class="settings-group">
-            <div class="settings-group-head">Local Mod &amp; Game Archives</div>
+            <div class="settings-group-head">Local Mod &amp; DOOM (2016) Paths</div>
             <div class="settings-group-card">
               <div class="settings-row">
                 <div class="settings-row-copy">
@@ -1001,37 +989,13 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
                   <div class="settings-row-meta" id="setModsRootMeta">--</div>
                 </div>
                 <div class="settings-row-actions">
-                  <button type="button" class="btn st-btn" id="btnSettingsDetectGames">Detect Installs</button>
+                  <button type="button" class="btn st-btn" id="btnSettingsDetectGames">Detect Install</button>
                 </div>
               </div>
               <div class="settings-row">
                 <div class="settings-row-copy">
                   <div class="settings-row-title">DOOM (2016)</div>
                   <div class="settings-row-meta" id="setPathStock2016">Not detected</div>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-copy">
-                  <div class="settings-row-title">DOOM Eternal</div>
-                  <div class="settings-row-meta" id="setPathEternal">Not detected</div>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-copy">
-                  <div class="settings-row-title">DOOM: The Dark Ages</div>
-                  <div class="settings-row-meta" id="setPathDarkAges">Not detected</div>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-copy">
-                  <div class="settings-row-title">DOOM 3 / BFG Edition</div>
-                  <div class="settings-row-meta" id="setPathDoom3">Not detected</div>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-copy">
-                  <div class="settings-row-title">Call of Duty: World at War</div>
-                  <div class="settings-row-meta" id="setPathCodWaw">Not detected</div>
                 </div>
               </div>
             </div>

@@ -6,8 +6,8 @@
  *     player/huds/<slug>.decl (only active when a Player HUD logic node selects it).
  *   Route 2 (Default HUD): DOOM 2016 native visor bindings for weapons, playable demons,
  *     and equipment (hud.publish_weapon / hud.publish_demon / hud.publish_equipment).
- *   Route 3 (Import UI): Browsable UI element extractor across DOOM Eternal, DOOM 3,
- *     DOOM: The Dark Ages, and raw SWF movies, feeding Route 1 themes and Route 2 slots.
+   *   Route 3 (Import UI): Browsable UI element extractor across DOOM (2016) and
+   *     raw SWF movies, feeding Route 1 themes and Route 2 slots.
  *
  * Pure 7-bit ASCII. Styled strictly with studio.css custom properties (zero hex literals).
  */
@@ -74,10 +74,8 @@
   ];
 
   var IMPORT_GAMES = [
-    { id: 'eternal',  label: 'DOOM Eternal' },
-    { id: 'doom3',    label: 'DOOM 3' },
-    { id: 'darkages', label: 'Dark Ages' },
-    { id: 'raw_swf',  label: 'Raw SWF File' }
+    { id: 'stock2016', label: 'DOOM (2016)' },
+    { id: 'raw_swf',   label: 'Raw SWF File' }
   ];
 
   var IMPORT_CATEGORIES = [
@@ -390,7 +388,7 @@
       nativeSimB: 20,
       nativeSimC: 35,
       nativeSimD: 1,
-      impGame: 'eternal',
+      impGame: 'stock2016',
       impCategory: 'all',
       impSourcePath: '',
       impQuery: '',
@@ -1180,7 +1178,7 @@
 
     function dispatchTabLoaders() {
       if (uiState.tab === 'import') {
-        uiState.status = 'Route 3: Browse and extract real UI assets from DOOM Eternal, DOOM 3, Dark Ages, or raw SWF.';
+        uiState.status = 'Route 3: Browse and extract UI assets from DOOM (2016) or raw SWF.';
         if (uiState.impCatalog.length === 0 && !uiState.impScanning) runImportCatalogScan();
         refreshModUiInventory();
         detectSourcesOnce();
@@ -1252,7 +1250,7 @@
         if (uiState.tab === 'import') {
           uiState.status = uiState.impCatalog.length > 0
             ? ('Found ' + uiState.impCatalog.length + ' UI elements in ' + uiState.impGame + '.')
-            : 'Route 3: Browse and extract real UI assets from DOOM Eternal, DOOM 3, Dark Ages, or raw SWF.';
+            : 'Route 3: Browse and extract UI assets from DOOM (2016) or raw SWF.';
           if (uiState.impCatalog.length === 0 && !uiState.impScanning) runImportCatalogScan();
         } else if (uiState.tab === 'native') {
           uiState.status = 'Route 2: Publishes DOOM 2016 Default HUD telemetry via hud.publish_' + (uiState.nativeDoc.target_kind || 'weapon') + ' (no Player HUD node needed).';
@@ -1270,7 +1268,7 @@
       var matList = uiState.modUi.materials.map(function (m) {
         return m.replace(/\.decl$/i, '');
       });
-      var fontList = ['tt_supermolot', 'eternal_bold', 'eternal_numerals', 'id_tactical'].concat(
+      var fontList = ['tt_supermolot', 'id_tactical'].concat(
         uiState.modUi.fonts.map(function (f) { return slugFromResource(f); })
       );
       return '<datalist id="wbhudModMatsList">' + matList.map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('') + '</datalist>' +
@@ -1651,7 +1649,7 @@
       var detTxt = 'Custom path / manual archive';
       if (det) {
         if (det.detected) {
-          detTxt = det.root_path + (uiState.impGame === 'eternal' ? (det.oodle_available ? ' (Oodle codec ready)' : ' (Oodle DLL missing)') : '');
+          detTxt = det.root_path;
         } else if (uiState.impGame !== 'raw_swf') {
           detTxt = 'Not auto-detected on this PC (set path above)';
         }
@@ -2412,7 +2410,7 @@
         var gameSel = q('#wbhudImpGameSel');
         if (gameSel) {
           gameSel.addEventListener('change', function () {
-            uiState.impGame = gameSel.value || 'eternal';
+            uiState.impGame = gameSel.value || 'stock2016';
             var det = uiState.impDetected[uiState.impGame];
             uiState.impSourcePath = (det && det.detected && det.root_path) ? det.root_path : '';
             runImportCatalogScan();

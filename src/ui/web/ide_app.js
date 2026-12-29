@@ -1065,49 +1065,6 @@
     }
   }
 
-  function renderStockList(hasInstall) {
-    var notice = byId('stockInstallNotice');
-    var host = byId('stockTree');
-    if (notice) {
-      notice.textContent = hasInstall
-        ? 'DOOM (2016) archives mounted - ' + state.stockItems.length + ' matches'
-        : 'Built-in reference catalog - ' + state.stockItems.length + ' entries';
-    }
-    if (!host) return;
-    if (!state.stockItems.length) {
-      host.innerHTML = '<div class="list-empty">No matching game assets.</div>';
-      return;
-    }
-    host.innerHTML = '';
-    var gridMode = (state.explorerMode === 'grid');
-    var grid = null;
-    if (gridMode) {
-      grid = document.createElement('div');
-      grid.className = 'df-asset-grid';
-      host.appendChild(grid);
-    }
-    for (var i = 0; i < state.stockItems.length; i++) {
-      var resPath = state.stockItems[i];
-      var vis = ws.fileVisual(resPath, '');
-      var openFn = (function (rp) {
-        return function () {
-          post({ cmd: 'stockInspect', resourcePath: rp });
-        };
-      })(resPath);
-      if (gridMode) {
-        grid.appendChild(buildAssetTile(resPath, resPath.slice(resPath.lastIndexOf('/') + 1), vis, resPath === state.openRelPath, openFn));
-        continue;
-      }
-      var row = document.createElement('div');
-      row.className = 'pf-item' + (resPath === state.openRelPath ? ' selected' : '');
-      row.innerHTML =
-        '<span class="tree-icon df-ticon tone-' + vis.tone + '">' + ws.iconSvg(vis.icon) + '</span>' +
-        '<span class="pf-label" title="' + escapeHtml(resPath) + '">' + escapeHtml(resPath) + '</span>';
-      row.addEventListener('click', openFn);
-      host.appendChild(row);
-    }
-  }
-
   function renderAssetsTree() {
     var host = byId('assetsTree');
     var badge = byId('unitAssetCount');
@@ -1349,11 +1306,10 @@
     if (gb) { gb.classList.toggle('active', state.explorerMode === 'grid'); gb.setAttribute('aria-pressed', state.explorerMode === 'grid' ? 'true' : 'false'); }
     renderAssetsTree();
     renderProjectTree();
-    if (state.stockItems.length) renderStockList(state.stockHasInstall);
   }
 
   function setLeftTab(which) {
-    var next = (which === 'project' || which === 'stock') ? which : 'assets';
+    var next = (which === 'project') ? 'project' : 'assets';
     state.leftTab = next;
     if (byId('tabLeftAssets')) {
       byId('tabLeftAssets').classList.toggle('active', next === 'assets');
@@ -1363,26 +1319,15 @@
       byId('tabLeftProject').classList.toggle('active', next === 'project');
       byId('tabLeftProject').setAttribute('aria-selected', next === 'project' ? 'true' : 'false');
     }
-    if (byId('tabLeftStock')) {
-      byId('tabLeftStock').classList.toggle('active', next === 'stock');
-      byId('tabLeftStock').setAttribute('aria-selected', next === 'stock' ? 'true' : 'false');
-    }
     if (byId('leftSearchInput')) {
-      byId('leftSearchInput').placeholder = next === 'stock'
-        ? 'Search game assets...'
-        : (next === 'project' ? 'Filter files...' : 'Filter assets...');
+      byId('leftSearchInput').placeholder = next === 'project' ? 'Filter files...' : 'Filter assets...';
     }
     if (byId('assetsTreePane')) byId('assetsTreePane').hidden = (next !== 'assets');
     if (byId('projectTreePane')) byId('projectTreePane').hidden = (next !== 'project');
-    if (byId('stockBrowserPane')) byId('stockBrowserPane').hidden = (next !== 'stock');
     if (next === 'assets') {
       renderAssetsTree();
-    } else if (next === 'project') {
+    } else {
       renderProjectTree();
-    } else if (next === 'stock' && state.stockItems.length === 0) {
-      post({ cmd: 'mountList' });
-      post({ cmd: 'mountPackages' });
-      post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
     }
   }
 
@@ -3505,7 +3450,7 @@
     add('Commands', 'Close Active Tab', 'x', 'muted', function () { if (state.activeTabId) closeTab(state.activeTabId); }, { hint: 'Ctrl+W', keywords: 'close document tab' });
     add('Commands', 'Save Mod As...', 'folder-plus', 'gold', function () { modals.openSaveModAsModal(); }, { hint: 'Ctrl+Shift+S', keywords: 'export copy folder clean' });
     add('Commands', 'Open Mod Folder', 'folder-open', 'gold', function () { post({ cmd: 'openModFolder' }); }, { keywords: 'explorer directory disk' });
-    add('Commands', 'Import Asset...', 'download', 'blue', function () { modals.openImportAssetModal(); }, { suggested: true, keywords: 'dcc glb fbx obj eternal dark ages doom 3 world at war steam' });
+    add('Commands', 'Import Asset...', 'download', 'blue', function () { modals.openImportAssetModal(); }, { suggested: true, keywords: 'dcc glb fbx obj map wav png ttf doom 2016' });
     add('Commands', 'New Empty File...', 'file-code', 'blue', promptNewFile, { keywords: 'create raw path decl lua' });
     add('Commands', 'Open Mod...', 'folder-open', 'gold', function () { modals.openOpenModModal(); }, { suggested: true, keywords: 'switch workspace project' });
     add('Commands', 'New Mod...', 'folder-plus', 'gold', function () { modals.openNewModModal(); }, { keywords: 'create workspace template' });
@@ -3784,6 +3729,7 @@
         noLivelinkStatus: !byId('livelinkStatusText'),
         hasSaveModAsModal: !!byId('saveModAsModal'),
         hasAddToModModal: !!byId('addToModModal'),
+        noExplorerMountsTab: !byId('tabLeftStock') && !byId('stockBrowserPane'),
         noLegacyDomainTabstrip: !byId('domainTabstrip'),
         noBottomDockCoopSim: !byId('dockTabSim') && !byId('coopSimPane') && typeof window.DfCoopSim === 'undefined',
         noEditorCategoryPill: !byId('editorCategoryPill'),
@@ -4091,7 +4037,7 @@
         receipt.postFixAudit = receipt.initialAudit;
       }
 
-      /* 8b. Unit-Slice Assets Explorer (Assets | Files | Mounts), Composite Multi-File Asset Tab, & Slice Closure */
+      /* 8b. Unit-Slice Assets Explorer (Assets | Files), Composite Multi-File Asset Tab, & Slice Closure */
       setLeftTab('assets');
       var catRefreshP = waitForKind('unitCatalogResult', 6000);
       requestUnitCatalogRefresh(true);
@@ -4708,8 +4654,8 @@
       byId('menuFileImportAsset').click();
       await impDetP;
       var impGameCount = byId('impGameKind') ? byId('impGameKind').options.length : 0;
-      if (impGameCount !== 6) {
-        throw new Error('Expected 6 source options (DCC + 5 games) in Import Asset modal, got ' + impGameCount);
+      if (impGameCount !== 2) {
+        throw new Error('Expected 2 source options (DCC + DOOM 2016) in Import Asset modal without cross-game mounts, got ' + impGameCount);
       }
       modals.closeImportAssetModal();
 
@@ -5247,7 +5193,6 @@
     else if (msg.kind === 'stockSearchResult') {
       state.stockItems = msg.items || [];
       state.stockHasInstall = !!msg.hasDoomInstall;
-      renderStockList(!!msg.hasDoomInstall);
     }
     else if (msg.kind === 'stockInspectResult') {
       var stockPath = msg.resourcePath || '';
@@ -5274,22 +5219,6 @@
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
       logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
       toast(msg.message || (msg.ok ? 'Saved ' + msg.outPng : 'Operation unavailable'), msg.ok ? 'ok' : 'warn');
-    }
-    else if (msg.kind === 'mountsListed') {
-      state.mounts = (msg.data && Array.isArray(msg.data.mounts)) ? msg.data.mounts : [];
-      var notice = byId('stockInstallNotice');
-      if (notice && state.mounts.length) {
-        var mounted = state.mounts.filter(function (m) { return m.installed; });
-        notice.textContent = mounted.length + '/' + state.mounts.length + ' game mounts detected - ' + mounted.map(function (m) { return m.title; }).join(', ');
-      }
-    }
-    else if (msg.kind === 'mountPackagesListed') {
-      state.mountPackages = (msg.data && Array.isArray(msg.data.items)) ? msg.data.items : [];
-    }
-    else if (msg.kind === 'mountBuildResult') {
-      var okB = !!(msg.ok && msg.data && msg.data.ok);
-      logOutput('Mount build ' + ((msg.data && msg.data.target) || '') + ': ' + (okB ? 'passed' : 'failed'), okB ? 'ok' : 'err');
-      if (!state.headlessSmoke) toast(okB ? 'Mount package built and audited.' : 'Mount build failed; check Output log.', okB ? 'ok' : 'err');
     }
     else if (msg.kind === 'importerResult') {
       modals.onImporterResult(msg);
@@ -5699,10 +5628,9 @@
       mountActiveWorkbench();
     });
 
-    /* Left sidebar tabs (Assets | Files | Mounts) + Add to Mod + Filter */
+    /* Left sidebar tabs (Assets | Files) + Add to Mod + Filter */
     if (byId('tabLeftAssets')) byId('tabLeftAssets').addEventListener('click', function () { setLeftTab('assets'); });
     byId('tabLeftProject').addEventListener('click', function () { setLeftTab('project'); });
-    byId('tabLeftStock').addEventListener('click', function () { setLeftTab('stock'); });
 
     byId('btnNewFile').addEventListener('click', function () {
       if (state.modDir) modals.openAddToModModal();
@@ -5712,8 +5640,7 @@
     byId('leftSearchInput').addEventListener('input', function () {
       state.searchFilter = (this.value || '').trim();
       if (state.leftTab === 'assets') renderAssetsTree();
-      else if (state.leftTab === 'project') renderProjectTree();
-      else post({ cmd: 'stockSearch', query: state.searchFilter, limit: 150 });
+      else renderProjectTree();
     });
 
     /* Code editor is managed by window.DoomforgeCodeIntel (ide_code_intel.js) */
