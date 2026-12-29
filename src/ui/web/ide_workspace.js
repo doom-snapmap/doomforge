@@ -156,10 +156,6 @@ var DfIdeWorkspace = (function () {
 
     function setViewportVisible(v) {
       vis.viewport = !!v;
-      var el = byId('viewportPanel');
-      var sp = byId('splitRight');
-      if (el) el.hidden = !vis.viewport;
-      if (sp) sp.hidden = !vis.viewport;
       root.classList.toggle('df-no-viewport', !vis.viewport);
       var mi = byId('menuViewViewport');
       if (mi) mi.setAttribute('aria-checked', vis.viewport ? 'true' : 'false');

@@ -437,6 +437,9 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"noReloadInDoomBtn\":true") != std::string::npos, "Removed cross-product Reload in DOOM buttons");
         CHECK(receipt.find("\"noLivelinkStatus\":true") != std::string::npos, "Removed live-link status indicator");
         CHECK(receipt.find("\"hasSaveModAsModal\":true") != std::string::npos, "Added standalone Save Mod As modal");
+        CHECK(receipt.find("\"hasAddToModModal\":true") != std::string::npos, "Added unified Add to Mod modal");
+        CHECK(receipt.find("\"noLegacyDomainTabstrip\":true") != std::string::npos, "Removed legacy 8-category #domainTabstrip");
+        CHECK(receipt.find("\"noBottomDockCoopSim\":true") != std::string::npos, "Removed 2D 3-dot bottom-dock Co-op Simulator");
         CHECK(receipt.find("\"noPublishModal\":true") != std::string::npos, "Removed duplicated #publishModal");
         CHECK(receipt.find("\"noPubKeyModal\":true") != std::string::npos, "Removed duplicated #pubKeyModal");
         CHECK(receipt.find("\"noPublishingKeyGlobal\":true") != std::string::npos, "Removed /shared/publishing_key.js");
@@ -463,7 +466,8 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"splitterResetOk\":true") != std::string::npos, "Splitter double-click restored default width");
         CHECK(receipt.find("\"explorerToggleOk\":true") != std::string::npos, "Ctrl+B collapsed and restored the Explorer");
         CHECK(receipt.find("\"bottomToggleOk\":true") != std::string::npos, "Ctrl+J expanded and collapsed the bottom dock");
-        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output and Co-op Simulator dock tabs rendered and ran offline");
+        CHECK(receipt.find("\"docTabsOk\":true") != std::string::npos, "Multi-tab #docTabstrip, mod.json Overview, full-width Code IDE, and Peek Compiled verified");
+        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Build Output bottom dock and Play Sandbox center stage verified");
         CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Two-column property grid: enums, toggles, 38% labels, filter, reset");
         CHECK(receipt.find("\"viewportExtrasOk\":true") != std::string::npos, "Camera presets and wireframe/socket overlays rendered");
         CHECK(receipt.find("\"paletteOpenOk\":true") != std::string::npos, "Ctrl+K command palette opened with results");
@@ -548,7 +552,10 @@ int main(int argc, char **argv)
         CHECK(receipt.find("\"splitterDragOk\":true") != std::string::npos, "Light run splitter drag");
         CHECK(receipt.find("\"propGridOk\":true") != std::string::npos, "Light run two-column property grid");
         CHECK(receipt.find("\"paletteNavOk\":true") != std::string::npos, "Light run command palette navigation");
-        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock tabs");
+        CHECK(receipt.find("\"noLegacyDomainTabstrip\":true") != std::string::npos, "Light run removed legacy #domainTabstrip");
+        CHECK(receipt.find("\"noBottomDockCoopSim\":true") != std::string::npos, "Light run removed bottom-dock Co-op Simulator");
+        CHECK(receipt.find("\"docTabsOk\":true") != std::string::npos, "Light run multi-tab #docTabstrip & Peek Compiled");
+        CHECK(receipt.find("\"dockTabsOk\":true") != std::string::npos, "Light run bottom dock & Play Sandbox tab");
         CHECK(receipt.find("\"winControlsFlushRight\":true") != std::string::npos, "Light frameless .win-controls flush at top-right");
         CHECK(receipt.find("\"zeroRobotOk\":true") != std::string::npos, "Light zero-robot gate passed");
         CHECK(receipt.find("\"worldsViewportOk\":true") != std::string::npos, "Light Worlds tab renders active 3D world geometry (tris > 0)");
@@ -585,10 +592,11 @@ int main(int argc, char **argv)
         CHECK(ereceipt.find("\"ok\":true") != std::string::npos &&
               ereceipt.find("\"emptyLaunch\":true") != std::string::npos &&
               ereceipt.find("\"activeModLabel\":\"No Mod Open\"") != std::string::npos &&
-              ereceipt.find("\"footerSource\":\"Empty stage\"") != std::string::npos &&
-              ereceipt.find("\"footerTris\":\"0 tris\"") != std::string::npos &&
-              ereceipt.find("\"rgbaFetchesDuringOrbit\":0") != std::string::npos,
-              "Cold-launch No Mod Open verified Empty stage (0 tris), .win-controls, and WebGL2 orbit");
+              ereceipt.find("\"emptyWorkspaceVisible\":true") != std::string::npos &&
+              ereceipt.find("\"docTabstripHidden\":true") != std::string::npos &&
+              ereceipt.find("\"viewportHidden\":true") != std::string::npos &&
+              ereceipt.find("\"inspectorHidden\":true") != std::string::npos,
+              "Cold-launch No Mod Open verified Option B empty workspace, hidden 3D/inspector panes, and .win-controls");
     }
     SetEnvironmentVariableA("DOOMFORGE_SMOKE_EMPTY_LAUNCH", nullptr);
 
@@ -649,6 +657,10 @@ int main(int argc, char **argv)
     /* Verify all full-window 1440x900 PNG screenshots were captured cleanly */
     static const char *const kShots[] = {
         "doomforge_clean_files_dark.png",
+        "doomforge_mod_overview_dark.png",
+        "doomforge_code_ide_dark.png",
+        "doomforge_sandbox_dark.png",
+        "doomforge_add_to_mod_dark.png",
         "doomforge_clean_properties_dark.png",
         "doomforge_clean_actors_dark.png",
         "doomforge_clean_cmdpalette_dark.png",

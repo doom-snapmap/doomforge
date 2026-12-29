@@ -189,10 +189,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="menu-popup df-menu-popup" id="menu-file" role="menu" hidden>
           <button type="button" id="menuFileNewMod" role="menuitem"><span>New Mod...</span></button>
           <button type="button" id="menuFileOpenMod" role="menuitem"><span>Open Mod...</span></button>
+          <button type="button" id="menuFileAddToMod" role="menuitem"><span>Add to Mod...</span><span class="menu-count">Ctrl+N</span></button>
           <button type="button" id="menuFileImportAsset" role="menuitem"><span>Import Asset...</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuFileSave" role="menuitem"><span>Save</span><span class="menu-count">Ctrl+S</span></button>
           <button type="button" id="menuFileSaveAs" role="menuitem"><span>Save Mod As...</span><span class="menu-count">Ctrl+Shift+S</span></button>
+          <button type="button" id="menuFileCloseTab" role="menuitem"><span>Close Tab</span><span class="menu-count">Ctrl+W</span></button>
           <button type="button" id="menuFileOpenFolder" role="menuitem"><span>Open Mod Folder</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuFileUndo" role="menuitem"><span>Undo</span><span class="menu-count">Ctrl+Z</span></button>
@@ -204,7 +206,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <button type="button" class="menu-label" id="menuBtnTools" data-menu="tools" aria-haspopup="menu" aria-expanded="false">Tools</button>
         <div class="menu-popup df-menu-popup" id="menu-tools" role="menu" hidden>
           <button type="button" id="menuToolsVerify" role="menuitem"><span>Verify Mod</span><span class="menu-count">Ctrl+Shift+B</span></button>
-          <button type="button" id="menuToolsSim" role="menuitem"><span>Run Co-op Simulator</span><span class="menu-count">F5</span></button>
+          <button type="button" id="menuToolsSim" role="menuitem"><span>Play Sandbox</span><span class="menu-count">F5</span></button>
+          <button type="button" id="menuToolsPeekCompiled" role="menuitem"><span>Peek Compiled Engine Decl</span><span class="menu-count">Ctrl+Shift+P</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuToolsBudget" role="menuitem"><span>Budget &amp; Engine Pools...</span></button>
           <button type="button" id="menuToolsBakeIcon" role="menuitem"><span>Bake Toybox Icon</span></button>
@@ -218,8 +221,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         <div class="menu-popup df-menu-popup" id="menu-view" role="menu" hidden>
           <button type="button" id="menuViewPalette" role="menuitem"><span>Command Palette...</span><span class="menu-count">Ctrl+K</span></button>
           <div class="menu-sep"></div>
+          <button type="button" id="menuViewModeVisual" role="menuitem"><span>Visual Mode</span><span class="menu-count">Alt+1</span></button>
+          <button type="button" id="menuViewModeSplit" role="menuitem"><span>Split Mode</span><span class="menu-count">Alt+2</span></button>
+          <button type="button" id="menuViewModeCode" role="menuitem"><span>Code Mode</span><span class="menu-count">Alt+3</span></button>
+          <div class="menu-sep"></div>
           <button type="button" id="menuViewExplorer" role="menuitemcheckbox" aria-checked="true"><span>Explorer</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+B</span></button>
-          <button type="button" id="menuViewViewport" role="menuitemcheckbox" aria-checked="true"><span>3D Viewport</span><span class="df-menu-check" aria-hidden="true"></span></button>
+          <button type="button" id="menuViewViewport" role="menuitemcheckbox" aria-checked="true"><span>3D Stage</span><span class="df-menu-check" aria-hidden="true"></span></button>
           <button type="button" id="menuViewProblems" role="menuitemcheckbox" aria-checked="false"><span>Bottom Dock</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+J</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuViewResetCam" role="menuitem"><span>Reset 3D Camera</span></button>
@@ -249,19 +256,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     </div>
   </header>
 
-  <!-- 1b. Creator-language domain tabstrip -->
-  <nav class="tabstrip df-domain-tabs" id="domainTabstrip" role="tablist" aria-label="Authoring views">
-    <button type="button" class="tab active" role="tab" id="tabDomainFiles" data-domain="scene" data-tone="blue" aria-selected="true" tabindex="0"><svg class="ui-icon"><use href="#icon-folder-tree"></use></svg><span>Files</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainActors" data-domain="md6" data-tone="rust" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-skull"></use></svg><span>Actors</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainWeapons" data-domain="weapons" data-tone="rust" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-crosshair"></use></svg><span>Weapons &amp; Skins</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainMaterials" data-domain="material" data-tone="violet" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-swatch-book"></use></svg><span>Materials &amp; FX</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainAudio" data-domain="audio" data-tone="teal" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-volume-2"></use></svg><span>Audio</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainWorlds" data-domain="world" data-tone="module" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-layers"></use></svg><span>Worlds</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainHud" data-domain="hud" data-tone="violet" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-film"></use></svg><span>HUD &amp; UI</span></button>
-    <button type="button" class="tab" role="tab" id="tabDomainGameplay" data-domain="gameplay" data-tone="gold" aria-selected="false" tabindex="-1"><svg class="ui-icon"><use href="#icon-workflow"></use></svg><span>Gameplay</span></button>
-  </nav>
-
-  <!-- 2. Flush docked workspace: Explorer | 3D Viewport | Inspector, divided by draggable hairline splitters -->
+  <!-- 2. Flush docked workspace: Explorer | Document Tabs & Adaptive Stage, divided by draggable hairline splitters -->
   <main class="df-main-workspace" id="mainWorkspace">
     <aside class="df-dock df-left-sidebar" id="leftSidebar" aria-label="Explorer">
       <div class="df-dock-head df-explorer-head">
@@ -274,11 +269,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           </button>
         </div>
         <div class="df-dock-actions">
-          <button type="button" class="df-icon-btn" id="btnNewFile" title="New File" aria-label="New File"><svg class="ui-icon"><use href="#icon-plus"></use></svg></button>
+          <button type="button" class="df-icon-btn" id="btnNewFile" title="Add to Mod (Ctrl+N)" aria-label="Add to Mod"><svg class="ui-icon"><use href="#icon-plus"></use></svg></button>
           <div class="df-menu-anchor">
             <button type="button" class="df-icon-btn" id="btnExplorerMore" aria-haspopup="menu" aria-expanded="false" title="More actions" aria-label="More explorer actions"><svg class="ui-icon"><use href="#icon-ellipsis"></use></svg></button>
             <div class="menu-popup df-menu-popup df-menu-right" id="explorerMoreMenu" role="menu" hidden>
-              <button type="button" id="explorerMenuNewFile" role="menuitem"><svg class="ui-icon"><use href="#icon-plus"></use></svg><span>New File...</span></button>
+              <button type="button" id="explorerMenuAddToMod" role="menuitem"><svg class="ui-icon"><use href="#icon-plus"></use></svg><span>Add to Mod...</span></button>
+              <button type="button" id="explorerMenuNewFile" role="menuitem"><svg class="ui-icon"><use href="#icon-file-code"></use></svg><span>New Empty File...</span></button>
               <button type="button" id="explorerMenuImport" role="menuitem"><svg class="ui-icon"><use href="#icon-download"></use></svg><span>Import Asset...</span></button>
               <button type="button" id="explorerMenuBakeIcon" role="menuitem"><svg class="ui-icon"><use href="#icon-sticker"></use></svg><span>Bake Toybox Icon</span></button>
               <div class="menu-sep"></div>
@@ -312,8 +308,34 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     <div class="df-splitter df-splitter-col" id="splitLeft" data-split="left" role="separator" aria-orientation="vertical" aria-label="Resize explorer" tabindex="0"></div>
 
     <section class="df-center-stage" id="centerStage">
-      <!-- Full-height 3D viewport with flush context toolbar and quiet stats footer -->
-      <div class="df-dock df-viewport-panel" id="viewportPanel">
+      <!-- Open Document Tabstrip + Per-Tab Visual | Split | Code Mode Switch -->
+      <div class="df-doc-tabbar" id="docTabstripBar" hidden>
+        <div class="df-doc-tabs" id="docTabstrip" role="tablist" aria-label="Open documents"></div>
+        <button type="button" class="df-icon-btn df-doc-add-btn" id="btnDocTabAdd" title="Add to Mod (Ctrl+N)" aria-label="Add to Mod"><svg class="ui-icon"><use href="#icon-plus"></use></svg></button>
+        <div class="df-doc-actions" id="docToolbarActions">
+          <div class="ti-segmented df-viewmode-seg" id="docViewModeSeg" role="group" aria-label="Document view mode">
+            <button type="button" class="ti-seg-btn" id="btnModeVisual" data-view-mode="visual" title="Visual editor (Alt+1)">Visual</button>
+            <button type="button" class="ti-seg-btn" id="btnModeSplit" data-view-mode="split" title="Side-by-side Visual and Code (Alt+2)">Split</button>
+            <button type="button" class="ti-seg-btn active" id="btnModeCode" data-view-mode="code" title="Full-width Code editor (Alt+3)">Code</button>
+          </div>
+          <button type="button" class="btn st-btn small" id="btnPeekCompiled" hidden title="Peek compiled DOOM 2016 engine declaration (Ctrl+Shift+P)">Peek Compiled</button>
+          <button type="button" class="btn st-btn small primary" id="btnCopyStockOverride" hidden title="Copy editable override declaration into the active mod">Copy Override to Mod</button>
+        </div>
+      </div>
+
+      <div class="df-stage-split-host" id="stageSplitHost">
+        <!-- Option B Calm Empty Workspace Prompt (0 tabs open) -->
+        <div class="df-empty-workspace" id="emptyWorkspaceState">
+          <div class="df-empty-ws-inner" id="emptyWorkspaceContent"></div>
+        </div>
+
+        <!-- Left/Center Visual Stage Host (Mod Overview | Play Sandbox | 3D Asset & World Stage) -->
+        <div class="df-visual-stage-host" id="visualStageHost" hidden>
+          <div class="df-dock df-mod-overview-pane" id="modOverviewPane" hidden></div>
+          <div class="df-dock df-sandbox-stage-pane" id="sandboxStagePane" hidden></div>
+
+          <!-- Full-height 3D viewport with flush context toolbar and quiet stats footer -->
+          <div class="df-dock df-viewport-panel" id="viewportPanel">
         <div class="df-vp-toolbar" id="viewportToolbar">
           <select id="viewportCameraSelect" class="df-tool-select" aria-label="Camera view" title="Camera view">
             <option value="perspective">Perspective</option>
@@ -376,11 +398,12 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <span id="viewportCamReadout">Perspective 50 deg</span>
         </div>
       </div>
+        </div>
 
-      <div class="df-splitter df-splitter-col" id="splitRight" data-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0"></div>
+      <div class="df-splitter df-splitter-col" id="splitRight" data-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0" hidden></div>
 
-      <!-- Right inspector dock: breadcrumbs + Visual | Logic | Timeline | Code | Properties -->
-      <div class="df-dock df-editor-panel" id="editorPanel">
+      <!-- Document Code / Inspector Dock: breadcrumbs + Visual | Logic | Timeline | Code | Properties -->
+      <div class="df-dock df-editor-panel" id="editorPanel" hidden>
         <div class="df-dock-head df-editor-head">
           <nav class="df-breadcrumb" id="editorBreadcrumb" aria-label="Breadcrumb"></nav>
           <span class="df-dirty-dot" id="editorDirtyDot" title="Unsaved changes" hidden></span>
@@ -494,6 +517,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           </div>
         </div>
       </div>
+      </div>
     </section>
   </main>
 
@@ -534,9 +558,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" class="df-dock-tab" id="dockTabOutput" data-dock-tab="output" role="tab" aria-selected="false">
             <svg class="ui-icon"><use href="#icon-terminal"></use></svg><span>Build Output</span>
           </button>
-          <button type="button" class="df-dock-tab" id="dockTabSim" data-dock-tab="sim" role="tab" aria-selected="false">
-            <svg class="ui-icon"><use href="#icon-activity"></use></svg><span>Co-op Simulator</span>
-          </button>
         </div>
         <div class="spacer"></div>
         <div class="df-dock-actions">
@@ -564,16 +585,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <div class="list-empty">Use Tools &gt; Verify Mod (Ctrl+Shift+B) to check declarations, assets, budgets, and co-op scripts.</div>
         </div>
         <div class="df-output-log" id="buildOutputLog" role="log" aria-label="Build output" hidden></div>
-        <div class="df-debugger" id="coopSimPane" hidden>
-          <div class="df-dbg-col">
-            <div class="df-dbg-head"><span>Offline Simulation</span><button type="button" class="btn st-btn small" id="btnRunOfflineSim" title="Run 300-tick Host/Client co-op simulation (F5)">Run 300 Ticks</button></div>
-            <div class="df-dbg-body" id="simSummaryBody"><div class="df-dbg-empty">Run the embedded Lua 5.4 Host/Client simulator to check co-op parity offline.</div></div>
-          </div>
-          <div class="df-dbg-col">
-            <div class="df-dbg-head"><span>Results</span></div>
-            <div class="df-dbg-body" id="simMetricsBody"><div class="df-dbg-empty">No simulation run yet.</div></div>
-          </div>
-        </div>
       </div>
     </div>
   </section>
@@ -626,7 +637,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
       <div class="df-form-group">
         <label for="nmTitle">Mod Name</label>
-        <input type="text" id="nmTitle" value="Sentinel Plasma Arsenal" placeholder="Mod display title">
+        <input type="text" id="nmTitle" value="" placeholder="e.g. Custom Arsenal">
       </div>
 
       <div class="df-form-group">
@@ -930,6 +941,18 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
               </div>
               <div class="settings-row">
                 <div class="settings-row-copy">
+                  <div class="settings-row-title">Default Editor Mode</div>
+                  <div class="settings-row-desc">Choose whether newly opened files prefer visual editors or full-width code view.</div>
+                </div>
+                <div class="settings-row-actions">
+                  <select id="setDefaultEditorMode" aria-label="Default editor mode">
+                    <option value="adaptive">Adaptive (Visual &amp; Code)</option>
+                    <option value="code">Code IDE (Prefer Code View)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-copy">
                   <div class="settings-row-title">Expand Problems Drawer on Issues</div>
                   <div class="settings-row-desc">Automatically open the bottom Problems drawer when Verify finds warnings or errors.</div>
                 </div>
@@ -1105,6 +1128,53 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   </div>
 </div>
 
+<!-- Modal 8: Add to Mod (Real Format-2 Starter Files, Zero Pre-Baked Junk) -->
+<div class="modal-overlay" id="addToModModal" style="display:none;" aria-hidden="true" role="dialog" aria-labelledby="addToModModalTitle">
+  <div class="modal st-modal df-modal-medium">
+    <div class="st-modal-head">
+      <div class="st-modal-heading">
+        <div class="st-modal-titlerow"><h2 class="st-modal-title" id="addToModModalTitle">Add to Mod</h2></div>
+        <div class="st-modal-sub">Create a new declaration, script, or room source file inside the active mod folder.</div>
+      </div>
+      <button type="button" class="btn icon icon-button" id="btnCloseAddToMod" title="Close" aria-label="Close"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+    </div>
+    <div class="st-modal-body">
+      <div class="df-form-group">
+        <label for="atmKindSelect">Asset Type</label>
+        <select id="atmKindSelect">
+          <option value="enemy">Enemy / Actor (entities/*.decl)</option>
+          <option value="weapon">Weapon (entities/*.decl)</option>
+          <option value="playable_demon">Playable Demon (entities/*.decl)</option>
+          <option value="hud">HUD / Visor Overlay (entities/*.decl)</option>
+          <option value="world">World Room Module (.studio/sources/rooms/*.map)</option>
+          <option value="material">Material -- Layered PBR (materials/*.decl)</option>
+          <option value="fx">Particle / Composite FX (effects/*.decl)</option>
+          <option value="sound">Sound Event (sounds/*.decl)</option>
+          <option value="logic_node">Logic Node Tile (entities/*.decl)</option>
+          <option value="lua">Lua Script (scripts/*.lua)</option>
+          <option value="override">Engine Decl Override (decls/&lt;type&gt;/*.decl)</option>
+        </select>
+        <div class="st-note" id="atmKindDesc"></div>
+      </div>
+      <div class="df-form-group">
+        <label for="atmTitleInput">Display Name</label>
+        <input type="text" id="atmTitleInput" placeholder="e.g. Hellfire Trooper">
+      </div>
+      <div class="df-form-group">
+        <label for="atmPathInput">File Path in Mod</label>
+        <input type="text" id="atmPathInput" class="mono" placeholder="entities/hellfire_trooper.decl">
+      </div>
+    </div>
+    <div class="st-modal-foot">
+      <div class="st-modal-status" id="atmStatus"></div>
+      <div class="st-modal-foot-actions">
+        <button type="button" class="btn st-btn" id="btnCancelAddToMod">Cancel</button>
+        <button type="button" class="btn st-btn primary" id="btnConfirmAddToMod">Create File</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Shared Snapmap+ Studio JS modules served from third_party/snapmap_format/src/ui/webview/ -->
 <script src="/shared/schema_slice.js"></script>
 <script src="/shared/decl_language.js"></script>
@@ -1119,7 +1189,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <script src="/wb/wb_worlddoc.js"></script>
 <script src="/wb/wb_hud_bswf.js"></script>
 <script src="/wb/wb_frontier.js"></script>
-<script src="/wb/wb_coop_sim.js"></script>
 
 <!-- Doomforge Studio Shell Modules -->
 <script src="/ide_viewport.js"></script>

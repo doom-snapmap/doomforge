@@ -539,7 +539,8 @@ static void test_phase8_webview_visual_and_screenshots(const std::string &root_t
         CHECK(rdoc && df_json_bool(rdoc, "ok", 0) == 1 && df_json_bool(rdoc, "phase8Audit", 0) == 1,
               "Phase 8 visual audit receipt reported ok=true across all 12 Studio views");
         if (rdoc) {
-            CHECK(df_json_i64(rdoc, "domainTabCount", 0) == 8, "preserved exact 8 #domainTabstrip tabs");
+            CHECK(df_json_i64(rdoc, "domainTabCount", -1) == 0 && df_json_i64(rdoc, "docTabCount", 0) >= 1,
+                  "verified legacy #domainTabstrip removed and studios opened as #docTabstrip document tabs");
             const df_jval_t *vc = df_json_get(rdoc, "viewsChecked");
             CHECK(vc && vc->type == DF_JSON_ARRAY && vc->count == 12,
                   "verified 0px radii, <= 1 .btn.primary, and 38%/62% property grids across all 12 Phase 8 sub-views");

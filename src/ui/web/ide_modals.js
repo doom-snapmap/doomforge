@@ -86,6 +86,7 @@ var DfIdeModals = (function () {
     var toast = env.toast;
     var onThemeSelect = env.onThemeSelect || function () {};
     var onPreferencesChange = env.onPreferencesChange || function () {};
+    var onCreateAssetFile = env.onCreateAssetFile || function () {};
 
     var dialogs = (typeof pageKeys !== 'undefined' && pageKeys.createDialogs)
       ? pageKeys.createDialogs(document)
@@ -122,6 +123,12 @@ var DfIdeModals = (function () {
       }
     }
 
+    var savedDefaultEditorMode = 'adaptive';
+    try {
+      var rawMode = window.localStorage.getItem('doomforge.defaultEditorMode.v1');
+      if (rawMode === 'code' || rawMode === 'adaptive') savedDefaultEditorMode = rawMode;
+    } catch (e) {}
+
     var modalState = {
       templates: [],
       installedMods: [],
@@ -131,6 +138,7 @@ var DfIdeModals = (function () {
       budgetProfile: 'vanilla',
       coopSimEnabled: true,
       autoExpandProblems: true,
+      defaultEditorMode: savedDefaultEditorMode,
       lastVerify: null
     };
 
@@ -554,8 +562,186 @@ var DfIdeModals = (function () {
       return {
         budgetProfile: modalState.budgetProfile,
         coopSimEnabled: modalState.coopSimEnabled,
-        autoExpandProblems: modalState.autoExpandProblems
+        autoExpandProblems: modalState.autoExpandProblems,
+        defaultEditorMode: modalState.defaultEditorMode
       };
+    }
+
+    /* ---------------------------------------------------------------------
+     * 7. Add to Mod Modal (11 Real Format-2 Starter Asset Kinds)
+     * --------------------------------------------------------------------- */
+    var ADD_TO_MOD_SPECS = {
+      enemy: {
+        desc: 'Creates a SnapMap Toybox enemy declaration under entities/ with stock AI stand-in and Enemy SDK hooks.',
+        titlePlaceholder: 'e.g. Hellfire Trooper',
+        defaultSlug: 'new_enemy',
+        pathFor: function (slug) { return 'entities/' + slug + '.decl'; },
+        contentFor: function (title) {
+          return '{\n    type enemy\n    name "' + title + '"\n    standin imp\n    toybox yes\n}\n';
+        }
+      },
+      weapon: {
+        desc: 'Creates a custom weapon declaration under entities/ with co-op-safe ammo pool and 1P/3P rig slots.',
+        titlePlaceholder: 'e.g. Heavy Plasma Repeater',
+        defaultSlug: 'new_weapon',
+        pathFor: function (slug) { return 'entities/' + slug + '.decl'; },
+        contentFor: function (title) {
+          return '{\n    type weapon\n    name "' + title + '"\n    slot rifle\n    ammo "ammo/player/coop/loadout/heavy_assault_rifle_mp_base"\n}\n';
+        }
+      },
+      playable_demon: {
+        desc: 'Creates a playable demon avatar declaration under entities/ with 3rd-person camera and ability slots.',
+        titlePlaceholder: 'e.g. Playable Knight',
+        defaultSlug: 'new_playable_demon',
+        pathFor: function (slug) { return 'entities/' + slug + '.decl'; },
+        contentFor: function (title) {
+          return '{\n    type playable_demon\n    name "' + title + '"\n    stockClass baron\n    toybox yes\n}\n';
+        }
+      },
+      hud: {
+        desc: 'Creates a player HUD / visor declaration under entities/ ready for widget layout or Default HUD binding.',
+        titlePlaceholder: 'e.g. Tactical Visor',
+        defaultSlug: 'new_hud',
+        pathFor: function (slug) { return 'entities/' + slug + '.decl'; },
+        contentFor: function (title) {
+          return '{\n    type hud\n    name "' + title + '"\n    aspect "16:9"\n}\n';
+        }
+      },
+      world: {
+        desc: 'Creates a clean Valve-220 room source (.map) with a starter floor pad and 512x256 SnapMap doorway portal.',
+        titlePlaceholder: 'e.g. Combat Chamber',
+        defaultSlug: 'new_room',
+        pathFor: function (slug) { return '.studio/sources/rooms/' + slug + '.map'; },
+        contentFor: function (title, slug) {
+          return [
+            '// Room: ' + title + ' (' + slug + ')',
+            '{',
+            '  "classname" "worldspawn"',
+            '  "mapversion" "220"',
+            '  {',
+            '    ( -512 -512 -32 ) ( -512 512 -32 ) ( -512 -512 0 ) world/uac_grid_floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1',
+            '    ( 512 -512 -32 ) ( 512 -512 0 ) ( 512 512 -32 ) world/uac_grid_floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1',
+            '    ( -512 -512 -32 ) ( -512 -512 0 ) ( 512 -512 -32 ) world/uac_grid_floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1',
+            '    ( -512 512 -32 ) ( 512 512 -32 ) ( -512 512 0 ) world/uac_grid_floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1',
+            '    ( -512 -512 -32 ) ( 512 -512 -32 ) ( -512 512 -32 ) world/uac_grid_floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1',
+            '    ( -512 -512 0 ) ( -512 512 0 ) ( 512 -512 0 ) world/uac_grid_floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1',
+            '  }',
+            '}',
+            '{',
+            '  "classname" "info_snap_doorway"',
+            '  "targetname" "door_north"',
+            '  "origin" "0 512 0"',
+            '  "mins" "-256 480 0"',
+            '  "maxs" "256 512 256"',
+            '}',
+            ''
+          ].join('\n');
+        }
+      },
+      material: {
+        desc: 'Creates a Format-2 layered PBR material declaration under materials/.',
+        titlePlaceholder: 'e.g. Brushed Alloy',
+        defaultSlug: 'new_material',
+        pathFor: function (slug) { return 'materials/' + slug + '.decl'; },
+        contentFor: function () {
+          return '{\n    type layered\n    alphatest 0.5\n}\n';
+        }
+      },
+      fx: {
+        desc: 'Creates a Format-2 multi-stage effect / particle declaration under effects/.',
+        titlePlaceholder: 'e.g. Arc Impact',
+        defaultSlug: 'new_effect',
+        pathFor: function (slug) { return 'effects/' + slug + '.decl'; },
+        contentFor: function () {
+          return '{\n    type effect\n}\n';
+        }
+      },
+      sound: {
+        desc: 'Creates a Format-2 Wwise sound event declaration under sounds/.',
+        titlePlaceholder: 'e.g. Fire Blast',
+        defaultSlug: 'new_sound',
+        pathFor: function (slug) { return 'sounds/' + slug + '.decl'; },
+        contentFor: function () {
+          return '{\n    type sound\n}\n';
+        }
+      },
+      logic_node: {
+        desc: 'Creates a custom SnapMap Toybox logic hexagon declaration under entities/.',
+        titlePlaceholder: 'e.g. Wave Trigger',
+        defaultSlug: 'new_logic_node',
+        pathFor: function (slug) { return 'entities/' + slug + '.decl'; },
+        contentFor: function (title) {
+          return '{\n    type logic_node\n    name "' + title + '"\n    description "Custom SnapMap logic tile."\n    toybox yes\n}\n';
+        }
+      },
+      lua: {
+        desc: 'Creates a co-op-ready Lua 5.4 script under scripts/ with api = 1 header.',
+        titlePlaceholder: 'e.g. Encounter Rules',
+        defaultSlug: 'new_script',
+        pathFor: function (slug) { return 'scripts/' + slug + '.lua'; },
+        contentFor: function () {
+          return 'api = 1\n\non.map_start(function()\nend)\n';
+        }
+      },
+      override: {
+        desc: 'Creates a native DOOM 2016 declaration override under decls/<type>/.',
+        titlePlaceholder: 'e.g. Custom Override',
+        defaultSlug: 'custom_override',
+        pathFor: function (slug) { return 'decls/entitydef/' + slug + '.decl'; },
+        contentFor: function () {
+          return '{\n    edit = {\n    }\n}\n';
+        }
+      }
+    };
+
+    function slugifyName(raw, fallback) {
+      var s = String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      return s || fallback || 'new_asset';
+    }
+
+    function syncAddToModUi() {
+      var kindSel = byId('atmKindSelect');
+      var descEl = byId('atmKindDesc');
+      var titleInp = byId('atmTitleInput');
+      var pathInp = byId('atmPathInput');
+      if (!kindSel) return;
+      var spec = ADD_TO_MOD_SPECS[kindSel.value] || ADD_TO_MOD_SPECS.enemy;
+      if (descEl) descEl.textContent = spec.desc;
+      if (titleInp) titleInp.placeholder = spec.titlePlaceholder;
+      var slug = slugifyName(titleInp ? titleInp.value : '', spec.defaultSlug);
+      var autoPath = spec.pathFor(slug);
+      if (pathInp) {
+        pathInp.placeholder = spec.pathFor(spec.defaultSlug);
+        if (!pathInp.dataset.userEdited) {
+          pathInp.value = (titleInp && titleInp.value.trim()) ? autoPath : '';
+        }
+      }
+    }
+
+    function openAddToModModal(initialKind) {
+      if (!modalState.activeModDir) {
+        toast('Open or create a mod first before adding files.', 'warn');
+        return;
+      }
+      var kindSel = byId('atmKindSelect');
+      var titleInp = byId('atmTitleInput');
+      var pathInp = byId('atmPathInput');
+      var st = byId('atmStatus');
+      if (kindSel && initialKind && ADD_TO_MOD_SPECS[initialKind]) {
+        kindSel.value = initialKind;
+      }
+      if (titleInp) titleInp.value = '';
+      if (pathInp) {
+        pathInp.value = '';
+        delete pathInp.dataset.userEdited;
+      }
+      if (st) { st.textContent = ''; st.className = 'st-modal-status'; }
+      syncAddToModUi();
+      openOverlay(byId('addToModModal'), closeAddToModModal, titleInp || kindSel);
+    }
+
+    function closeAddToModModal() {
+      closeOverlay(byId('addToModModal'));
     }
 
     /* ---------------------------------------------------------------------
@@ -726,6 +912,14 @@ var DfIdeModals = (function () {
         onThemeSelect(this.value);
       });
     }
+    if (byId('setDefaultEditorMode')) {
+      byId('setDefaultEditorMode').value = modalState.defaultEditorMode;
+      byId('setDefaultEditorMode').addEventListener('change', function () {
+        modalState.defaultEditorMode = (this.value === 'code') ? 'code' : 'adaptive';
+        try { window.localStorage.setItem('doomforge.defaultEditorMode.v1', modalState.defaultEditorMode); } catch (e) {}
+        onPreferencesChange(getPreferences());
+      });
+    }
     if (byId('setAutoExpandProblems')) {
       byId('setAutoExpandProblems').addEventListener('change', function () {
         modalState.autoExpandProblems = !!this.checked;
@@ -755,6 +949,45 @@ var DfIdeModals = (function () {
     if (byId('btnSettingsDetectGames')) {
       byId('btnSettingsDetectGames').addEventListener('click', function () {
         post({ cmd: 'importerAction', op: 'detect' });
+      });
+    }
+
+    if (byId('atmKindSelect')) {
+      byId('atmKindSelect').addEventListener('change', function () {
+        var pathInp = byId('atmPathInput');
+        if (pathInp) delete pathInp.dataset.userEdited;
+        syncAddToModUi();
+      });
+    }
+    if (byId('atmTitleInput')) {
+      byId('atmTitleInput').addEventListener('input', syncAddToModUi);
+      byId('atmTitleInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); if (byId('btnConfirmAddToMod')) byId('btnConfirmAddToMod').click(); }
+      });
+    }
+    if (byId('atmPathInput')) {
+      byId('atmPathInput').addEventListener('input', function () {
+        if (this.value.trim()) this.dataset.userEdited = '1';
+        else delete this.dataset.userEdited;
+      });
+      byId('atmPathInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); if (byId('btnConfirmAddToMod')) byId('btnConfirmAddToMod').click(); }
+      });
+    }
+    if (byId('btnCloseAddToMod')) byId('btnCloseAddToMod').addEventListener('click', closeAddToModModal);
+    if (byId('btnCancelAddToMod')) byId('btnCancelAddToMod').addEventListener('click', closeAddToModModal);
+    if (byId('btnConfirmAddToMod')) {
+      byId('btnConfirmAddToMod').addEventListener('click', function () {
+        var kind = ((byId('atmKindSelect') || {}).value || 'enemy');
+        var spec = ADD_TO_MOD_SPECS[kind] || ADD_TO_MOD_SPECS.enemy;
+        var rawTitle = ((byId('atmTitleInput') || {}).value || '').trim();
+        var rawPath = ((byId('atmPathInput') || {}).value || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        var slug = slugifyName(rawTitle || rawPath.slice(rawPath.lastIndexOf('/') + 1).replace(/\.[a-z0-9]+$/i, ''), spec.defaultSlug);
+        var relPath = rawPath || spec.pathFor(slug);
+        var cleanTitle = rawTitle || slug.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        var content = spec.contentFor(cleanTitle.replace(/"/g, ''), slug);
+        closeAddToModModal();
+        onCreateAssetFile(relPath, content, kind);
       });
     }
 
@@ -800,6 +1033,8 @@ var DfIdeModals = (function () {
       openSettingsModal: openSettingsModal,
       closeSettingsModal: closeSettingsModal,
       switchSettingsCategory: switchSettingsCategory,
+      openAddToModModal: openAddToModModal,
+      closeAddToModModal: closeAddToModModal,
       openPathPrompt: openPathPrompt,
       closePathPrompt: closePathPrompt
     };

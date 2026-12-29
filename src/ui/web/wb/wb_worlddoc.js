@@ -312,10 +312,50 @@
       initMode = api.initialView;
     }
 
-    var baseScene = buildTemplateScene('arena_starter');
+    function parseMapBrushesFromText(mapTxt) {
+      var parsed = [];
+      var src = String(mapTxt || '');
+      if (!src) return parsed;
+      var brushBlocks = src.match(/\{\s*(?:\(\s*-?\d+[^}]*)\}/g) || [];
+      for (var bi = 0; bi < brushBlocks.length; bi++) {
+        var blk = brushBlocks[bi];
+        var ptRe = /\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)/g;
+        var m, minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9, count = 0;
+        while ((m = ptRe.exec(blk)) !== null) {
+          var px = parseFloat(m[1]), py = parseFloat(m[2]), pz = parseFloat(m[3]);
+          if (px < minX) minX = px; if (px > maxX) maxX = px;
+          if (py < minY) minY = py; if (py > maxY) maxY = py;
+          if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz;
+          count++;
+        }
+        var matM = /\)\s+([a-zA-Z0-9_\/.\-]+)\s+\[/.exec(blk);
+        if (count >= 3 && maxX > minX && maxY > minY && maxZ > minZ) {
+          parsed.push({
+            id: 'b_map_' + (bi + 1),
+            category: 'brush',
+            shape: 'box',
+            name: 'Brush ' + (bi + 1),
+            mins: [Math.round(minX), Math.round(minY), Math.round(minZ)],
+            maxs: [Math.round(maxX), Math.round(maxY), Math.round(maxZ)],
+            material: matM ? matM[1] : 'world/uac_grid_floor',
+            mask: '0x19',
+            visible: true,
+            locked: false
+          });
+        }
+      }
+      return parsed;
+    }
+
+    var openRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var isOpenRoom = /(\.map|\.world\.json|^map-modules\/)/i.test(openRel);
+    var openRoomStem = isOpenRoom ? openRel.slice(openRel.lastIndexOf('/') + 1).replace(/\.(world\.json|map|decl)$/i, '') : '';
+    var openMapItems = (/\.map$/i.test(openRel) && api && typeof api.getOpenContent === 'function')
+      ? parseMapBrushesFromText(api.getOpenContent())
+      : [];
 
     var state = {
-      roomName: 'foundry_arena',
+      roomName: openRoomStem || '',
       rooms: [],
       templateId: 'arena_starter',
       worldMode: initMode,
@@ -326,17 +366,17 @@
       mannequins: { slayer_83u: true, monster48: true, monster96: false, monster128: false },
       manMenuOpen: false,
       walkEyeActive: false,
-      items: baseScene.items,
-      terrains: baseScene.terrains,
-      selectedId: baseScene.items[0].id,
-      activeTerrainId: baseScene.terrains[0].id,
+      items: openMapItems,
+      terrains: [],
+      selectedId: openMapItems[0] ? openMapItems[0].id : '',
+      activeTerrainId: '',
       sculptOp: 'raise',
       sculptRadius: 256,
       sculptStrength: 24,
       flattenZ: 64,
       paintLayer: 0,
       slopeOverlay: true,
-      navPolysCount: 42,
+      navPolysCount: openMapItems.length > 0 ? 12 : 0,
       steepCellsCount: 0,
       busy: false,
       recipe: null,
@@ -565,7 +605,7 @@
     }
 
     function refreshRoomState() {
-      if (api && api.post) {
+      if (state.roomName && api && api.post) {
         api.post({ cmd: 'worldeditLoad', roomName: state.roomName });
       }
       if (!api || !api.callWorkbench || !api.getModDir || !api.getModDir()) {
@@ -577,10 +617,14 @@
         var ld = unwrap(lresp);
         if (ld && Array.isArray(ld.rooms)) {
           state.rooms = ld.rooms;
-          if (state.rooms.length > 0) {
-            var found = state.rooms.some(function (r) { return r.room_name === state.roomName; });
-            if (!found) state.roomName = state.rooms[0].room_name;
+          if (!state.roomName && state.rooms.length > 0) {
+            state.roomName = state.rooms[0].room_name;
           }
+        }
+        if (!state.roomName) {
+          syncViewportScene();
+          render();
+          return null;
         }
         return api.callWorkbench('world', 'inspect_room', { room_name: state.roomName });
       }).then(function (iresp) {
@@ -1288,7 +1332,7 @@
       var roomSel = q('#wbwd-room-sel');
       if (roomSel) {
         roomSel.addEventListener('change', function () {
-          state.roomName = roomSel.value || 'foundry_arena';
+          state.roomName = roomSel.value || '';
           refreshRoomState();
         });
       }
@@ -1301,6 +1345,7 @@
       var applyTpl = q('#wbwd-apply-tpl');
       if (applyTpl) {
         applyTpl.addEventListener('click', function () {
+          if (!state.roomName) state.roomName = 'new_room';
           var sc = buildTemplateScene(state.templateId);
           state.items = sc.items;
           state.terrains = sc.terrains;

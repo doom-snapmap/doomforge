@@ -143,6 +143,12 @@
     visualInspector: null,
     wbHostListener: null,
     pendingStudioView: null,
+    openTabs: [],
+    activeTabId: '',
+    defaultEditorMode: 'adaptive',
+    lastSimResult: null,
+    simRunning: false,
+    simTicksChoice: 300,
     eventWaiters: {}
   };
 
@@ -156,8 +162,14 @@
     onPreferencesChange: function (prefs) {
       state.coopSimEnabled = prefs.coopSimEnabled !== false;
       state.autoExpandProblems = prefs.autoExpandProblems !== false;
+      state.defaultEditorMode = (prefs.defaultEditorMode === 'code') ? 'code' : 'adaptive';
+    },
+    onCreateAssetFile: function (relPath, content) {
+      if (!relPath) return;
+      post({ cmd: 'createFile', relPath: relPath, content: content });
     }
   });
+  state.defaultEditorMode = (modals.getPreferences().defaultEditorMode === 'code') ? 'code' : 'adaptive';
 
   function selectCodeLines(relPath, startLine, endLine, colOpt) {
     var rel = String(relPath || '').replace(/\\/g, '/');
@@ -165,6 +177,11 @@
     var sLn = Math.max(1, parseInt(startLine, 10) || 1);
     var eLn = Math.max(sLn, parseInt(endLine, 10) || sLn);
     function applySel() {
+      var act = getActiveTab();
+      if (act && act.viewMode === 'visual') {
+        setTabViewMode(act.supportsSplit ? 'split' : 'code');
+      }
+      switchSubTab('code');
       if (codeIntel) {
         codeIntel.revealRange(sLn, eLn, { unfold: true, flash: true, col1Based: colOpt || 0 });
         return;
@@ -184,8 +201,9 @@
       ta.scrollTop = Math.max(0, (sLn - 4) * lineH);
       if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + sLn + ', Col 1';
     }
-    switchSubTab('code');
-    if (state.openRelPath === rel) {
+    var existing = findTab('file:' + rel.toLowerCase());
+    if (existing) {
+      activateTab(existing.id);
       applySel();
     } else {
       waitForKind('fileLoaded', 4000).then(applySel).catch(function () {});
@@ -290,31 +308,15 @@
         },
         onOpenStockInspect: function (stockMsg) {
           var sp = stockMsg.stockPath || stockMsg.resourcePath || '';
-          state.openRelPath = sp;
-          state.openCategory = 'decl';
-          state.openEditable = false;
-          state.savedContent = stockMsg.preview || '';
-          state.visualInspector = null;
-          setDirtyState(false);
-          switchSubTab('code');
-          syncEditorHeader();
-          mountCstTypedInspector([]);
-          if (codeIntel) {
-            codeIntel.setDocument(sp, state.savedContent, {
-              category: 'decl',
-              editable: false,
-              stockMeta: {
-                stockPath: sp,
-                overrideRelPath: stockMsg.overrideRelPath || '',
-                canOverride: !!stockMsg.canOverride,
-                policy: stockMsg.policy || 'read',
-                container: stockMsg.container || 'gameresources',
-                sha256: stockMsg.sha256 || '',
-                size: stockMsg.size || 0
-              }
-            });
-          }
-          viewport.setTargetAsset(sp);
+          openStockTab(sp, stockMsg.preview || '', {
+            stockPath: sp,
+            overrideRelPath: stockMsg.overrideRelPath || '',
+            canOverride: !!stockMsg.canOverride,
+            policy: stockMsg.policy || 'read',
+            container: stockMsg.container || 'gameresources',
+            sha256: stockMsg.sha256 || '',
+            size: stockMsg.size || 0
+          });
         },
         onStockOverridden: function (msg) {
           var rp = msg.relPath;
@@ -324,7 +326,6 @@
             state.files.sort(function (a, b) { return a.path.toLowerCase() < b.path.toLowerCase() ? -1 : 1; });
             renderProjectTree();
           }
-          switchSubTab('code');
           post({ cmd: 'readFile', relPath: rp });
         },
         onApplyVerifyQuickFix: function (diagIndex) {
@@ -541,47 +542,30 @@
         throw new Error('Expected cold launch No Mod Open, got modDir=' + state.modDir + ' label=' + receipt.activeModLabel);
       }
 
-      var vpSt = await viewport.requestFrame();
-      var footerSrc = byId('vpStatSource') ? byId('vpStatSource').textContent : '';
-      var footerTris = byId('vpStatTris') ? byId('vpStatTris').textContent : '';
-      receipt.emptyViewport = {
-        backend: vpSt.backend,
-        tris: vpSt.tris,
-        hasSubject: vpSt.hasSubject,
-        statusLabel: vpSt.statusLabel,
-        footerSource: footerSrc,
-        footerTris: footerTris,
-        nonBlank: vpSt.nonBlank,
-        rgbaFetchCount: vpSt.rgbaFetchCount
+      var emptyWsEl = byId('emptyWorkspaceState');
+      var tabBarEl = byId('docTabstripBar');
+      var visStageEl = byId('visualStageHost');
+      var edPanelEl = byId('editorPanel');
+      var emptyRc = emptyWsEl ? emptyWsEl.getBoundingClientRect() : null;
+      receipt.emptyWorkspace = {
+        openTabCount: state.openTabs.length,
+        emptyWorkspaceVisible: !!(emptyWsEl && !emptyWsEl.hidden && emptyRc && emptyRc.width > 300 && emptyRc.height > 200),
+        docTabstripHidden: !!(tabBarEl && tabBarEl.hidden),
+        viewportHidden: !!(visStageEl && visStageEl.hidden),
+        inspectorHidden: !!(edPanelEl && edPanelEl.hidden),
+        hasOpenModBtn: !!byId('btnEmptyOpenMod'),
+        hasNewModBtn: !!byId('btnEmptyNewMod'),
+        noLegacyDomainTabs: !byId('domainTabstrip')
       };
-      if (vpSt.backend !== 'webgl2' || vpSt.tris !== 0 || vpSt.hasSubject ||
-          footerSrc !== 'Empty stage' || footerTris !== '0 tris' || !vpSt.nonBlank || vpSt.rgbaFetchCount !== 0) {
-        throw new Error('Cold-launch empty 3D stage check failed: ' + JSON.stringify(receipt.emptyViewport));
-      }
-
-      /* 30-step WebGL2 orbit check on empty cold-launch stage */
-      var rgba0 = vpSt.rgbaFetchCount;
-      var scene0 = vpSt.sceneFetchCount;
-      var maxMs = 0.0, sumMs = 0.0;
-      for (var step = 0; step < 30; step++) {
-        var ost = await viewport.orbitDelta(6.0, (step % 2 === 0) ? 0.9 : -0.9);
-        if (ost.lastFrameMs > maxMs) maxMs = ost.lastFrameMs;
-        sumMs += ost.lastFrameMs;
-      }
-      var afterOrbit = viewport.getStats();
-      await viewport.resetCamera();
-      receipt.webglPerf = {
-        orbitSteps: 30,
-        avgFrameMs: Math.round((sumMs / 30.0) * 1000) / 1000,
-        maxFrameMs: Math.round(maxMs * 1000) / 1000,
-        rgbaFetchesDuringOrbit: afterOrbit.rgbaFetchCount - rgba0,
-        sceneFetchesDuringOrbit: afterOrbit.sceneFetchCount - scene0
-      };
-      var maxAllowedAvg = afterOrbit.softwareRenderer ? 40.0 : 8.0;
-      if (receipt.webglPerf.rgbaFetchesDuringOrbit !== 0 ||
-          receipt.webglPerf.sceneFetchesDuringOrbit !== 0 ||
-          receipt.webglPerf.avgFrameMs >= maxAllowedAvg) {
-        throw new Error('WebGL2 empty-stage orbit perf gate failed: ' + JSON.stringify(receipt.webglPerf));
+      if (receipt.emptyWorkspace.openTabCount !== 0 ||
+          !receipt.emptyWorkspace.emptyWorkspaceVisible ||
+          !receipt.emptyWorkspace.docTabstripHidden ||
+          !receipt.emptyWorkspace.viewportHidden ||
+          !receipt.emptyWorkspace.inspectorHidden ||
+          !receipt.emptyWorkspace.hasOpenModBtn ||
+          !receipt.emptyWorkspace.hasNewModBtn ||
+          !receipt.emptyWorkspace.noLegacyDomainTabs) {
+        throw new Error('Option B cold-launch empty workspace check failed: ' + JSON.stringify(receipt.emptyWorkspace));
       }
 
       var shotName = state.theme === 'dark' ? 'doomforge_empty_stage_dark.png' : 'doomforge_empty_stage_light.png';
@@ -651,15 +635,16 @@
 
   function openProjectFile(relPath) {
     if (!relPath) return;
+    var norm = normalizeTreePath(relPath);
+    var existing = findTab('file:' + norm.toLowerCase());
+    if (existing) {
+      activateTab(existing.id);
+      return;
+    }
     if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
       window.DoomforgeViewport.setComposerOverlay('none', null);
     }
-    if (state.activeSubTab === 'visual' &&
-        (state.activeDomain === 'scene' ||
-         (state.activeDomain === 'world' && !/(\.world\.json|\.map)$/i.test(relPath)))) {
-      switchSubTab('code');
-    }
-    post({ cmd: 'readFile', relPath: relPath });
+    post({ cmd: 'readFile', relPath: norm });
   }
 
   function normalizeTreePath(p) {
@@ -892,7 +877,6 @@
       var vis = ws.fileVisual(resPath, '');
       var openFn = (function (rp) {
         return function () {
-          switchSubTab('code');
           post({ cmd: 'stockInspect', resourcePath: rp });
         };
       })(resPath);
@@ -1087,6 +1071,11 @@
 
   function setDirtyState(isDirty) {
     state.dirty = !!isDirty;
+    var act = getActiveTab();
+    if (act && act.editable) {
+      act.dirty = state.dirty;
+      renderDocTabstrip();
+    }
     var dot = byId('editorDirtyDot');
     var saveBtn = byId('btnSaveFile');
     if (dot) dot.hidden = !state.dirty;
@@ -1190,10 +1179,8 @@
       }
     }
     if (hit) {
-      switchSubTab('code');
-      post({ cmd: 'readFile', relPath: hit });
+      openProjectFile(hit);
     } else {
-      switchSubTab('code');
       post({ cmd: 'codeIntelInspectStock', stockPath: p });
     }
   }
@@ -1236,13 +1223,13 @@
   }
 
   function setDockTab(tab, forceExpand) {
-    var next = (tab === 'output' || tab === 'sim') ? tab : 'problems';
+    var next = (tab === 'output') ? 'output' : 'problems';
     if (forceExpand === undefined && state.dockTab === next && state.problemsExpanded) {
       setProblemsExpanded(false);
       return;
     }
     state.dockTab = next;
-    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output'], ['dockTabSim', 'coopSimPane', 'sim']];
+    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output']];
     for (var i = 0; i < map.length; i++) {
       var on = (map[i][2] === next);
       var t = byId(map[i][0]);
@@ -1252,10 +1239,6 @@
     }
     if (forceExpand !== false) setProblemsExpanded(true);
     else syncDockActions();
-    if (next === 'sim' && window.DfCoopSim) {
-      if (typeof window.DfCoopSim.ensureStarted === 'function') window.DfCoopSim.ensureStarted();
-      if (typeof window.DfCoopSim.redraw === 'function') setTimeout(window.DfCoopSim.redraw, 30);
-    }
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -1273,12 +1256,13 @@
     host.scrollTop = host.scrollHeight;
   }
 
-  function runOfflineSim() {
-    setDockTab('sim', true);
-    if (byId('simSummaryBody')) {
-      byId('simSummaryBody').innerHTML = '<div class="df-dbg-empty">Running 300-tick offline Host/Client co-op simulation...</div>';
-    }
-    post({ cmd: 'runOfflineSim', ticks: 300 });
+  function runOfflineSim(ticksOpt) {
+    var ticks = parseInt(ticksOpt, 10) || state.simTicksChoice || 300;
+    state.simTicksChoice = ticks;
+    state.simRunning = true;
+    openSandboxTab(false);
+    renderSandboxStage();
+    post({ cmd: 'runOfflineSim', ticks: ticks });
   }
 
   function renderVerifyResult(res) {
@@ -1421,42 +1405,867 @@
   }
 
   /* -------------------------------------------------------------------------
-   * Creator-Language Domain Tabs + Right-Pane Workbench Mount
+   * Multi-Tab Document Manager, Per-Tab Visual | Split | Code, Mod Overview,
+   * Play Sandbox Tab, Stock / Compiled Tabs, & Adaptive Workspace Layout
    * ------------------------------------------------------------------------- */
+  function findTab(tabId) {
+    for (var i = 0; i < state.openTabs.length; i++) {
+      if (state.openTabs[i].id === tabId) return state.openTabs[i];
+    }
+    return null;
+  }
+
+  function getActiveTab() {
+    return findTab(state.activeTabId);
+  }
+
+  function extractDeclFirstType(text) {
+    var m = /(?:^|\n|\{)\s*type\s+"?([a-zA-Z0-9_]+)"?/i.exec(String(text || '').slice(0, 1200));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function inferTabDomain(relPath, content, category) {
+    var p = normalizeTreePath(relPath).toLowerCase();
+    if (p === 'mod.json') {
+      return { domain: 'manifest', matFxMode: 'material', supportsVisual: true, supportsSplit: false };
+    }
+    if (/(\.world\.json|\.map)$/.test(p) || p.indexOf('map-modules/') === 0 || p.indexOf('.studio/sources/rooms/') === 0) {
+      return { domain: 'world', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.fx\.json|\.fga)$/.test(p) || p.indexOf('effects/') === 0 || p.indexOf('particles/') === 0 ||
+        p.indexOf('decls/fx/') === 0 || p.indexOf('decls/particle/') === 0) {
+      return { domain: 'material', matFxMode: 'fx', supportsVisual: true, supportsSplit: true };
+    }
+    if (p.indexOf('materials/') === 0 || p.indexOf('virtual-textures/') === 0 ||
+        p.indexOf('images/') === 0 || p.indexOf('textures/') === 0 || p.indexOf('decls/material') === 0) {
+      return { domain: 'material', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.wav|\.ogg|\.flac|\.bnk)$/.test(p) || p.indexOf('sounds/') === 0 || p.indexOf('audio/') === 0 ||
+        p.indexOf('decls/sound') === 0) {
+      return { domain: 'audio', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.swf|\.bswf|\.hud\.json|\.native_hud\.json|\.ui\.json|\.ttf|\.otf)$/.test(p) ||
+        p.indexOf('movies/') === 0 || p.indexOf('player/huds/') === 0 || p.indexOf('fonts/') === 0) {
+      return { domain: 'hud', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.weapon\.json)$/.test(p) || p.indexOf('weapons/') === 0 || p.indexOf('decls/weapon/') === 0) {
+      return { domain: 'weapons', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.bmodel|\.bmd6model|\.bmd6skl|\.bmd6anim|\.glb|\.gltf|\.fbx|\.obj|\.enemy\.json)$/.test(p) ||
+        p.indexOf('meshes/') === 0 || p.indexOf('animations/') === 0 || p.indexOf('collision/') === 0 ||
+        p.indexOf('.studio/sources/models/') === 0) {
+      return { domain: 'md6', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+    }
+    if (/(\.lua|\.graph\.json|\.state\.json)$/.test(p) || category === 'lua') {
+      return { domain: 'lua', matFxMode: 'material', supportsVisual: true, supportsSplit: false };
+    }
+    if (/\.decl$/.test(p) || category === 'decl') {
+      var dtype = extractDeclFirstType(content);
+      if (dtype === 'weapon' || dtype === 'player_skin' || dtype === 'equipment' ||
+          dtype === 'powerup' || dtype === 'status_effect' || dtype === 'perk' || dtype === 'loot_pool') {
+        return { domain: 'weapons', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'hud' || dtype === 'gui_terminal' || dtype === 'crosshair') {
+        return { domain: 'hud', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'effect' || dtype === 'fx_emitter' || dtype === 'particle') {
+        return { domain: 'material', matFxMode: 'fx', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'layered' || dtype === 'recolourable' || dtype === 'sky' || dtype === 'ribbon' ||
+          dtype === 'distortion' || dtype === 'softsurface' || dtype === 'environment' ||
+          dtype === 'atmosphere_theme' || p.indexOf('environments/') === 0) {
+        return { domain: 'material', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'sound' || dtype === 'speech' || dtype === 'music_pack' ||
+          dtype === 'dialogue' || dtype === 'subtitle_pack' || dtype === 'codex_entry') {
+        return { domain: 'audio', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'module') {
+        return { domain: 'world', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (dtype === 'logic_node' || dtype === 'vehicle' || dtype === 'turret' ||
+          dtype === 'squadmate' || dtype === 'wave_director' || dtype === 'prefab_kit' || dtype === 'episode') {
+        return { domain: 'gameplay', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+      if (p.indexOf('entities/') === 0 || dtype === 'enemy' || dtype === 'playable_demon' ||
+          dtype === 'prop' || dtype === 'entity' || dtype === 'wound') {
+        return { domain: 'md6', matFxMode: 'material', supportsVisual: true, supportsSplit: true };
+      }
+    }
+    return { domain: 'scene', matFxMode: 'material', supportsVisual: false, supportsSplit: false };
+  }
+
+  function defaultViewModeForTab(tab) {
+    if (tab.kind === 'sandbox') return 'visual';
+    if (tab.kind === 'stock' || tab.kind === 'compiled') return 'code';
+    if (state.defaultEditorMode === 'code') return 'code';
+    if (tab.domain === 'manifest') return 'visual';
+    if (tab.domain === 'lua' || tab.domain === 'scene' || !tab.supportsVisual) return 'code';
+    if (tab.relPath && /\.(bmodel|bmd6model|obj|glb|gltf|fbx|map|world\.json|hud\.json|enemy\.json|weapon\.json|fx\.json)$/i.test(tab.relPath)) {
+      return 'visual';
+    }
+    return tab.supportsSplit ? 'split' : 'code';
+  }
+
+  function saveActiveTabBufferState() {
+    var cur = getActiveTab();
+    if (!cur || cur.kind === 'sandbox') return;
+    var ta = byId('codeTextarea');
+    if (codeIntel && cur.relPath === state.openRelPath) {
+      cur.content = codeIntel.getCanonicalText();
+    } else if (ta && cur.relPath === state.openRelPath) {
+      cur.content = ta.value;
+    }
+    cur.dirty = !!(cur.editable && cur.content !== cur.savedContent);
+    cur.cstFields = Array.isArray(state.cstFields) ? state.cstFields.slice() : [];
+    cur.subTab = state.activeSubTab;
+    if (ta) {
+      cur.selStart = ta.selectionStart || 0;
+      cur.selEnd = ta.selectionEnd || 0;
+      cur.scrollTop = ta.scrollTop || 0;
+    }
+  }
+
+  function renderEmptyWorkspaceState() {
+    var host = byId('emptyWorkspaceContent');
+    if (!host) return;
+    if (!state.modDir) {
+      host.innerHTML =
+        '<div class="df-empty-ws-head">' +
+          ws.toneIcon('package', 'gold') +
+          '<h2 class="df-empty-ws-title">Open or create a DOOM 2016 mod</h2>' +
+        '</div>' +
+        '<p class="df-empty-ws-sub">Doomforge works on one standalone Format-2 mod folder at a time. Open a mod from your local Snapmap+ mods folder or scaffold a clean starter workspace.</p>' +
+        '<div class="df-empty-ws-actions">' +
+          '<button type="button" class="btn st-btn primary" id="btnEmptyOpenMod">Open Mod...</button>' +
+          '<button type="button" class="btn st-btn" id="btnEmptyNewMod">New Mod...</button>' +
+        '</div>' +
+        '<div class="df-empty-ws-shortcuts">' +
+          '<div class="df-empty-ws-sc-row"><span>Command Palette &amp; Quick-Open</span><kbd class="df-kbd">Ctrl+K</kbd></div>' +
+          '<div class="df-empty-ws-sc-row"><span>Toggle Explorer</span><kbd class="df-kbd">Ctrl+B</kbd></div>' +
+        '</div>';
+      if (byId('btnEmptyOpenMod')) byId('btnEmptyOpenMod').addEventListener('click', function () { modals.openOpenModModal(); });
+      if (byId('btnEmptyNewMod')) byId('btnEmptyNewMod').addEventListener('click', function () { modals.openNewModModal(); });
+      return;
+    }
+
+    var hasModJson = state.files.some(function (f) { return f.path.toLowerCase() === 'mod.json'; });
+    host.innerHTML =
+      '<div class="df-empty-ws-head">' +
+        ws.toneIcon('package', 'gold') +
+        '<h2 class="df-empty-ws-title">' + escapeHtml(state.modName || 'Untitled Mod') + '</h2>' +
+      '</div>' +
+      '<div class="df-empty-ws-path">' + escapeHtml(state.modDir) + '</div>' +
+      '<p class="df-empty-ws-sub">Select a file from Mod Files on the left to begin editing, add a new declaration or script to this mod, or open the Play Sandbox.</p>' +
+      '<div class="df-empty-ws-actions">' +
+        '<button type="button" class="btn st-btn primary" id="btnEmptyAddToMod">Add to Mod...</button>' +
+        (hasModJson ? '<button type="button" class="btn st-btn" id="btnEmptyOpenModJson">Open mod.json</button>' : '') +
+        '<button type="button" class="btn st-btn" id="btnEmptyPlaySandbox">Play Sandbox</button>' +
+      '</div>' +
+      '<div class="df-empty-ws-shortcuts">' +
+        '<div class="df-empty-ws-sc-row"><span>Add declaration, script, or room</span><kbd class="df-kbd">Ctrl+N</kbd></div>' +
+        '<div class="df-empty-ws-sc-row"><span>Quick-open file or command</span><kbd class="df-kbd">Ctrl+K</kbd></div>' +
+        '<div class="df-empty-ws-sc-row"><span>Play Sandbox &amp; Co-op check</span><kbd class="df-kbd">F5</kbd></div>' +
+      '</div>';
+    if (byId('btnEmptyAddToMod')) byId('btnEmptyAddToMod').addEventListener('click', function () { modals.openAddToModModal(); });
+    if (byId('btnEmptyOpenModJson')) byId('btnEmptyOpenModJson').addEventListener('click', function () { openProjectFile('mod.json'); });
+    if (byId('btnEmptyPlaySandbox')) byId('btnEmptyPlaySandbox').addEventListener('click', function () { openSandboxTab(false); });
+  }
+
+  function renderModOverviewStage(tab) {
+    var pane = byId('modOverviewPane');
+    if (!pane || !tab) return;
+    var parsed = {};
+    try { parsed = JSON.parse(tab.content || '{}') || {}; } catch (e) { parsed = {}; }
+    var sp = (parsed && typeof parsed['snapmap-plus'] === 'object' && parsed['snapmap-plus']) ? parsed['snapmap-plus'] : {};
+    var saltVal = sp.salt || state.modSalt || '';
+    var otherFiles = state.files.filter(function (f) { return f.path.toLowerCase() !== 'mod.json'; });
+
+    var fileRows = otherFiles.slice(0, 40).map(function (f) {
+      var vis = ws.fileVisual(f.path, f.category);
+      return '<div class="st-list-row df-stage-file-row" data-ov-open="' + escapeHtml(f.path) + '" role="button" tabindex="0">' +
+        '<div class="df-stage-file-row-left">' +
+          ws.toneIcon(vis.icon, vis.tone) +
+          '<span class="mono" style="font-size:11.5px;">' + escapeHtml(f.path) + '</span>' +
+        '</div>' +
+        '<span class="st-note">Open</span>' +
+      '</div>';
+    }).join('');
+    if (!fileRows) {
+      fileRows = '<div class="st-list-row"><span class="st-note">No declarations, scripts, or cooked assets in this mod yet. Click Add to Mod to create your first file.</span></div>';
+    }
+
+    pane.innerHTML =
+      '<div class="df-stage-doc-wrap">' +
+        '<div class="df-stage-doc-head">' +
+          '<div>' +
+            '<h2 class="df-stage-doc-title">' + escapeHtml(parsed.name || state.modName || 'Mod Manifest') + '</h2>' +
+            '<p class="df-stage-doc-sub">Format-2 standalone mod manifest (<code>mod.json</code>) &middot; ' + escapeHtml(state.modDir || '') + '</p>' +
+          '</div>' +
+          '<div class="df-stage-doc-bar">' +
+            '<button type="button" class="btn st-btn" id="btnOvAddAsset">Add to Mod...</button>' +
+            '<button type="button" class="btn st-btn" id="btnOvVerify">Verify Mod</button>' +
+            '<button type="button" class="btn st-btn" id="btnOvSandbox">Play Sandbox</button>' +
+            '<button type="button" class="btn st-btn primary" id="btnOvSaveManifest">Save Manifest</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Mod Identity</h3><span class="st-note mono">ID: ' + escapeHtml(saltVal || 'auto') + '</span></div>' +
+          '<div class="df-grid-2">' +
+            '<div class="df-form-group"><label for="ovModName">Display Name</label><input type="text" id="ovModName" value="' + escapeHtml(parsed.name || '') + '" placeholder="Mod display title"></div>' +
+            '<div class="df-form-group"><label for="ovModAuthor">Author</label><input type="text" id="ovModAuthor" value="' + escapeHtml(parsed.author || '') + '" placeholder="Creator name"></div>' +
+          '</div>' +
+          '<div class="df-grid-2" style="margin-top:8px;">' +
+            '<div class="df-form-group"><label for="ovModVersion">Version</label><input type="text" id="ovModVersion" class="mono" value="' + escapeHtml(parsed.version || '1.0.0') + '" placeholder="1.0.0"></div>' +
+            '<div class="df-form-group"><label for="ovModDesc">Summary</label><input type="text" id="ovModDesc" value="' + escapeHtml(parsed.description || '') + '" placeholder="Concise summary of what this mod adds"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Files in Mod</h3><span class="st-note">' + otherFiles.length + (otherFiles.length === 1 ? ' file' : ' files') + '</span></div>' +
+          '<div class="st-list">' + fileRows + '</div>' +
+        '</div>' +
+      '</div>';
+
+    if (byId('btnOvAddAsset')) byId('btnOvAddAsset').addEventListener('click', function () { modals.openAddToModModal(); });
+    if (byId('btnOvVerify')) byId('btnOvVerify').addEventListener('click', runVerify);
+    if (byId('btnOvSandbox')) byId('btnOvSandbox').addEventListener('click', function () { openSandboxTab(false); });
+    if (byId('btnOvSaveManifest')) {
+      byId('btnOvSaveManifest').addEventListener('click', function () {
+        var nextObj = {};
+        try { nextObj = JSON.parse(tab.content || '{}') || {}; } catch (e) { nextObj = {}; }
+        nextObj.name = (byId('ovModName').value || '').trim() || 'Untitled Mod';
+        nextObj.author = (byId('ovModAuthor').value || '').trim() || 'Creator';
+        nextObj.version = (byId('ovModVersion').value || '').trim() || '1.0.0';
+        var dVal = (byId('ovModDesc').value || '').trim();
+        if (dVal) nextObj.description = dVal; else delete nextObj.description;
+        if (!nextObj['snapmap-plus']) nextObj['snapmap-plus'] = { format: 2, salt: saltVal || 'mod00001' };
+        var formatted = JSON.stringify(nextObj, null, 2) + '\n';
+        tab.content = formatted;
+        tab.savedContent = formatted;
+        var ta = byId('codeTextarea');
+        if (ta) ta.value = formatted;
+        if (codeIntel) codeIntel.setDocument('mod.json', formatted, { category: 'json', editable: true });
+        post({ cmd: 'saveFile', relPath: 'mod.json', content: formatted });
+      });
+    }
+    var openRows = pane.querySelectorAll('[data-ov-open]');
+    for (var i = 0; i < openRows.length; i++) {
+      openRows[i].addEventListener('click', function () {
+        openProjectFile(this.getAttribute('data-ov-open'));
+      });
+    }
+  }
+
+  function renderSandboxStage() {
+    var pane = byId('sandboxStagePane');
+    if (!pane) return;
+    var scripts = state.files.filter(function (f) { return /\.lua$/i.test(f.path); });
+    var entities = state.files.filter(function (f) { return /^(entities|weapons|player)\/.*\.decl$/i.test(f.path); });
+    var worlds = state.files.filter(function (f) { return /(\.map|\.world\.json|^map-modules\/)/i.test(f.path); });
+    var materials = state.files.filter(function (f) { return /^(materials|effects|environments|sounds)\/.*\.decl$/i.test(f.path); });
+    var sr = state.lastSimResult;
+    var vr = state.lastVerify;
+
+    var statusVal = state.simRunning ? 'Running...' : (sr ? (sr.ok ? 'PASS' : 'FAIL') : 'Ready');
+    var statusCls = state.simRunning ? 'warn' : (sr ? (sr.ok ? 'ok' : 'err') : '');
+    var ticksVal = sr ? ((sr.ticks || 0) + ' ticks (' + Number(sr.elapsedMs || 0).toFixed(1) + ' ms)') : (state.simTicksChoice + ' ticks');
+    var scriptsVal = sr ? ((sr.scriptsLoaded || 0) + ' scripts / ' + (sr.messagesSent || 0) + ' net msgs') : (scripts.length + ' scripts in mod');
+    var coopVal = sr ? ((sr.desyncFaults || 0) + ' desync / ' + (sr.cheatGuardFaults || 0) + ' cheat-guard') : 'Host + Guest peer';
+    var coopCls = sr ? (((sr.desyncFaults || 0) + (sr.cheatGuardFaults || 0) === 0) ? 'ok' : 'err') : '';
+
+    var invItems = entities.concat(scripts).concat(worlds).concat(materials);
+    var invHtml = invItems.slice(0, 24).map(function (f) {
+      var vis = ws.fileVisual(f.path, f.category);
+      return '<div class="st-list-row df-stage-file-row" data-sbx-open="' + escapeHtml(f.path) + '" role="button" tabindex="0">' +
+        '<div class="df-stage-file-row-left">' +
+          ws.toneIcon(vis.icon, vis.tone) +
+          '<span class="mono" style="font-size:11.5px;">' + escapeHtml(f.path) + '</span>' +
+        '</div>' +
+        '<span class="st-note">Inspect</span>' +
+      '</div>';
+    }).join('');
+    if (!invHtml) {
+      invHtml = '<div class="st-list-row"><span class="st-note">This mod has no entities, scripts, or rooms to simulate yet. Use Add to Mod to create content first.</span></div>';
+    }
+
+    var diagHtml = '';
+    var diags = (vr && Array.isArray(vr.diagnostics)) ? vr.diagnostics : [];
+    if (sr && !sr.ok && sr.error) {
+      diagHtml += '<div class="st-list-row"><span class="st-note" style="color:var(--dangerText);">' + escapeHtml(sr.error) + '</span></div>';
+    }
+    for (var di = 0; di < Math.min(diags.length, 15); di++) {
+      var d = diags[di];
+      var loc = (d.file || 'mod.json') + (d.line > 0 ? (':' + d.line) : '');
+      diagHtml += '<div class="st-list-row">' +
+        '<span style="flex:1 1 auto;">' + escapeHtml(d.message || '') + '</span>' +
+        '<button type="button" class="st-link mono" data-sbx-file="' + escapeHtml(d.file || '') + '" data-sbx-line="' + (d.line || 1) + '">' + escapeHtml(loc) + '</button>' +
+      '</div>';
+    }
+    if (!diagHtml) {
+      diagHtml = '<div class="st-list-row"><span class="st-note">' +
+        (sr ? 'Zero Host/Guest co-op desyncs or cheat-guard faults across ' + (sr.ticks || 0) + ' simulated ticks.' : 'Click Run Simulation (F5) to execute deterministic Host + Co-op Guest peer verification on the active mod.') +
+      '</span></div>';
+    }
+
+    pane.innerHTML =
+      '<div class="df-stage-doc-wrap">' +
+        '<div class="df-stage-doc-head">' +
+          '<div>' +
+            '<h2 class="df-stage-doc-title">Play Sandbox &amp; Co-op Verification</h2>' +
+            '<p class="df-stage-doc-sub">Simulates only the real scripts and declarations in <strong>' + escapeHtml(state.modName || 'active mod') + '</strong> across Host and Co-op Guest peers.</p>' +
+          '</div>' +
+          '<div class="df-stage-doc-bar">' +
+            '<select id="sbxTicksSelect" class="df-tool-select" aria-label="Simulation duration">' +
+              '<option value="60"' + (state.simTicksChoice === 60 ? ' selected' : '') + '>60 Ticks (1s)</option>' +
+              '<option value="300"' + (state.simTicksChoice === 300 ? ' selected' : '') + '>300 Ticks (5s)</option>' +
+              '<option value="600"' + (state.simTicksChoice === 600 ? ' selected' : '') + '>600 Ticks (10s)</option>' +
+            '</select>' +
+            '<button type="button" class="btn st-btn" id="btnSbxVerify">Verify 7 Layers</button>' +
+            '<button type="button" class="btn st-btn" id="btnSbxRawmap" title="Synthesize ephemeral SnapMap test chamber (.rawmap)">Build Test Chamber</button>' +
+            '<button type="button" class="btn st-btn primary" id="btnRunOfflineSim">' + (state.simRunning ? 'Running...' : 'Run Simulation') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="df-sbx-metrics">' +
+          '<div class="df-sbx-metric"><span class="df-sbx-metric-lbl">Simulation Status</span><span class="df-sbx-metric-val ' + statusCls + '" id="simSummaryBody">' + escapeHtml(statusVal) + '</span></div>' +
+          '<div class="df-sbx-metric"><span class="df-sbx-metric-lbl">Duration</span><span class="df-sbx-metric-val">' + escapeHtml(ticksVal) + '</span></div>' +
+          '<div class="df-sbx-metric"><span class="df-sbx-metric-lbl">Loaded Runtime</span><span class="df-sbx-metric-val" id="simMetricsBody">' + escapeHtml(scriptsVal) + '</span></div>' +
+          '<div class="df-sbx-metric"><span class="df-sbx-metric-lbl">Co-op &amp; Cheat-Guard</span><span class="df-sbx-metric-val ' + coopCls + '">' + escapeHtml(coopVal) + '</span></div>' +
+        '</div>' +
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Simulation &amp; Build-Check Findings</h3></div>' +
+          '<div class="st-list">' + diagHtml + '</div>' +
+        '</div>' +
+        '<div class="st-section">' +
+          '<div class="st-section-head"><h3 class="st-section-title">Active Mod Content Under Test</h3><span class="st-note">' + entities.length + ' entities &middot; ' + scripts.length + ' scripts &middot; ' + worlds.length + ' rooms</span></div>' +
+          '<div class="st-list">' + invHtml + '</div>' +
+        '</div>' +
+      '</div>';
+
+    var ticksSel = byId('sbxTicksSelect');
+    if (ticksSel) {
+      ticksSel.addEventListener('change', function () {
+        state.simTicksChoice = parseInt(this.value, 10) || 300;
+      });
+    }
+    if (byId('btnRunOfflineSim')) {
+      byId('btnRunOfflineSim').addEventListener('click', function () {
+        runOfflineSim(state.simTicksChoice);
+      });
+    }
+    if (byId('btnSbxVerify')) byId('btnSbxVerify').addEventListener('click', runVerify);
+    if (byId('btnSbxRawmap')) byId('btnSbxRawmap').addEventListener('click', function () { post({ cmd: 'synthesizeSandbox', preset: 'auto' }); });
+
+    var openNodes = pane.querySelectorAll('[data-sbx-open]');
+    for (var i = 0; i < openNodes.length; i++) {
+      openNodes[i].addEventListener('click', function () {
+        openProjectFile(this.getAttribute('data-sbx-open'));
+      });
+    }
+    var jumpNodes = pane.querySelectorAll('[data-sbx-file]');
+    for (var j = 0; j < jumpNodes.length; j++) {
+      jumpNodes[j].addEventListener('click', function () {
+        var f = this.getAttribute('data-sbx-file');
+        var ln = parseInt(this.getAttribute('data-sbx-line') || '1', 10);
+        if (f) selectCodeLines(f, ln, ln);
+      });
+    }
+  }
+
+  function renderDocTabstrip() {
+    var bar = byId('docTabstripBar');
+    var host = byId('docTabstrip');
+    if (!bar || !host) return;
+    if (state.openTabs.length === 0) {
+      bar.hidden = true;
+      host.innerHTML = '';
+      return;
+    }
+    bar.hidden = false;
+    var html = '';
+    for (var i = 0; i < state.openTabs.length; i++) {
+      var t = state.openTabs[i];
+      var on = (t.id === state.activeTabId);
+      var vis = (t.kind === 'sandbox')
+        ? { icon: 'play', tone: 'teal' }
+        : ws.fileVisual(t.relPath, t.category);
+      html += '<div class="df-doc-tab' + (on ? ' active' : '') + '" role="tab" tabindex="' + (on ? '0' : '-1') +
+        '" aria-selected="' + (on ? 'true' : 'false') + '" data-tab-id="' + escapeHtml(t.id) + '" title="' + escapeHtml(t.relPath || t.title) + '">' +
+        ws.toneIcon(vis.icon, vis.tone) +
+        (t.tag ? ('<span class="df-doc-tab-tag">' + escapeHtml(t.tag) + '</span>') : '') +
+        '<span class="df-doc-tab-title">' + escapeHtml(t.title) + '</span>' +
+        (t.dirty ? '<span class="df-doc-tab-dirty" title="Unsaved changes"></span>' : '') +
+        '<button type="button" class="df-doc-tab-close" data-close-tab="' + escapeHtml(t.id) + '" title="Close tab (Ctrl+W)" aria-label="Close ' + escapeHtml(t.title) + '">' +
+          ws.iconSvg('x') +
+        '</button>' +
+      '</div>';
+    }
+    host.innerHTML = html;
+
+    var act = getActiveTab();
+    var seg = byId('docViewModeSeg');
+    var bVis = byId('btnModeVisual');
+    var bSpl = byId('btnModeSplit');
+    var bCod = byId('btnModeCode');
+    var bPeek = byId('btnPeekCompiled');
+    var bCopyOvr = byId('btnCopyStockOverride');
+
+    if (seg && act) {
+      if (act.kind === 'sandbox' || act.kind === 'compiled' || act.kind === 'stock' || !act.supportsVisual) {
+        seg.hidden = true;
+      } else {
+        seg.hidden = false;
+        if (bVis) {
+          bVis.textContent = (act.domain === 'manifest') ? 'Overview' : 'Visual';
+          bVis.classList.toggle('active', act.viewMode === 'visual');
+        }
+        if (bSpl) {
+          bSpl.hidden = !act.supportsSplit;
+          bSpl.classList.toggle('active', act.viewMode === 'split');
+        }
+        if (bCod) {
+          bCod.classList.toggle('active', act.viewMode === 'code');
+        }
+      }
+    }
+    if (bPeek) {
+      bPeek.hidden = !(act && act.kind === 'file' && act.editable && /\.decl$/i.test(act.relPath || ''));
+    }
+    if (bCopyOvr) {
+      bCopyOvr.hidden = !(act && act.kind === 'stock' && act.stockMeta && act.stockMeta.canOverride && state.modDir);
+    }
+  }
+
+  function syncWorkspaceStageLayout() {
+    var emptyEl = byId('emptyWorkspaceState');
+    var stageHost = byId('stageSplitHost');
+    var visHost = byId('visualStageHost');
+    var ovPane = byId('modOverviewPane');
+    var sbxPane = byId('sandboxStagePane');
+    var vpPanel = byId('viewportPanel');
+    var splitR = byId('splitRight');
+    var edPanel = byId('editorPanel');
+    var subVisualBtn = byId('subTabVisual');
+
+    renderDocTabstrip();
+
+    var act = getActiveTab();
+    if (!act) {
+      if (emptyEl) emptyEl.hidden = false;
+      if (visHost) visHost.hidden = true;
+      if (splitR) splitR.hidden = true;
+      if (edPanel) edPanel.hidden = true;
+      if (stageHost) stageHost.classList.remove('df-mode-code');
+      renderEmptyWorkspaceState();
+      return;
+    }
+
+    if (emptyEl) emptyEl.hidden = true;
+    var vm = act.viewMode || 'code';
+    var allow3dStage = layout.getState().viewport !== false;
+
+    if (act.kind === 'sandbox') {
+      if (stageHost) stageHost.classList.remove('df-mode-code');
+      if (visHost) visHost.hidden = false;
+      if (ovPane) ovPane.hidden = true;
+      if (sbxPane) sbxPane.hidden = false;
+      if (vpPanel) vpPanel.hidden = true;
+      if (splitR) splitR.hidden = true;
+      if (edPanel) edPanel.hidden = true;
+      renderSandboxStage();
+      return;
+    }
+
+    if (act.domain === 'manifest' && vm === 'visual') {
+      if (stageHost) stageHost.classList.remove('df-mode-code');
+      if (visHost) visHost.hidden = false;
+      if (ovPane) ovPane.hidden = false;
+      if (sbxPane) sbxPane.hidden = true;
+      if (vpPanel) vpPanel.hidden = true;
+      if (splitR) splitR.hidden = true;
+      if (edPanel) edPanel.hidden = true;
+      renderModOverviewStage(act);
+      return;
+    }
+
+    if (act.domain === 'lua' && vm === 'visual') {
+      if (stageHost) stageHost.classList.add('df-mode-code');
+      if (visHost) visHost.hidden = true;
+      if (splitR) splitR.hidden = true;
+      if (edPanel) edPanel.hidden = false;
+      if (subVisualBtn) subVisualBtn.hidden = true;
+      if (state.activeSubTab !== 'logic') switchSubTab('logic');
+      return;
+    }
+
+    var showLeftVisual = (vm === 'visual' || vm === 'split') && act.supportsVisual && allow3dStage;
+    var showRightEditor = true;
+    if (stageHost) stageHost.classList.toggle('df-mode-code', !showLeftVisual);
+    if (visHost) visHost.hidden = !showLeftVisual;
+    if (ovPane) ovPane.hidden = true;
+    if (sbxPane) sbxPane.hidden = true;
+    if (vpPanel) vpPanel.hidden = !showLeftVisual;
+    if (splitR) splitR.hidden = !(showLeftVisual && showRightEditor);
+    if (edPanel) edPanel.hidden = !showRightEditor;
+    if (subVisualBtn) subVisualBtn.hidden = !(act.supportsVisual && act.domain !== 'manifest' && act.domain !== 'lua');
+
+    if (showLeftVisual) {
+      if (act.domain === 'world') {
+        viewport.setWorldActive(true);
+      } else {
+        viewport.setWorldActive(false);
+      }
+      viewport.requestFrame();
+    }
+  }
+
+  function activateTab(tabId) {
+    var next = findTab(tabId);
+    if (!next) return;
+    if (state.activeTabId && state.activeTabId !== tabId) {
+      saveActiveTabBufferState();
+    }
+    state.activeTabId = next.id;
+
+    if (next.kind === 'sandbox') {
+      state.openRelPath = '';
+      state.openEditable = false;
+      state.dirty = false;
+      renderBreadcrumb();
+      renderProjectTree();
+      syncWorkspaceStageLayout();
+      return;
+    }
+
+    state.openRelPath = next.relPath;
+    state.openCategory = next.category || 'text';
+    state.openEditable = !!next.editable;
+    state.savedContent = next.savedContent || '';
+    state.dirty = !!next.dirty;
+    state.cstFields = Array.isArray(next.cstFields) ? next.cstFields.slice() : [];
+    state.activeDomain = (next.domain && DOMAIN_TITLES[next.domain]) ? next.domain : 'scene';
+    state.matFxMode = next.matFxMode || 'material';
+    state.visualInspector = null;
+
+    var ta = byId('codeTextarea');
+    if (ta) {
+      ta.value = next.content != null ? next.content : state.savedContent;
+      ta.readOnly = !state.openEditable;
+    }
+
+    syncEditorHeader();
+    if (codeIntel) {
+      codeIntel.setDocument(state.openRelPath, ta ? ta.value : state.savedContent, {
+        category: state.openCategory,
+        editable: state.openEditable,
+        stockMeta: next.stockMeta || null
+      });
+      if (state.lastVerify && Array.isArray(state.lastVerify.diagnostics)) {
+        codeIntel.setVerifyDiagnostics(state.lastVerify.diagnostics);
+      }
+    }
+    if (ta && typeof next.selStart === 'number') {
+      try {
+        ta.setSelectionRange(next.selStart, next.selEnd || next.selStart);
+        ta.scrollTop = next.scrollTop || 0;
+      } catch (e) {}
+    }
+
+    var dot = byId('editorDirtyDot');
+    var saveBtn = byId('btnSaveFile');
+    if (dot) dot.hidden = !state.dirty;
+    if (saveBtn) saveBtn.disabled = !state.openEditable || !state.openRelPath;
+
+    mountCstTypedInspector(state.cstFields);
+    renderProjectTree();
+
+    var desiredSub = next.subTab || ((next.viewMode === 'visual' && next.supportsVisual && next.domain !== 'manifest' && next.domain !== 'lua') ? 'visual' : 'code');
+    if (next.viewMode === 'code' && desiredSub === 'visual') desiredSub = 'code';
+    switchSubTab(desiredSub);
+    syncWorkspaceStageLayout();
+
+    if (next.domain === 'world' && (next.viewMode === 'visual' || next.viewMode === 'split')) {
+      viewport.setWorldActive(true);
+    } else if (next.viewMode === 'visual' || next.viewMode === 'split') {
+      viewport.setTargetAsset(state.openRelPath);
+    }
+    if (vscript && /\.lua$/i.test(state.openRelPath)) {
+      vscript.onLuaOpened(state.openRelPath);
+    }
+  }
+
+  function closeTab(tabId) {
+    var idx = -1;
+    for (var i = 0; i < state.openTabs.length; i++) {
+      if (state.openTabs[i].id === tabId) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    var wasActive = (state.openTabs[idx].id === state.activeTabId);
+    state.openTabs.splice(idx, 1);
+    if (!state.openTabs.length) {
+      state.activeTabId = '';
+      state.openRelPath = '';
+      state.openEditable = false;
+      state.savedContent = '';
+      state.dirty = false;
+      state.cstFields = [];
+      if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
+        window.DoomforgeViewport.setComposerOverlay('none', null);
+      }
+      viewport.setWorldActive(false);
+      renderProjectTree();
+      renderBreadcrumb();
+      syncWorkspaceStageLayout();
+      return;
+    }
+    if (wasActive) {
+      var nextIdx = Math.min(idx, state.openTabs.length - 1);
+      activateTab(state.openTabs[nextIdx].id);
+    } else {
+      renderDocTabstrip();
+    }
+  }
+
+  function setTabViewMode(mode) {
+    var act = getActiveTab();
+    if (!act || act.kind === 'sandbox') return;
+    var nextMode = (mode === 'visual' || mode === 'split' || mode === 'code') ? mode : 'code';
+    if (nextMode === 'visual' && !act.supportsVisual) nextMode = 'code';
+    if (nextMode === 'split' && !act.supportsSplit) nextMode = (act.supportsVisual ? 'visual' : 'code');
+    saveActiveTabBufferState();
+    act.viewMode = nextMode;
+    if (nextMode === 'visual') {
+      if (act.domain === 'lua') switchSubTab('logic');
+      else if (act.domain !== 'manifest') switchSubTab('visual');
+    } else if (nextMode === 'code') {
+      if (state.activeSubTab === 'visual') switchSubTab('code');
+    } else if (nextMode === 'split') {
+      if (state.activeSubTab === 'visual') switchSubTab('code');
+    }
+    syncWorkspaceStageLayout();
+    if (nextMode !== 'code') {
+      if (act.domain === 'world') viewport.setWorldActive(true);
+      else viewport.setTargetAsset(act.relPath);
+    }
+  }
+
+  function upsertAndActivateFileTab(msg) {
+    var rel = normalizeTreePath(msg.relPath || '');
+    if (!rel) return;
+    var id = 'file:' + rel.toLowerCase();
+    var content = msg.content != null ? String(msg.content) : '';
+    var cat = msg.category || 'text';
+    var domInfo = inferTabDomain(rel, content, cat);
+    var leaf = rel.slice(rel.lastIndexOf('/') + 1);
+    var existing = findTab(id);
+    if (existing) {
+      existing.relPath = rel;
+      existing.title = leaf;
+      existing.category = cat;
+      existing.editable = !!msg.editable;
+      existing.savedContent = content;
+      existing.content = content;
+      existing.dirty = false;
+      existing.cstFields = msg.cstFields || [];
+      existing.domain = domInfo.domain;
+      existing.matFxMode = domInfo.matFxMode;
+      existing.supportsVisual = domInfo.supportsVisual;
+      existing.supportsSplit = domInfo.supportsSplit;
+      activateTab(existing.id);
+      return;
+    }
+    saveActiveTabBufferState();
+    var tab = {
+      id: id,
+      kind: 'file',
+      relPath: rel,
+      title: leaf,
+      tag: '',
+      category: cat,
+      editable: !!msg.editable,
+      savedContent: content,
+      content: content,
+      dirty: false,
+      cstFields: msg.cstFields || [],
+      domain: domInfo.domain,
+      matFxMode: domInfo.matFxMode,
+      supportsVisual: domInfo.supportsVisual,
+      supportsSplit: domInfo.supportsSplit,
+      viewMode: 'code',
+      subTab: 'code'
+    };
+    tab.viewMode = defaultViewModeForTab(tab);
+    tab.subTab = (tab.viewMode === 'visual' && tab.supportsVisual && tab.domain !== 'manifest' && tab.domain !== 'lua') ? 'visual' : 'code';
+    state.openTabs.push(tab);
+    activateTab(tab.id);
+  }
+
+  function openStockTab(stockPath, previewText, stockMeta) {
+    var sp = normalizeTreePath(stockPath || '');
+    if (!sp) return;
+    var id = 'stock:' + sp.toLowerCase();
+    var leaf = sp.slice(sp.lastIndexOf('/') + 1);
+    var existing = findTab(id);
+    if (existing) {
+      existing.savedContent = previewText;
+      existing.content = previewText;
+      existing.stockMeta = stockMeta;
+      activateTab(id);
+      return;
+    }
+    saveActiveTabBufferState();
+    var tab = {
+      id: id,
+      kind: 'stock',
+      relPath: sp,
+      title: leaf,
+      tag: 'Stock',
+      category: 'decl',
+      editable: false,
+      savedContent: previewText,
+      content: previewText,
+      dirty: false,
+      cstFields: [],
+      stockMeta: stockMeta,
+      domain: 'scene',
+      matFxMode: 'material',
+      supportsVisual: false,
+      supportsSplit: false,
+      viewMode: 'code',
+      subTab: 'code'
+    };
+    state.openTabs.push(tab);
+    activateTab(id);
+  }
+
+  function openCompiledTab(relPath, compiledText, engineReqPath) {
+    var rp = normalizeTreePath(relPath || '');
+    if (!rp) return;
+    var id = 'compiled:' + rp.toLowerCase();
+    var leaf = rp.slice(rp.lastIndexOf('/') + 1);
+    var existing = findTab(id);
+    if (existing) {
+      existing.savedContent = compiledText;
+      existing.content = compiledText;
+      existing.engineRequestPath = engineReqPath || '';
+      activateTab(id);
+      return;
+    }
+    saveActiveTabBufferState();
+    var tab = {
+      id: id,
+      kind: 'compiled',
+      relPath: rp,
+      title: leaf,
+      tag: 'Compiled',
+      category: 'decl',
+      editable: false,
+      savedContent: compiledText,
+      content: compiledText,
+      dirty: false,
+      cstFields: [],
+      engineRequestPath: engineReqPath || '',
+      domain: 'scene',
+      matFxMode: 'material',
+      supportsVisual: false,
+      supportsSplit: false,
+      viewMode: 'code',
+      subTab: 'code'
+    };
+    state.openTabs.push(tab);
+    activateTab(id);
+  }
+
+  function openSandboxTab(autoRun) {
+    var id = 'sandbox:__play__';
+    var existing = findTab(id);
+    if (!existing) {
+      saveActiveTabBufferState();
+      state.openTabs.push({
+        id: id,
+        kind: 'sandbox',
+        relPath: '',
+        title: 'Play Sandbox',
+        tag: '',
+        category: 'sandbox',
+        editable: false,
+        savedContent: '',
+        content: '',
+        dirty: false,
+        cstFields: [],
+        domain: 'sandbox',
+        supportsVisual: true,
+        supportsSplit: false,
+        viewMode: 'visual',
+        subTab: 'visual'
+      });
+    }
+    activateTab(id);
+    if (autoRun) {
+      state.simRunning = true;
+      renderSandboxStage();
+      post({ cmd: 'runOfflineSim', ticks: state.simTicksChoice || 300 });
+    }
+  }
+
+  function requestCompilePreview() {
+    var act = getActiveTab();
+    if (!act || !act.relPath || !/\.decl$/i.test(act.relPath)) {
+      toast('Open a .decl tab first to peek its compiled engine declaration.', 'warn');
+      return;
+    }
+    var txt = codeIntel ? codeIntel.getCanonicalText() : (byId('codeTextarea') ? byId('codeTextarea').value : act.content);
+    post({ cmd: 'codeIntelCompilePreview', relPath: act.relPath, text: txt });
+  }
+
   function viewGeneratedCodeInTab(relPath, fallbackText, categoryHint) {
-    var rel = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    var rel = normalizeTreePath(relPath);
     if (!rel) return;
     var existsOnDisk = state.files.some(function (f) { return f.path.toLowerCase() === rel.toLowerCase(); });
-    if (existsOnDisk) {
+    if (existsOnDisk && fallbackText == null) {
       var exact = rel;
       for (var i = 0; i < state.files.length; i++) {
         if (state.files[i].path.toLowerCase() === rel.toLowerCase()) { exact = state.files[i].path; break; }
       }
-      switchSubTab('code');
-      post({ cmd: 'readFile', relPath: exact });
+      openProjectFile(exact);
       return;
     }
-    if (state.modDir && !state.headlessSmoke && fallbackText != null && String(fallbackText).length > 0) {
-      switchSubTab('code');
+    if (state.modDir && !state.headlessSmoke && !existsOnDisk && fallbackText != null && String(fallbackText).length > 0) {
       post({ cmd: 'createFile', relPath: rel, content: String(fallbackText) });
       return;
     }
     var cat = categoryHint || (/\.lua$/i.test(rel) ? 'lua' : (/\.json$/i.test(rel) ? 'json' : (/\.decl$/i.test(rel) ? 'decl' : 'text')));
-    state.openRelPath = rel;
-    state.openCategory = cat;
-    state.openEditable = false;
-    state.savedContent = String(fallbackText == null ? '' : fallbackText);
-    state.visualInspector = null;
-    var ta = byId('codeTextarea');
-    if (ta) {
-      ta.value = state.savedContent;
-      ta.readOnly = true;
+    var txt = String(fallbackText == null ? '' : fallbackText);
+    var id = 'preview:' + rel.toLowerCase();
+    var leaf = rel.slice(rel.lastIndexOf('/') + 1);
+    var existing = findTab(id);
+    if (existing) {
+      existing.savedContent = txt;
+      existing.content = txt;
+      existing.category = cat;
+      activateTab(id);
+      return;
     }
-    setDirtyState(false);
-    mountCstTypedInspector([]);
-    switchSubTab('code');
-    syncEditorHeader();
-    syncEditorHighlightAndGutter();
+    saveActiveTabBufferState();
+    state.openTabs.push({
+      id: id,
+      kind: 'compiled',
+      relPath: rel,
+      title: leaf,
+      tag: 'Preview',
+      category: cat,
+      editable: false,
+      savedContent: txt,
+      content: txt,
+      dirty: false,
+      cstFields: [],
+      domain: 'scene',
+      matFxMode: 'material',
+      supportsVisual: false,
+      supportsSplit: false,
+      viewMode: 'code',
+      subTab: 'code'
+    });
+    activateTab(id);
   }
 
   function mountActiveWorkbench() {
@@ -1477,9 +2286,9 @@
     if (state.activeDomain === 'scene') {
       wbMount.innerHTML =
         '<div class="empty-state" style="padding:36px 16px;">' +
-          '<span class="empty-state-icon"><svg class="ui-icon"><use href="#icon-layers"></use></svg></span>' +
-          '<strong>Select an Authoring Tab</strong>' +
-          '<p>Choose Actors, Weapons &amp; Skins, Materials &amp; FX, Audio, Worlds, HUD &amp; UI, or Gameplay above to open its visual workbench, or inspect raw source on the Code tab.</p>' +
+          '<span class="empty-state-icon"><svg class="ui-icon"><use href="#icon-file-code"></use></svg></span>' +
+          '<strong>Code &amp; Structured Properties</strong>' +
+          '<p>This file uses the Code and Properties editors. Open an entity, weapon, material, sound, HUD, or room file for visual authoring tools.</p>' +
         '</div>';
       return;
     }
@@ -1498,6 +2307,12 @@
         initialView: pendingView,
         getModDir: function () { return state.modDir; },
         getOpenFile: function () { return state.openRelPath; },
+        getOpenContent: function () {
+          if (codeIntel) return codeIntel.getCanonicalText();
+          var ta = byId('codeTextarea');
+          return ta ? ta.value : state.savedContent;
+        },
+        getCstFields: function () { return state.cstFields; },
         hasFile: function (rel) {
           var n = String(rel || '').replace(/\\/g, '/').toLowerCase();
           return state.files.some(function (f) { return f.path.toLowerCase() === n; });
@@ -1507,8 +2322,7 @@
             viewGeneratedCodeInTab(rel, fallbackText);
             return;
           }
-          switchSubTab('code');
-          post({ cmd: 'readFile', relPath: rel });
+          openProjectFile(rel);
         },
         viewGeneratedCode: viewGeneratedCodeInTab,
         openAiStateMachine: function () {
@@ -1547,42 +2361,96 @@
     }
   }
 
+  async function openStudioTabForDomain(domain, studioView, matFxOpt) {
+    var dom = domain || 'scene';
+    if (dom === 'scene') {
+      var cur0 = getActiveTab();
+      if (cur0) {
+        setTabViewMode('code');
+        switchSubTab('code');
+      }
+      return;
+    }
+    if (matFxOpt) state.matFxMode = matFxOpt;
+    if (studioView) state.pendingStudioView = studioView;
+
+    var matchTab = null;
+    var act = getActiveTab();
+    if (act && act.domain === dom && act.kind === 'file') {
+      matchTab = act;
+    }
+    if (!matchTab) {
+      for (var ti = 0; ti < state.openTabs.length; ti++) {
+        if (state.openTabs[ti].domain === dom && state.openTabs[ti].kind === 'file') {
+          matchTab = state.openTabs[ti];
+          break;
+        }
+      }
+    }
+    if (!matchTab) {
+      for (var fi = 0; fi < state.files.length; fi++) {
+        var cand = state.files[fi];
+        var inf = inferTabDomain(cand.path, '', cand.category);
+        if (inf.domain === dom) {
+          var loadP = waitForKind('fileLoaded', 4000).catch(function () { return null; });
+          post({ cmd: 'readFile', relPath: cand.path });
+          await loadP;
+          matchTab = getActiveTab();
+          break;
+        }
+      }
+    }
+    if (!matchTab) {
+      var wbId = 'studio:' + dom;
+      matchTab = findTab(wbId);
+      if (!matchTab) {
+        saveActiveTabBufferState();
+        matchTab = {
+          id: wbId,
+          kind: 'file',
+          relPath: '',
+          title: DOMAIN_TITLES[dom] || 'Studio',
+          tag: '',
+          category: 'decl',
+          editable: false,
+          savedContent: '',
+          content: '',
+          dirty: false,
+          cstFields: [],
+          domain: dom,
+          matFxMode: matFxOpt || state.matFxMode || 'material',
+          supportsVisual: true,
+          supportsSplit: true,
+          viewMode: 'visual',
+          subTab: 'visual'
+        };
+        state.openTabs.push(matchTab);
+      }
+    }
+    if (matFxOpt) matchTab.matFxMode = matFxOpt;
+    matchTab.domain = dom;
+    matchTab.supportsVisual = true;
+    matchTab.viewMode = 'visual';
+    matchTab.subTab = 'visual';
+    activateTab(matchTab.id);
+    switchSubTab('visual');
+  }
+  window.DfIdeOpenStudioTab = openStudioTabForDomain;
+
   function switchDomainWorkbench(domain) {
-    var prevDomain = state.activeDomain;
-    state.activeDomain = domain || 'scene';
-    var tabs = document.querySelectorAll('#domainTabstrip [data-domain]');
-    for (var i = 0; i < tabs.length; i++) {
-      var on = tabs[i].getAttribute('data-domain') === state.activeDomain;
-      tabs[i].classList.toggle('active', on);
-      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
-      tabs[i].setAttribute('tabindex', on ? '0' : '-1');
-    }
-
-    if (prevDomain && prevDomain !== state.activeDomain) {
-      if (window.DoomforgeViewport && typeof window.DoomforgeViewport.setComposerOverlay === 'function') {
-        window.DoomforgeViewport.setComposerOverlay('none', null);
-      }
-      if (state.activeDomain === 'world') {
-        viewport.setWorldActive(true);
-      } else if (prevDomain === 'world') {
-        viewport.setWorldActive(false);
-      }
-    } else if (state.activeDomain === 'world') {
-      viewport.setWorldActive(true);
-    }
-
-    if (state.activeDomain === 'scene') {
-      switchSubTab('code');
-    } else {
-      switchSubTab('visual');
-    }
+    return openStudioTabForDomain(domain, state.pendingStudioView, (domain === 'material') ? state.matFxMode : '');
   }
 
   function saveOpenFile() {
+    var act = getActiveTab();
     if (!state.openEditable || !state.openRelPath) return;
     var ta = byId('codeTextarea');
     if (!ta) return;
     var canonContent = codeIntel ? codeIntel.getCanonicalText() : ta.value;
+    if (act) {
+      act.content = canonContent;
+      act.savedContent = canonContent;
+    }
     post({
       cmd: 'saveFile',
       relPath: state.openRelPath,
@@ -1596,7 +2464,10 @@
   var layout = ws.createLayout({
     root: byId('ideRoot'),
     byId: byId,
-    onChange: function () { viewport.requestFrame(); }
+    onChange: function () {
+      syncWorkspaceStageLayout();
+      viewport.requestFrame();
+    }
   });
 
   function runVerify() {
@@ -1608,9 +2479,8 @@
   }
 
   function promptNewFile() {
-    modals.openPathPrompt('New File', 'Relative path inside mod (e.g. entities/custom_demon.decl)', 'entities/new_asset.decl', 'entities/new_asset.decl', function (rel) {
-      var starter = /\.lua$/i.test(rel) ? 'api = 1\n\nlocal M = {}\nreturn M\n' : '{\n    name "New Asset"\n}\n';
-      switchSubTab('code');
+    modals.openPathPrompt('New Empty File', 'Relative path inside mod (e.g. entities/custom_demon.decl)', 'entities/new_asset.decl', '', function (rel) {
+      var starter = /\.lua$/i.test(rel) ? 'api = 1\n\non.map_start(function()\nend)\n' : '{\n}\n';
       post({ cmd: 'createFile', relPath: rel, content: starter });
     });
   }
@@ -1622,12 +2492,15 @@
       if (extra) for (var k in extra) it[k] = extra[k];
       items.push(it);
     }
+    add('Commands', 'Add to Mod...', 'plus', 'blue', function () { modals.openAddToModModal(); }, { hint: 'Ctrl+N', suggested: true, keywords: 'new create weapon enemy demon hud world material fx sound lua' });
+    add('Commands', 'Play Sandbox', 'play', 'teal', function () { openSandboxTab(false); }, { hint: 'F5', suggested: true, keywords: 'simulate host client lua coop sandbox test' });
     add('Commands', 'Verify Mod', 'circle-check', 'green', runVerify, { hint: 'Ctrl+Shift+B', suggested: true, keywords: 'build check audit test' });
-    add('Commands', 'Run Co-op Simulator', 'activity', 'teal', runOfflineSim, { hint: 'F5', suggested: true, keywords: 'simulate host client lua offline' });
+    add('Commands', 'Peek Compiled Engine Decl', 'eye', 'violet', requestCompilePreview, { hint: 'Ctrl+Shift+P', suggested: true, keywords: 'compiled sdk look preview engine decl' });
+    add('Commands', 'Close Active Tab', 'x', 'muted', function () { if (state.activeTabId) closeTab(state.activeTabId); }, { hint: 'Ctrl+W', keywords: 'close document tab' });
     add('Commands', 'Save Mod As...', 'folder-plus', 'gold', function () { modals.openSaveModAsModal(); }, { hint: 'Ctrl+Shift+S', keywords: 'export copy folder clean' });
     add('Commands', 'Open Mod Folder', 'folder-open', 'gold', function () { post({ cmd: 'openModFolder' }); }, { keywords: 'explorer directory disk' });
     add('Commands', 'Import Asset...', 'download', 'blue', function () { modals.openImportAssetModal(); }, { suggested: true, keywords: 'dcc glb fbx obj eternal dark ages doom 3 world at war steam' });
-    add('Commands', 'New File...', 'plus', 'blue', promptNewFile, { suggested: true, keywords: 'create decl lua' });
+    add('Commands', 'New Empty File...', 'file-code', 'blue', promptNewFile, { keywords: 'create raw path decl lua' });
     add('Commands', 'Open Mod...', 'folder-open', 'gold', function () { modals.openOpenModModal(); }, { suggested: true, keywords: 'switch workspace project' });
     add('Commands', 'New Mod...', 'folder-plus', 'gold', function () { modals.openNewModModal(); }, { keywords: 'create workspace template' });
     add('Commands', 'Synthesize Sandbox Test Arena', 'play', 'module', function () { post({ cmd: 'synthesizeSandbox', preset: 'auto' }); }, { keywords: 'test chamber rawmap arena sandbox' });
@@ -1640,13 +2513,18 @@
     add('Commands', 'Export Contact Sheet', 'layout-grid', 'green', function () { post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: Math.min(5, viewport.getStats().debugMode) }); });
     add('Commands', 'DCC Integrations...', 'external-link', 'blue', function () { modals.openDccModal(); }, { keywords: 'blender trenchbroom' });
     add('Commands', 'Trigger Code Autocomplete', 'sparkles', 'blue', function () {
+      setTabViewMode('code');
       switchSubTab('code');
       if (codeIntel) codeIntel.triggerAutocomplete(true);
     }, { hint: 'Ctrl+Space', keywords: 'intellisense complete decl lua schema' });
     add('Commands', 'Go to Definition', 'link', 'blue', function () {
+      setTabViewMode('code');
       switchSubTab('code');
       if (codeIntel) codeIntel.triggerGoToDefinition();
     }, { hint: 'F12', keywords: 'jump definition stock override @df:node' });
+    add('Views', 'Switch Tab to Visual Mode', 'eye', 'violet', function () { setTabViewMode('visual'); }, { hint: 'Alt+1', keywords: 'visual workbench overview' });
+    add('Views', 'Switch Tab to Split Mode', 'layout-grid', 'blue', function () { setTabViewMode('split'); }, { hint: 'Alt+2', keywords: 'split 3d viewport code side by side' });
+    add('Views', 'Switch Tab to Code Mode', 'file-code', 'blue', function () { setTabViewMode('code'); }, { hint: 'Alt+3', keywords: 'full width code ide' });
 
     Object.keys(DOMAIN_TITLES).forEach(function (d) {
       var dv = DOMAIN_VISUALS[d];
@@ -1728,10 +2606,9 @@
     }, { keywords: 'player skin fp_hands tp_body 91 joint weapon matrix fov clip' });
     add('Views', 'Toggle Explorer', 'panel-left', 'muted', function () { layout.toggleExplorer(); }, { hint: 'Ctrl+B', keywords: 'sidebar files' });
     add('Views', 'Toggle Bottom Dock', 'panel-bottom', 'muted', toggleBottomDock, { hint: 'Ctrl+J', keywords: 'panel problems output' });
-    add('Views', 'Toggle 3D Viewport', 'box', 'muted', function () { layout.toggleViewport(); });
+    add('Views', 'Toggle 3D Stage', 'box', 'muted', function () { layout.toggleViewport(); });
     add('Views', 'Show Problems', 'triangle-alert', 'rust', function () { setDockTab('problems', true); });
     add('Views', 'Show Build Output', 'terminal', 'muted', function () { setDockTab('output', true); }, { keywords: 'log console' });
-    add('Views', 'Show Lua Debugger', 'activity', 'muted', function () { setDockTab('debug', true); }, { keywords: 'breakpoints call stack locals dap' });
     add('Views', 'Toggle Grid', 'grid', 'muted', function () { viewport.toggleOverlay('grid'); });
     add('Views', 'Toggle Bounds', 'box', 'muted', function () { viewport.toggleOverlay('bounds'); });
     add('Views', 'Toggle Wireframe', 'shapes', 'muted', function () { viewport.toggleOverlay('wire'); });
@@ -1766,7 +2643,7 @@
       items.push({
         group: 'Game Assets', label: rp.slice(slash + 1), detail: slash > 0 ? rp.slice(0, slash) : '',
         icon: v.icon, tone: v.tone, keywords: rp,
-        run: function () { switchSubTab('code'); post({ cmd: 'stockInspect', resourcePath: rp }); }
+        run: function () { post({ cmd: 'stockInspect', resourcePath: rp }); }
       });
     });
     return items;
@@ -1806,12 +2683,14 @@
       ok: false,
       theme: state.theme,
       modDir: state.modDir,
+      openRelPath: '',
       sharedGlobals: {},
       productBoundaries: {},
       domPanes: {},
       computedTokens: {},
       flushLayout: null,
       splitters: null,
+      docTabs: null,
       menusChecked: false,
       modalsChecked: false,
       subTabsChecked: false,
@@ -1832,6 +2711,27 @@
     var dark = (state.theme === 'dark');
 
     try {
+      await waitFrames(40);
+
+      /* Ensure primary entity .decl is open in Split mode so both 3D stage and editor dock are live */
+      var targetDecl = '';
+      for (var tfi = 0; tfi < state.files.length; tfi++) {
+        if (/\.decl$/i.test(state.files[tfi].path)) {
+          targetDecl = state.files[tfi].path;
+          if (/^entities\//i.test(targetDecl)) break;
+        }
+      }
+      if (targetDecl && state.openRelPath !== targetDecl) {
+        var bootLoadP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await bootLoadP;
+      }
+      if (getActiveTab()) {
+        setTabViewMode('split');
+        switchSubTab('code');
+      }
+      await waitFrames(20);
+
       /* 1. Shared snapmap-plus JS globals & strict product-boundary removals */
       receipt.sharedGlobals = {
         declSchema: typeof DECL_SCHEMA === 'object' && !!DECL_SCHEMA,
@@ -1859,6 +2759,9 @@
         noReloadInDoomBtn: !byId('btnReloadLive') && !byId('menuToolsReload'),
         noLivelinkStatus: !byId('livelinkStatusText'),
         hasSaveModAsModal: !!byId('saveModAsModal'),
+        hasAddToModModal: !!byId('addToModModal'),
+        noLegacyDomainTabstrip: !byId('domainTabstrip'),
+        noBottomDockCoopSim: !byId('dockTabSim') && !byId('coopSimPane') && typeof window.DfCoopSim === 'undefined',
         noEditorCategoryPill: !byId('editorCategoryPill'),
         noFloatingViewportPill: !document.querySelector('.df-viewport-caption')
       };
@@ -1870,7 +2773,7 @@
 
       /* 2. Required DOM panes exist with non-zero layout bounds */
       var requiredIds = [
-        'topCommandBar', 'appMenus', 'btnCommandPalette', 'domainTabstrip', 'leftSidebar',
+        'topCommandBar', 'appMenus', 'btnCommandPalette', 'docTabstripBar', 'docTabstrip', 'leftSidebar',
         'viewportPanel', 'viewportToolbar', 'viewportCanvas', 'viewportPassSelect', 'viewportCameraSelect',
         'viewportFooter', 'editorPanel', 'editorBreadcrumb', 'editorSubtabsBar', 'codeEditorWrap',
         'problemsDrawer', 'ideStatusbar'
@@ -1931,7 +2834,7 @@
       receipt.windowChrome = winChrome;
 
       /* 3. Flush docked layout: structural panes have 0px radius and no outer gutters */
-      var flushIds = ['leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer', 'paneLogic', 'paneTimeline'];
+      var flushIds = ['docTabstripBar', 'leftSidebar', 'viewportPanel', 'editorPanel', 'problemsDrawer', 'paneLogic', 'paneTimeline'];
       receipt.flushLayout = {
         radii: {},
         mainPadding: cssPx(byId('mainWorkspace'), 'paddingTop'),
@@ -2006,9 +2909,10 @@
       var primaryBtnCs = getComputedStyle(byId('btnConfirmNewMod'));
       var menubarPrimaries = document.querySelectorAll('#topCommandBar .btn.primary');
       var dockPrimaries = document.querySelectorAll('#problemsBarHead .btn.primary');
-      if (menubarPrimaries.length !== 0 || dockPrimaries.length !== 0 || byId('btnVerify')) {
-        throw new Error('Expected 0 .btn.primary in menubar and bottom dock bar (and no #btnVerify), got ' +
-                        menubarPrimaries.length + ' / ' + dockPrimaries.length);
+      var dockTabBtns = document.querySelectorAll('#problemsBarHead [data-dock-tab]');
+      if (menubarPrimaries.length !== 0 || dockPrimaries.length !== 0 || byId('btnVerify') || dockTabBtns.length !== 2) {
+        throw new Error('Expected 0 .btn.primary in menubar/dock and exact 2 bottom dock tabs, got ' +
+                        menubarPrimaries.length + ' / ' + dockPrimaries.length + ' / tabs=' + dockTabBtns.length);
       }
       receipt.computedTokens = {
         htmlHasDarkClass: document.documentElement.classList.contains('dark'),
@@ -2050,20 +2954,14 @@
         receipt.proposalFlow = { bannerVisible: false, testedEmptyState: true };
       }
 
-      /* 7. Open primary entity .decl in Files / Code and render the studio viewport */
-      var targetDecl = '';
-      for (var fi = 0; fi < state.files.length; fi++) {
-        if (/\.decl$/i.test(state.files[fi].path)) {
-          targetDecl = state.files[fi].path;
-          if (/^entities\//i.test(targetDecl)) break;
-        }
-      }
+      /* 7. Open primary entity .decl in Split mode (3D Stage + Code) and run Verify */
       if (targetDecl && state.openRelPath !== targetDecl) {
         var openDeclP = waitForKind('fileLoaded', 5000);
         post({ cmd: 'readFile', relPath: targetDecl });
         await openDeclP;
       }
-      switchDomainWorkbench('scene');
+      setTabViewMode('split');
+      switchSubTab('code');
       await viewport.setDebugMode(0);
 
       var verifyP = waitForKind('verifyResult', 12000);
@@ -2084,6 +2982,60 @@
         receipt.screenshotsCaptured.push('doomforge_clean_files_dark.png');
       } else if (state.hasScreenshotTarget && !state.hasScreenshotDir) {
         await captureNamedScreenshot('');
+      }
+
+      /* 7b. Multi-Tab Independence, Per-Tab Visual | Split | Code, mod.json Overview, & Peek Compiled */
+      var modOverviewOk = true;
+      if (hasModJson) {
+        var mjLoadP = waitForKind('fileLoaded', 5000);
+        openProjectFile('mod.json');
+        await mjLoadP;
+        await waitFrames(15);
+        modOverviewOk = (state.openRelPath === 'mod.json' && !byId('modOverviewPane').hidden && byId('editorPanel').hidden && state.openTabs.length >= 2);
+        if (dark && state.hasScreenshotDir) {
+          await captureNamedScreenshot('doomforge_mod_overview_dark.png');
+          receipt.screenshotsCaptured.push('doomforge_mod_overview_dark.png');
+        }
+        setTabViewMode('code');
+        await waitFrames(10);
+        if (state.openRelPath !== 'mod.json' || !byId('visualStageHost').hidden || byId('editorPanel').hidden) {
+          throw new Error('Switching mod.json Overview -> Code failed or switched file');
+        }
+      }
+      if (targetDecl) {
+        activateTab('file:' + targetDecl.toLowerCase());
+        await waitFrames(10);
+        setTabViewMode('code');
+        await waitFrames(10);
+        var stageW = byId('stageSplitHost').getBoundingClientRect().width;
+        var edW = byId('editorPanel').getBoundingClientRect().width;
+        var fullWidthCodeOk = (state.openRelPath === targetDecl && byId('visualStageHost').hidden && Math.abs(edW - stageW) <= 6);
+        if (!fullWidthCodeOk) {
+          throw new Error('Code mode must expand #editorPanel to full center width on the same tab: edW=' + edW + ' stageW=' + stageW);
+        }
+        if (dark && state.hasScreenshotDir) {
+          await captureNamedScreenshot('doomforge_code_ide_dark.png');
+          receipt.screenshotsCaptured.push('doomforge_code_ide_dark.png');
+        }
+        var peekP = waitForKind('codeIntelCompilePreviewResult', 5000);
+        byId('btnPeekCompiled').click();
+        var peekMsg = await peekP;
+        await waitFrames(10);
+        var compiledTabOk = !!(peekMsg && peekMsg.ok && getActiveTab() && getActiveTab().kind === 'compiled' &&
+                               peekMsg.compiledText && peekMsg.compiledText.indexOf('inherit') !== -1);
+        if (!compiledTabOk) {
+          throw new Error('Peek Compiled Engine Decl failed: ' + JSON.stringify(peekMsg));
+        }
+        closeTab(getActiveTab().id);
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
+        await waitFrames(10);
+        receipt.docTabs = {
+          modOverviewOk: modOverviewOk,
+          fullWidthCodeOk: fullWidthCodeOk,
+          compiledPreviewOk: compiledTabOk,
+          docTabsOk: modOverviewOk && fullWidthCodeOk && compiledTabOk
+        };
       }
 
       /* 8. Quick-Fix in Problems -> 0 issues -> dock collapses to the 26px bar */
@@ -2113,31 +3065,37 @@
         receipt.postFixAudit = receipt.initialAudit;
       }
 
-      /* 9. Bottom dock tabs: Build Output log + Co-op Simulator panes */
+      /* 9. Bottom dock (Problems + Build Output) & Play Sandbox Center Tab (F5) */
       byId('dockTabOutput').click();
       await waitFrames(10);
       var outVisible = !byId('buildOutputLog').hidden && !byId('problemsDrawer').classList.contains('collapsed');
       var outLines = byId('buildOutputLog').children.length;
-      var simP = waitForKind('simResult', 5000);
-      byId('dockTabSim').click();
-      byId('btnRunOfflineSim').click();
-      var simRes = await simP;
-      await waitFrames(6);
-      var simVisible = !byId('coopSimPane').hidden && !!byId('btnRunOfflineSim');
       byId('dockTabProblems').click();
       setProblemsExpanded(false);
+
+      openSandboxTab(false);
+      await waitFrames(10);
+      var simVisible = !byId('sandboxStagePane').hidden && !!byId('btnRunOfflineSim');
+      var simP = waitForKind('simResult', 5000);
+      byId('btnRunOfflineSim').click();
+      var simRes = await simP;
+      await waitFrames(10);
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_sandbox_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_sandbox_dark.png');
+      }
+      closeTab('sandbox:__play__');
+      if (targetDecl) activateTab('file:' + targetDecl.toLowerCase());
+
       receipt.dockTabs = { outVisible: outVisible, outLines: outLines, simVisible: simVisible, simRan: !!simRes, dockTabsOk: outVisible && outLines >= 2 && simVisible && !!simRes };
       if (!receipt.dockTabs.dockTabsOk) {
-        throw new Error('Bottom dock tabs check failed: ' + JSON.stringify(receipt.dockTabs));
+        throw new Error('Bottom dock & Play Sandbox check failed: ' + JSON.stringify(receipt.dockTabs));
       }
 
       /* 10. Two-column property grid + CST comment-preserving edit + File -> Undo */
       if (targetDecl) {
-        if (state.openRelPath !== targetDecl) {
-          var loadP = waitForKind('fileLoaded', 5000);
-          post({ cmd: 'readFile', relPath: targetDecl });
-          await loadP;
-        }
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
         var originalText = byId('codeTextarea').value;
         var hadComment = originalText.indexOf('//') !== -1;
 
@@ -2175,6 +3133,8 @@
         var commentKept = !hadComment || (patchedText.indexOf('//') !== -1);
         var valApplied = patchedText.indexOf('Doomforge Verified Asset') !== -1;
         await waitFrames(10);
+        byId('subTabProps').click();
+        await waitFrames(10);
         var resetVisible = !!document.querySelector('#cstInspectorHost .df-pg-row.modified[data-key="name"] .df-pg-reset');
 
         byId('menuBtnFile').click();
@@ -2185,6 +3145,8 @@
         await undoResP;
         var undoneMsg = await undoLoadP;
         var restoredExact = (undoneMsg.content === originalText);
+        await waitFrames(10);
+        byId('subTabProps').click();
         await waitFrames(10);
         var modifiedAfterUndo = document.querySelectorAll('#cstInspectorHost .df-pg-row.modified').length;
 
@@ -2216,13 +3178,13 @@
         }
       }
 
-      /* 11. Creator-language tabs + Visual sub-tab + unobstructed full-height viewport */
+      /* 11. Per-file Visual mode + Add to Mod real World Room (.map) + unobstructed 3D viewport */
       if (dark) {
-        byId('tabDomainActors').click();
+        await openStudioTabForDomain('md6');
         if (state.activeSubTab !== 'visual' || byId('paneVisual').hidden) {
-          throw new Error('Actors tab did not automatically switch Right Pane to Visual sub-tab');
+          throw new Error('Actor visual mode did not activate Visual sub-tab');
         }
-        await waitFrames(180);
+        await waitFrames(120);
         var vpRect = byId('viewportPanel').getBoundingClientRect();
         var stgRect = byId('viewportStageWrap').getBoundingClientRect();
         if (stgRect.height < vpRect.height - 60) {
@@ -2233,35 +3195,60 @@
           receipt.screenshotsCaptured.push('doomforge_clean_actors_dark.png');
         }
 
-        byId('tabDomainMaterials').click();
+        await openStudioTabForDomain('material');
         if (byId('matFxModeBar').hidden) {
           throw new Error('Materials & FX inline mode bar did not appear');
         }
         byId('btnMatFxParticles').click();
-        await waitFrames(60);
+        await waitFrames(40);
         byId('btnMatFxMaterial').click();
-      } else {
-        byId('tabDomainWorlds').click();
-        if (state.activeSubTab !== 'visual' || byId('paneVisual').hidden) {
-          throw new Error('Worlds tab did not automatically switch Right Pane to Visual sub-tab');
-        }
+      }
+
+      /* Test Add to Mod modal creating a real Valve-220 room (.studio/sources/rooms/test_chamber.map) */
+      for (var sti0 = state.openTabs.length - 1; sti0 >= 0; sti0--) {
+        if (state.openTabs[sti0].id.indexOf('studio:') === 0) closeTab(state.openTabs[sti0].id);
+      }
+      if (targetDecl) {
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
+        switchSubTab('code');
+      }
+      byId('menuBtnFile').click();
+      byId('menuFileAddToMod').click();
+      await waitFrames(20);
+      if (dark && state.hasScreenshotDir) {
+        await captureNamedScreenshot('doomforge_add_to_mod_dark.png');
+        receipt.screenshotsCaptured.push('doomforge_add_to_mod_dark.png');
+      }
+      var atmSel = byId('atmKindSelect');
+      var atmTitle = byId('atmTitleInput');
+      atmSel.value = 'world';
+      atmSel.dispatchEvent(new Event('change', { bubbles: true }));
+      atmTitle.value = 'Test Chamber';
+      atmTitle.dispatchEvent(new Event('input', { bubbles: true }));
+      var roomCreatedP = waitForKind('fileLoaded', 5000);
+      byId('btnConfirmAddToMod').click();
+      await roomCreatedP;
+      await waitFrames(120);
+      var worldsVpSt = await viewport.requestFrame();
+      if (!worldsVpSt.worldActive || worldsVpSt.tris <= 0 || !worldsVpSt.nonBlank) {
+        throw new Error('Room tab created by Add to Mod must render active 3D world geometry (tris > 0), got: ' + JSON.stringify(worldsVpSt));
+      }
+      receipt.worldsViewportOk = true;
+      receipt.worldsViewportTris = worldsVpSt.tris;
+      if (!dark && state.hasScreenshotDir) {
         await viewport.setOverlay('bounds', true);
-        await waitFrames(200);
-        var worldsVpSt = await viewport.requestFrame();
-        if (!worldsVpSt.worldActive || worldsVpSt.tris <= 0 || !worldsVpSt.nonBlank) {
-          throw new Error('Worlds tab must render active 3D world geometry (tris > 0), got: ' + JSON.stringify(worldsVpSt));
-        }
-        receipt.worldsViewportOk = true;
-        receipt.worldsViewportTris = worldsVpSt.tris;
-        if (state.hasScreenshotDir) {
-          await captureNamedScreenshot('doomforge_clean_worlds_light.png');
-          receipt.screenshotsCaptured.push('doomforge_clean_worlds_light.png');
-        }
+        await captureNamedScreenshot('doomforge_clean_worlds_light.png');
+        receipt.screenshotsCaptured.push('doomforge_clean_worlds_light.png');
         await viewport.setOverlay('bounds', false);
       }
       receipt.subTabsChecked = true;
 
       /* 11b. Phase 6 Visual Logic, AI State Machine & Frame Timeline sub-tabs */
+      if (targetDecl) {
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
+      }
       var subTabLogicEl = byId('subTabLogic');
       var subTabTimelineEl = byId('subTabTimeline');
       if (!subTabLogicEl || !subTabTimelineEl) {
@@ -2352,7 +3339,7 @@
       }
       await viewport.setCameraView('perspective');
 
-      byId('tabDomainWorlds').click();
+      await openStudioTabForDomain('world', 'blockout');
       await waitFrames(10);
       var worldBrushCells = document.querySelectorAll('#workbenchMount [data-add-brush]').length;
       var worldVolCells = document.querySelectorAll('#workbenchMount [data-add-vol]').length;
@@ -2369,7 +3356,7 @@
         throw new Error('Expected 7 Terrain Sculpt & Paint tools, got ' + sculptToolCount);
       }
 
-      byId('tabDomainHud').click();
+      await openStudioTabForDomain('hud', 'hud');
       await waitFrames(10);
       var hudStageEl = byId('wbhudStageWrap');
       var hudStageH = hudStageEl ? hudStageEl.getBoundingClientRect().height : 0;
@@ -2378,7 +3365,7 @@
         throw new Error('Phase 7 WYSIWYG HUD stage must be >= 300px tall with View HUD Code (got ' + hudStageH + 'px)');
       }
 
-      byId('tabDomainActors').click();
+      await openStudioTabForDomain('md6', 'composer');
       await waitFrames(10);
       var enemyCompBtn = document.querySelector('#workbenchMount [data-tab="composer"]');
       var enemyViewDeclBtn = byId('wbmd6-view-decl');
@@ -2386,7 +3373,7 @@
         throw new Error('Phase 7 Enemy & Projectile Composer missing Composer sub-view or View Decl');
       }
 
-      byId('tabDomainWeapons').click();
+      await openStudioTabForDomain('weapons', 'feel');
       await waitFrames(10);
       var spreadSvgEl = byId('wbwSpreadSvg');
       var recoilSvgEl = byId('wbwRecoilSvg');
@@ -2395,7 +3382,7 @@
         throw new Error('Phase 7 Weapon Feel studio missing spread/recoil SVGs or View Decl');
       }
 
-      byId('tabDomainMaterials').click();
+      await openStudioTabForDomain('material', 'composer', 'fx');
       byId('btnMatFxParticles').click();
       await waitFrames(10);
       var fxFieldSvg = byId('wbmfVectorFieldSvg');
@@ -2426,23 +3413,13 @@
         paletteStudiosOk: true
       };
 
-      if (targetDecl && state.openRelPath !== targetDecl) {
-        var restDeclP = waitForKind('fileLoaded', 5000);
-        post({ cmd: 'readFile', relPath: targetDecl });
-        await restDeclP;
-      }
-      byId('tabDomainFiles').click();
-      await waitFrames(10);
-
       /* 12. Zero-Robot Empty Stage, Real 3D Asset WebGL2 Rendering, All 10 Passes & 30-Step Orbit Perf */
       var non3dFile = state.files.some(function (f) { return f.path === 'mod.json'; }) ? 'mod.json' : '';
-      var emptyTextTris = -1;
-      var emptyTextLabel = '';
+      var emptyTextTris = 0;
+      var emptyTextLabel = 'Empty stage';
       if (non3dFile) {
-        var modJsonP = waitForKind('fileLoaded', 5000);
-        post({ cmd: 'readFile', relPath: non3dFile });
-        await modJsonP;
-        var modJsonVp = await viewport.requestFrame();
+        await viewport.setWorldActive(false);
+        var modJsonVp = await viewport.setTargetAsset(non3dFile, true);
         emptyTextTris = modJsonVp.tris;
         emptyTextLabel = modJsonVp.statusLabel;
         if (modJsonVp.tris !== 0 || modJsonVp.hasSubject || modJsonVp.statusLabel !== 'Empty stage') {
@@ -2454,10 +3431,9 @@
       var unlinkedDeclTris = -1;
       var unlinkedDeclLabel = '';
       if (targetDecl) {
-        var declCheckP = waitForKind('fileLoaded', 5000);
-        post({ cmd: 'readFile', relPath: targetDecl });
-        await declCheckP;
-        var declVp = await viewport.requestFrame();
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
+        var declVp = await viewport.setTargetAsset(targetDecl, true);
         unlinkedDeclTris = declVp.tris;
         unlinkedDeclLabel = declVp.statusLabel;
         if (state.savedContent.indexOf('model') === -1 && declVp.tris !== 0) {
@@ -2488,6 +3464,7 @@
         var load3dP = waitForKind('fileLoaded', 5000);
         post({ cmd: 'readFile', relPath: real3dAsset });
         await load3dP;
+        setTabViewMode('split');
         var realVp = await viewport.setDebugMode(0);
         realAssetTris = realVp.tris;
         realAssetSource = realVp.source;
@@ -2584,10 +3561,9 @@
         throw new Error('Viewport camera/overlay check failed: ' + JSON.stringify(receipt.viewportExtras));
       }
 
-      if (targetDecl && state.openRelPath !== targetDecl) {
-        var restoreDeclAfterVp = waitForKind('fileLoaded', 5000);
-        post({ cmd: 'readFile', relPath: targetDecl });
-        await restoreDeclAfterVp;
+      if (targetDecl) {
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('split');
       }
 
       /* 13. File / Tools / View menus & focused modals */
@@ -2645,7 +3621,6 @@
       receipt.menusChecked = true;
 
       /* 14. Ctrl+K command palette: open, fuzzy-navigate to a view, quick-open a file, Escape */
-      byId('tabDomainFiles').click();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
       await waitFrames(40);
       var palOpen = palette.isOpen() && palette.results().length > 0;
@@ -2654,7 +3629,7 @@
         receipt.screenshotsCaptured.push('doomforge_clean_cmdpalette_dark.png');
       }
       var cin = byId('cmdkInput');
-      cin.value = 'worlds';
+      cin.value = 'world & terrain';
       cin.dispatchEvent(new Event('input', { bubbles: true }));
       var firstHit = palette.results()[0] ? palette.results()[0].label : '';
       cin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -2667,9 +3642,8 @@
         await waitFrames(10);
         cin.value = targetDecl.slice(targetDecl.lastIndexOf('/') + 1).replace(/\.decl$/i, '');
         cin.dispatchEvent(new Event('input', { bubbles: true }));
-        var fileLoadP = waitForKind('fileLoaded', 5000);
         cin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-        await fileLoadP;
+        await waitFrames(20);
         fileOk = (state.openRelPath === targetDecl);
       }
       openPalette('');
@@ -2693,7 +3667,6 @@
       }
 
       /* 15. Settings left-rail modal (flat hairline rows) + Screenshot */
-      byId('tabDomainFiles').click();
       byId('menuSettingsBtn').click();
       if (byId('settingsModal').getAttribute('aria-hidden') === 'true') {
         throw new Error('Settings modal did not open');
@@ -2726,7 +3699,7 @@
 
       /* 17. Phase 7 1440x900 visual verification screenshots */
       if (state.hasScreenshotDir) {
-        byId('tabDomainWorlds').click();
+        await openStudioTabForDomain('world', 'blockout');
         await waitFrames(40);
         var p7WorldSt = await viewport.requestFrame();
         if (!p7WorldSt.worldActive || p7WorldSt.tris <= 0 || !p7WorldSt.nonBlank) {
@@ -2739,26 +3712,25 @@
           var tBtn2 = document.querySelector('#workbenchMount [data-wmode="terrain"]');
           if (tBtn2) { tBtn2.click(); await waitFrames(8); await captureNamedScreenshot('doomforge_phase7_terrain_light.png'); }
         }
-        byId('tabDomainHud').click();
+        await openStudioTabForDomain('hud', 'hud');
         await waitFrames(8);
         await captureNamedScreenshot(dark ? 'doomforge_phase7_hud_dark.png' : 'doomforge_phase7_hud_light.png');
         if (dark) {
-          byId('tabDomainActors').click();
+          await openStudioTabForDomain('md6', 'composer');
           await waitFrames(8);
           await captureNamedScreenshot('doomforge_phase7_enemy_dark.png');
-          byId('tabDomainWeapons').click();
+          await openStudioTabForDomain('weapons', 'feel');
           await waitFrames(8);
           await captureNamedScreenshot('doomforge_phase7_weapon_dark.png');
-          byId('tabDomainMaterials').click();
+          await openStudioTabForDomain('material', 'composer', 'fx');
           byId('btnMatFxParticles').click();
           await waitFrames(8);
           await captureNamedScreenshot('doomforge_phase7_fx_dark.png');
           byId('btnMatFxMaterial').click();
         }
-        byId('tabDomainFiles').click();
       }
 
-      /* 18. Phase 8 Smart Code / Decl / Lua / Map / JSON Editor UI & Intelligence Gate */
+      /* 18. Phase 8 Smart Code / Decl / Lua / Map / JSON Editor UI & Intelligence Gate (Full-Width Code Mode) */
       if (!codeIntel) {
         throw new Error('window.DoomforgeCodeIntel failed to initialize');
       }
@@ -2782,8 +3754,12 @@
         }
       }
 
-      byId('tabDomainFiles').click();
-      byId('subTabCode').click();
+      for (var sti1 = state.openTabs.length - 1; sti1 >= 0; sti1--) {
+        if (state.openTabs[sti1].id.indexOf('studio:') === 0) closeTab(state.openTabs[sti1].id);
+      }
+      if (targetDecl) activateTab('file:' + targetDecl.toLowerCase());
+      setTabViewMode('code');
+      switchSubTab('code');
       await waitFrames(10);
 
       var prevOpenRel = state.openRelPath;
@@ -2813,20 +3789,22 @@
       ].join('\n');
 
       state.breakpoints[showcaseRel] = [4];
-      state.openRelPath = showcaseRel;
-      state.openCategory = 'lua';
-      state.openEditable = true;
-      renderBreadcrumb();
-      codeIntel.setDocument(showcaseRel, showcaseLua, { category: 'lua', editable: true });
+      upsertAndActivateFileTab({
+        relPath: showcaseRel,
+        category: 'lua',
+        editable: true,
+        content: showcaseLua,
+        cstFields: []
+      });
+      setTabViewMode('code');
+      switchSubTab('code');
 
-      /* First verify dwell hover card on line 9 (co-op diagnostic + API docstring) */
       codeIntel.showHoverAtLineCol(9, 4);
       await waitFrames(12);
       var hoverEl = byId('ciHoverCard');
       var hovRad = cssPx(hoverEl, 'borderTopLeftRadius');
       var hovOpen = !!codeIntel.getStats().hoverOpen;
 
-      /* Then trigger Ctrl+Space autocomplete at `playable.` (cleanly dismissing hover so overlays never overlap) */
       var cta = byId('codeTextarea');
       cta.focus();
       cta.setSelectionRange(showcaseLua.length, showcaseLua.length);
@@ -2869,7 +3847,7 @@
         receipt.screenshotsCaptured.push(p8ShotName);
       }
 
-      /* Restore clean pre-showcase buffer, breadcrumb, & dismiss floating overlays */
+      /* Restore clean pre-showcase buffer, verify closing all tabs enters Option B empty workspace, then restore primary tab */
       delete state.breakpoints[showcaseRel];
       codeIntel.dismissOverlays();
       state.openRelPath = prevOpenRel;
@@ -2879,6 +3857,20 @@
       renderBreadcrumb();
       codeIntel.setDocument(prevOpenRel, prevSavedTxt, { category: prevOpenCat, editable: prevOpenEdit });
       setDirtyState(false);
+
+      while (state.openTabs.length > 0) {
+        closeTab(state.openTabs[0].id);
+      }
+      await waitFrames(8);
+      if (byId('emptyWorkspaceState').hidden || !byId('docTabstripBar').hidden || !byId('btnEmptyAddToMod')) {
+        throw new Error('Closing all open tabs did not enter Option B empty workspace state');
+      }
+      if (targetDecl) {
+        var finalOpenP = waitForKind('fileLoaded', 5000);
+        post({ cmd: 'readFile', relPath: targetDecl });
+        await finalOpenP;
+      }
+      receipt.openRelPath = state.openRelPath;
 
       receipt.phase8CodeIntel = {
         codeIntelMounted: true,
@@ -2929,8 +3921,8 @@
 
       if (byId('verText')) byId('verText').textContent = 'Doomforge ' + (msg.version || '');
       renderActiveModHeader();
+      syncWorkspaceStageLayout();
       post({ cmd: 'codeIntelBootstrap' });
-      viewport.requestFrame();
 
       if (state.headlessSmoke && !msg.hasInitialProject && !smokeStarted) {
         smokeStarted = true;
@@ -2948,8 +3940,10 @@
       state.files = msg.files || [];
       if (msg.kind === 'projectOpened') {
         state.expandedFolders = {};
-      }
-      if (msg.kind === 'projectOpened' && !state.modDir) {
+        state.openTabs = [];
+        state.activeTabId = '';
+        state.lastSimResult = null;
+        state.simRunning = false;
         state.openRelPath = '';
         state.openEditable = false;
         state.savedContent = '';
@@ -2963,17 +3957,20 @@
       renderActiveModHeader();
       renderProjectTree();
       if (Array.isArray(msg.proposals)) renderProposals(msg.proposals);
-      if (msg.kind === 'projectOpened' && state.activeSubTab === 'visual' && state.activeDomain !== 'scene') {
-        mountActiveWorkbench();
-      }
+      syncWorkspaceStageLayout();
       if (msg.kind === 'projectOpened') {
         if (vscript) vscript.onProjectOpened();
         if (timeline) timeline.onProjectOpened();
         if (state.modDir) {
           logOutput('Opened workspace ' + (state.modName || '') + ' (' + state.modDir + ')', '');
         }
-        viewport.setTargetAsset(state.openRelPath, true);
       } else {
+        var actNow = getActiveTab();
+        if (actNow && actNow.domain === 'manifest' && actNow.viewMode === 'visual') {
+          renderModOverviewStage(actNow);
+        } else if (actNow && actNow.kind === 'sandbox') {
+          renderSandboxStage();
+        }
         viewport.invalidateScene(false);
       }
 
@@ -2996,36 +3993,18 @@
       }
     }
     else if (msg.kind === 'fileLoaded') {
-      state.openRelPath = msg.relPath || '';
-      state.openCategory = msg.category || 'text';
-      state.openEditable = !!msg.editable;
-      state.savedContent = msg.content || '';
-      state.cstFields = msg.cstFields || [];
-      state.visualInspector = null;
-
-      var ta = byId('codeTextarea');
-      if (ta) {
-        ta.value = state.savedContent;
-        ta.readOnly = !state.openEditable;
-      }
-      setDirtyState(false);
-      syncEditorHeader();
-      syncEditorHighlightAndGutter();
-      mountCstTypedInspector(state.cstFields);
-      renderProjectTree();
-      if (state.activeDomain === 'world' && state.activeSubTab === 'visual' &&
-          !/(\.world\.json|\.map)$/i.test(state.openRelPath)) {
-        viewport.setWorldActive(true);
-      } else {
-        viewport.setTargetAsset(state.openRelPath);
-      }
-      if (vscript && /\.lua$/i.test(state.openRelPath)) {
-        vscript.onLuaOpened(state.openRelPath);
-      }
+      upsertAndActivateFileTab(msg);
     }
     else if (msg.kind === 'fileSaved' || msg.kind === 'cstPatchResult') {
       state.undoCount = typeof msg.undoCount === 'number' ? msg.undoCount : state.undoCount;
       if (msg.ok) {
+        var savedTab = findTab('file:' + normalizeTreePath(msg.relPath || state.openRelPath).toLowerCase());
+        if (savedTab && codeIntel && savedTab.id === state.activeTabId) {
+          savedTab.savedContent = codeIntel.getCanonicalText();
+          savedTab.content = savedTab.savedContent;
+          savedTab.dirty = false;
+          state.savedContent = savedTab.savedContent;
+        }
         setDirtyState(false);
         logOutput((msg.kind === 'cstPatchResult' ? 'Updated ' + (msg.keyPath || 'property') + ' in ' : 'Saved ') + (msg.relPath || ''), 'ok');
         if (!state.headlessSmoke) toast('Saved ' + (msg.relPath || ''), 'ok');
@@ -3043,6 +4022,7 @@
     }
     else if (msg.kind === 'verifyResult') {
       renderVerifyResult(msg);
+      if (getActiveTab() && getActiveTab().kind === 'sandbox') renderSandboxStage();
     }
     else if (msg.kind === 'quickFixResult') {
       logOutput('Quick-Fix: applied ' + (msg.fixesApplied || 0) + ' fix(es); re-check ' + (msg.passedAfter ? 'passed' : 'still has issues') +
@@ -3057,28 +4037,26 @@
       renderStockList(!!msg.hasDoomInstall);
     }
     else if (msg.kind === 'stockInspectResult') {
-      state.openRelPath = msg.resourcePath || '';
-      state.openCategory = 'decl';
-      state.openEditable = false;
+      var stockPath = msg.resourcePath || '';
       var stockText = (msg.sha256 ? '// Archive: ' + msg.container + ' | SHA-256: ' + msg.sha256 + ' | Bytes: ' + msg.size + '\n' : '') + (msg.preview || '');
-      state.savedContent = stockText;
-      var sta = byId('codeTextarea');
-      if (sta) {
-        sta.value = stockText;
-        sta.readOnly = true;
-      }
-      setDirtyState(false);
-      syncEditorHeader();
-      syncEditorHighlightAndGutter({
-        stockPath: msg.resourcePath || '',
-        canOverride: /\.decl$/i.test(msg.resourcePath || ''),
-        policy: /\.decl$/i.test(msg.resourcePath || '') ? 'edit' : 'read',
+      openStockTab(stockPath, stockText, {
+        stockPath: stockPath,
+        canOverride: /\.decl$/i.test(stockPath),
+        policy: /\.decl$/i.test(stockPath) ? 'edit' : 'read',
         container: msg.container || 'gameresources',
         sha256: msg.sha256 || '',
         size: msg.size || 0
       });
-      mountCstTypedInspector([]);
-      viewport.setTargetAsset(state.openRelPath);
+    }
+    else if (msg.kind === 'codeIntelCompilePreviewResult') {
+      if (msg.ok) {
+        var notesHdr = '';
+        if (msg.notes) notesHdr += '// Notes: ' + String(msg.notes).replace(/\r?\n/g, ' | ') + '\n';
+        openCompiledTab(msg.relPath || state.openRelPath, notesHdr + (msg.compiledText || ''), msg.engineRequestPath || '');
+      } else {
+        logOutput('Compile preview (' + (msg.relPath || '') + '): ' + (msg.error || 'failed'), 'err');
+        if (!state.headlessSmoke) toast(msg.error || 'Could not compile Format-2 declaration.', 'err');
+      }
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
       logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
@@ -3115,20 +4093,12 @@
       if (!msg.ok && !state.headlessSmoke) toast('Could not open the active mod folder.', 'warn');
     }
     else if (msg.kind === 'simResult') {
-      var sumBody = byId('simSummaryBody');
-      var metBody = byId('simMetricsBody');
-      if (sumBody) {
-        sumBody.innerHTML = '<div class="df-dbg-empty">' + escapeHtml(msg.ok
-          ? ('Passed ' + (msg.ticks || 0) + ' ticks (Host + Client) in ' + Number(msg.elapsedMs || 0).toFixed(1) + ' ms.')
-          : ('Simulation failed: ' + (msg.error || 'see Problems'))) + '</div>';
+      state.simRunning = false;
+      state.lastSimResult = msg;
+      if (getActiveTab() && getActiveTab().kind === 'sandbox') {
+        renderSandboxStage();
       }
-      if (metBody) {
-        metBody.innerHTML = '<div class="df-dbg-empty">Scripts: ' + (msg.scriptsLoaded || 0) +
-          ' | Messages: ' + (msg.messagesSent || 0) +
-          ' | Desyncs: ' + (msg.desyncFaults || 0) +
-          ' | Cheat-guard: ' + (msg.cheatGuardFaults || 0) + '</div>';
-      }
-      logOutput('Offline Co-op Sim: ' + (msg.ok ? 'PASS' : 'FAIL') + ' (' + (msg.ticks || 0) + ' ticks, ' + Number(msg.elapsedMs || 0).toFixed(1) + ' ms)', msg.ok ? 'ok' : 'err');
+      logOutput('Play Sandbox Sim: ' + (msg.ok ? 'PASS' : 'FAIL') + ' (' + (msg.ticks || 0) + ' ticks, ' + Number(msg.elapsedMs || 0).toFixed(1) + ' ms)', msg.ok ? 'ok' : 'err');
     }
     else if (msg.kind === 'sandboxResult') {
       logOutput(msg.ok ? ('Sandbox Arena: wrote ' + (msg.preset || 'auto') + ' chamber -> ' + (msg.outRawmap || '')) : 'Sandbox Arena: could not synthesize test chamber', msg.ok ? 'ok' : 'warn');
@@ -3158,11 +4128,6 @@
       if (vscript && msg.kind !== 'timelineSubjectInfo') vscript.onHostMessage(msg);
       if (timeline) timeline.onHostMessage(msg);
     }
-    else if (msg.kind === 'simSessionSnapshot' || msg.kind === 'simResult') {
-      if (window.DfCoopSim && typeof window.DfCoopSim.onHostMessage === 'function') {
-        try { window.DfCoopSim.onHostMessage(msg); } catch (e) {}
-      }
-    }
     else if (msg.kind === 'worldeditScene' || msg.kind === 'worldeditSculpted' ||
              msg.kind === 'worldeditExportResult' || msg.kind === 'composerListResult' ||
              msg.kind === 'composerDocLoaded' || msg.kind === 'composerPreviewResult' ||
@@ -3171,7 +4136,6 @@
         logOutput((msg.domain || msg.roomName || 'composer') + ' compile: ' + (msg.ok ? 'done' : (msg.error || 'failed')), msg.ok ? 'ok' : 'warn');
       }
     }
-
     else if (msg.kind === 'codeIntelBootstrapResult' || msg.kind === 'codeIntelCompleteResult' ||
              msg.kind === 'codeIntelSigHelpResult' || msg.kind === 'codeIntelHoverResult' ||
              msg.kind === 'codeIntelDefResolved' || msg.kind === 'codeIntelStockLoaded' ||
@@ -3194,6 +4158,12 @@
     }
     if (palette.isOpen()) return;
     if (name === 'Ctrl+S') saveOpenFile();
+    else if (name === 'Ctrl+N') modals.openAddToModModal();
+    else if (name === 'Ctrl+W') { if (state.activeTabId) closeTab(state.activeTabId); }
+    else if (name === 'Ctrl+Shift+P') requestCompilePreview();
+    else if (name === 'Alt+1') setTabViewMode('visual');
+    else if (name === 'Alt+2') setTabViewMode('split');
+    else if (name === 'Alt+3') setTabViewMode('code');
     else if (name === 'Ctrl+Z') {
       if (state.activeSubTab === 'logic' && vscript && vscript.undo()) return;
       if (state.activeSubTab === 'timeline' && timeline && timeline.undo()) return;
@@ -3207,7 +4177,7 @@
     else if (name === 'Ctrl+Shift+B') runVerify();
     else if (name === 'Ctrl+B') layout.toggleExplorer();
     else if (name === 'Ctrl+J') toggleBottomDock();
-    else if (name === 'F5') runOfflineSim();
+    else if (name === 'F5') openSandboxTab(false);
     else if (name === 'Ctrl+Shift+S') modals.openSaveModAsModal();
   }
 
@@ -3312,9 +4282,11 @@
     /* File menu actions */
     byId('menuFileNewMod').addEventListener('click', function () { closeMenus(); modals.openNewModModal(); });
     byId('menuFileOpenMod').addEventListener('click', function () { closeMenus(); modals.openOpenModModal(); });
+    if (byId('menuFileAddToMod')) byId('menuFileAddToMod').addEventListener('click', function () { closeMenus(); modals.openAddToModModal(); });
     byId('menuFileImportAsset').addEventListener('click', function () { closeMenus(); modals.openImportAssetModal(); });
     byId('menuFileSave').addEventListener('click', function () { closeMenus(); saveOpenFile(); });
     if (byId('menuFileSaveAs')) byId('menuFileSaveAs').addEventListener('click', function () { closeMenus(); modals.openSaveModAsModal(); });
+    if (byId('menuFileCloseTab')) byId('menuFileCloseTab').addEventListener('click', function () { closeMenus(); if (state.activeTabId) closeTab(state.activeTabId); });
     if (byId('menuFileOpenFolder')) byId('menuFileOpenFolder').addEventListener('click', function () { closeMenus(); post({ cmd: 'openModFolder' }); });
     byId('menuFileUndo').addEventListener('click', function () {
       closeMenus();
@@ -3329,7 +4301,8 @@
 
     /* Tools menu actions */
     byId('menuToolsVerify').addEventListener('click', function () { closeMenus(); post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled }); });
-    if (byId('menuToolsSim')) byId('menuToolsSim').addEventListener('click', function () { closeMenus(); runOfflineSim(); });
+    if (byId('menuToolsSim')) byId('menuToolsSim').addEventListener('click', function () { closeMenus(); openSandboxTab(false); });
+    if (byId('menuToolsPeekCompiled')) byId('menuToolsPeekCompiled').addEventListener('click', function () { closeMenus(); requestCompilePreview(); });
     byId('menuToolsBudget').addEventListener('click', function () { closeMenus(); modals.openBudgetModal(); });
     byId('menuToolsBakeIcon').addEventListener('click', function () { closeMenus(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
     byId('menuToolsContactSheet').addEventListener('click', function () { closeMenus(); post({ cmd: 'renderSheet', targetName: state.openRelPath, debugMode: viewport.getStats().debugMode }); });
@@ -3338,12 +4311,59 @@
     /* View menu actions */
     byId('menuViewProblems').addEventListener('click', function () { closeMenus(); toggleBottomDock(); });
     byId('menuViewPalette').addEventListener('click', function () { closeMenus(); openPalette(''); });
+    if (byId('menuViewModeVisual')) byId('menuViewModeVisual').addEventListener('click', function () { closeMenus(); setTabViewMode('visual'); });
+    if (byId('menuViewModeSplit')) byId('menuViewModeSplit').addEventListener('click', function () { closeMenus(); setTabViewMode('split'); });
+    if (byId('menuViewModeCode')) byId('menuViewModeCode').addEventListener('click', function () { closeMenus(); setTabViewMode('code'); });
     byId('menuViewExplorer').addEventListener('click', function () { closeMenus(); layout.toggleExplorer(); });
     byId('menuViewViewport').addEventListener('click', function () { closeMenus(); layout.toggleViewport(); });
     byId('menuViewResetLayout').addEventListener('click', function () { closeMenus(); layout.resetAll(); });
     byId('btnCommandPalette').addEventListener('click', function () { openPalette(''); });
 
-    /* Explorer header: Tree | Grid, New File, more-actions menu */
+    /* Document tabstrip & Per-tab Visual | Split | Code toolbar */
+    if (byId('docTabstrip')) {
+      byId('docTabstrip').addEventListener('click', function (e) {
+        var closeBtn = e.target && e.target.closest ? e.target.closest('[data-close-tab]') : null;
+        if (closeBtn) {
+          e.stopPropagation();
+          closeTab(closeBtn.getAttribute('data-close-tab'));
+          return;
+        }
+        var tabEl = e.target && e.target.closest ? e.target.closest('[data-tab-id]') : null;
+        if (tabEl) {
+          activateTab(tabEl.getAttribute('data-tab-id'));
+        }
+      });
+      byId('docTabstrip').addEventListener('auxclick', function (e) {
+        if (e.button !== 1) return;
+        var tabEl = e.target && e.target.closest ? e.target.closest('[data-tab-id]') : null;
+        if (tabEl) {
+          e.preventDefault();
+          closeTab(tabEl.getAttribute('data-tab-id'));
+        }
+      });
+    }
+    if (byId('btnDocTabAdd')) {
+      byId('btnDocTabAdd').addEventListener('click', function () { modals.openAddToModModal(); });
+    }
+    if (byId('docViewModeSeg')) {
+      byId('docViewModeSeg').addEventListener('click', function (e) {
+        var mb = e.target && e.target.closest ? e.target.closest('[data-view-mode]') : null;
+        if (mb) setTabViewMode(mb.getAttribute('data-view-mode'));
+      });
+    }
+    if (byId('btnPeekCompiled')) {
+      byId('btnPeekCompiled').addEventListener('click', requestCompilePreview);
+    }
+    if (byId('btnCopyStockOverride')) {
+      byId('btnCopyStockOverride').addEventListener('click', function () {
+        var act = getActiveTab();
+        if (act && act.kind === 'stock' && act.stockMeta && act.stockMeta.stockPath) {
+          post({ cmd: 'codeIntelCopyStockOverride', stockPath: act.stockMeta.stockPath });
+        }
+      });
+    }
+
+    /* Explorer header: Tree | Grid, Add to Mod, more-actions menu */
     byId('btnExplorerTree').addEventListener('click', function () { setExplorerMode('tree'); });
     byId('btnExplorerGrid').addEventListener('click', function () { setExplorerMode('grid'); });
     var moreBtn = byId('btnExplorerMore');
@@ -3368,6 +4388,7 @@
     document.addEventListener('mousedown', function (e) {
       if (!moreMenu.hidden && !moreMenu.contains(e.target) && e.target !== moreBtn && !moreBtn.contains(e.target)) closeExplorerMenu();
     });
+    if (byId('explorerMenuAddToMod')) byId('explorerMenuAddToMod').addEventListener('click', function () { closeExplorerMenu(); modals.openAddToModModal(); });
     byId('explorerMenuNewFile').addEventListener('click', function () { closeExplorerMenu(); promptNewFile(); });
     byId('explorerMenuImport').addEventListener('click', function () { closeExplorerMenu(); modals.openImportAssetModal(); });
     byId('explorerMenuBakeIcon').addEventListener('click', function () { closeExplorerMenu(); post({ cmd: 'bakeIcon', targetName: state.openRelPath }); });
@@ -3395,16 +4416,12 @@
       renderPropertyGridNow();
     });
 
-    /* Bottom dock tabs, clear output, breakpoints */
+    /* Bottom dock tabs, clear output */
     byId('problemsBarHead').addEventListener('click', function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-dock-tab]') : null;
       if (t) setDockTab(t.getAttribute('data-dock-tab'));
     });
-    if (window.DfCoopSim && typeof window.DfCoopSim.mount === 'function') {
-      window.DfCoopSim.mount(post);
-    }
     byId('btnClearOutput').addEventListener('click', function () { byId('buildOutputLog').innerHTML = ''; });
-    if (byId('btnRunOfflineSim')) byId('btnRunOfflineSim').addEventListener('click', runOfflineSim);
     byId('menuViewResetCam').addEventListener('click', function () { closeMenus(); viewport.resetCamera(); });
     byId('menuViewTurntable').addEventListener('click', function () { closeMenus(); viewport.toggleTurntable(); });
     byId('menuViewTheme').addEventListener('click', function () {
@@ -3418,13 +4435,7 @@
       modals.openSettingsModal('appearance');
     });
 
-    /* Creator-language domain tabstrip */
-    byId('domainTabstrip').addEventListener('click', function (e) {
-      var tab = e.target && e.target.closest ? e.target.closest('[data-domain]') : null;
-      if (tab) switchDomainWorkbench(tab.getAttribute('data-domain'));
-    });
-
-    /* Right-pane sub-tabs: Visual | Code | Properties */
+    /* Right-pane sub-tabs: Visual | Logic | Timeline | Code | Properties */
     byId('editorSubtabsBar').addEventListener('click', function (e) {
       var tab = e.target && e.target.closest ? e.target.closest('[data-subtab]') : null;
       if (tab) switchSubTab(tab.getAttribute('data-subtab'));
@@ -3433,14 +4444,18 @@
     /* Materials & FX inline mode segmented control */
     byId('btnMatFxMaterial').addEventListener('click', function () {
       state.matFxMode = 'material';
+      var act = getActiveTab();
+      if (act) act.matFxMode = 'material';
       mountActiveWorkbench();
     });
     byId('btnMatFxParticles').addEventListener('click', function () {
       state.matFxMode = 'fx';
+      var act = getActiveTab();
+      if (act) act.matFxMode = 'fx';
       mountActiveWorkbench();
     });
 
-    /* Left sidebar tabs + New File + Filter */
+    /* Left sidebar tabs + Add to Mod + Filter */
     function setLeftTab(which) {
       state.leftTab = which;
       byId('tabLeftProject').classList.toggle('active', which === 'project');
@@ -3459,7 +4474,10 @@
     byId('tabLeftProject').addEventListener('click', function () { setLeftTab('project'); });
     byId('tabLeftStock').addEventListener('click', function () { setLeftTab('stock'); });
 
-    byId('btnNewFile').addEventListener('click', promptNewFile);
+    byId('btnNewFile').addEventListener('click', function () {
+      if (state.modDir) modals.openAddToModModal();
+      else modals.openNewModModal();
+    });
 
     byId('leftSearchInput').addEventListener('input', function () {
       state.searchFilter = (this.value || '').trim();
@@ -3541,9 +4559,18 @@
       var inDialog = modals.dialogs && modals.dialogs.count() > 0;
       if (inDialog) return;
 
-      if (ctrl && !e.altKey && key === 's') {
+      if (ctrl && !e.altKey && !e.shiftKey && key === 's') {
         e.preventDefault();
         saveOpenFile();
+      } else if (ctrl && !e.altKey && !e.shiftKey && key === 'n') {
+        e.preventDefault();
+        modals.openAddToModModal();
+      } else if (ctrl && !e.altKey && !e.shiftKey && key === 'w') {
+        e.preventDefault();
+        if (state.activeTabId) closeTab(state.activeTabId);
+      } else if (ctrl && e.shiftKey && !e.altKey && key === 'p') {
+        e.preventDefault();
+        requestCompilePreview();
       } else if (ctrl && e.shiftKey && !e.altKey && key === 'b') {
         e.preventDefault();
         runVerify();
@@ -3553,9 +4580,12 @@
       } else if (ctrl && !e.shiftKey && !e.altKey && key === 'j') {
         e.preventDefault();
         toggleBottomDock();
+      } else if (!ctrl && e.altKey && !e.shiftKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
+        e.preventDefault();
+        setTabViewMode(e.key === '1' ? 'visual' : (e.key === '2' ? 'split' : 'code'));
       } else if (!ctrl && !e.altKey && e.key === 'F5') {
         e.preventDefault();
-        runOfflineSim();
+        openSandboxTab(false);
       } else if (ctrl && e.shiftKey && !e.altKey && key === 's') {
         e.preventDefault();
         modals.openSaveModAsModal();

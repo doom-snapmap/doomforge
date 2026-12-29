@@ -195,15 +195,37 @@
     var initTab = (rawInit && STAGE_TABS.some(function (t) { return t.id === rawInit; }))
       ? rawInit : 'contract';
 
-    var starter = buildEnemyTemplate('kitbash_shield_knight');
+    var openRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var openStem = openRel ? openRel.slice(openRel.lastIndexOf('/') + 1).replace(/\.[a-z0-9.]+$/i, '') : '';
+    var openFields = (api && typeof api.getCstFields === 'function') ? (api.getCstFields() || []) : [];
+    function openFieldVal(k, fb) {
+      for (var fi = 0; fi < openFields.length; fi++) {
+        if (String(openFields[fi].key || '').toLowerCase() === k.toLowerCase()) {
+          return String(openFields[fi].value || '').replace(/^"|"$/g, '');
+        }
+      }
+      return fb;
+    }
+    var starter = {
+      creationMode: 'kitbash',
+      chassis: openFieldVal('standin', 'imp'),
+      displayName: openFieldVal('name', ''),
+      customMeshPath: openFieldVal('mesh', openFieldVal('model', '')),
+      scale: 1.0,
+      health: parseInt(openFieldVal('health', '200'), 10) || 200,
+      tintRgb: [1.0, 1.0, 1.0],
+      emissiveGain: 1.0,
+      attachments: [],
+      proj: { speed: 900, gravity: 0.0, homingDeg: 0, burstCount: 1, fanDeg: 0, splashRadius: 0, damage: 25, trailFx: '' }
+    };
     var defaultBoneMap = {};
     BONE_ROLES.forEach(function (br) { defaultBoneMap[br.role] = br.defaultBone; });
 
     var state = {
-      actorName: 'sentinel_demon',
+      actorName: openStem || '',
       actors: [],
       contractEnemies: [],
-      contractRelPath: '',
+      contractRelPath: openRel || '',
       contractFields: {},
       contractOrigFields: {},
       contractDirty: {},

@@ -75,28 +75,30 @@
     else if (aiv === 'narrative' || aiv === 'dialogue' || aiv === 'codex') startAudioTab = 'narrative';
     else if (aiv === 'dsp' || aiv === 'lipsync') startAudioTab = aiv;
 
+    var openRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var openStem = /^(sounds|audio)\//i.test(openRel) ? openRel.slice(openRel.lastIndexOf('/') + 1).replace(/\.[a-z0-9.]+$/i, '') : '';
+
     var state = {
       tab: startAudioTab,
-      bankName: 'wpn_custom_sfx',
-      events: [
-        { stem: 'plasma_fire',   clip: '', mode: 'random',   vol: '0.0',  dist: '45.0' },
-        { stem: 'plasma_impact', clip: '', mode: 'sequence', vol: '-1.5', dist: '35.0' }
-      ],
+      bankName: openStem || '',
+      events: openStem ? [
+        { stem: openStem, clip: '', mode: 'random', vol: '0.0', dist: '40.0' }
+      ] : [],
       normClip: '',
       normThr: '-45.0',
       normMode: 'peak',
       normTarget: '-1.0',
       normOut: null,
-      musName: 'arena_encounter',
+      musName: openStem || '',
       musAmbient: '',
       musSuspense: '',
       musCombat: '',
       musBoss: '',
       musOut: null,
-      voName: 'commander_intro',
+      voName: openStem || '',
       voInput: '',
       voSkel: '',
-      voTranscript: 'rip and tear until it is done',
+      voTranscript: '',
       voOut: null,
       bnkOut: null
     };

@@ -14,6 +14,9 @@
 extern "C" {
 #include "lua.h"
 #include "lauxlib.h"
+#include "modauthor.h"
+#include "modlook.h"
+#include "sdk.h"
 }
 
 #include <algorithm>
@@ -1466,6 +1469,53 @@ extern "C" int df_code_intel_lint_fast(df_code_intel_ctx_t *ctx,
         dfci::lint_json_fast(rel, buf, len, out_diags);
     } else if (ext == ".decl" || ext.empty()) {
         dfci::lint_decl_fast(ctx, rel, buf, len, out_diags);
+        if (out_diags->error_count == 0 && len > 0) {
+            const char *salt = "dfprev01";
+            char *req_c = nullptr;
+            char *cause_c = nullptr;
+            std::string req;
+            if (sh_ma_request(salt, rel.c_str(), &req_c, &cause_c) && req_c) {
+                req = req_c;
+            } else if (dfci::ci_starts_with_ci(rel, "generated/decls/")) {
+                req = rel;
+            } else if (dfci::ci_starts_with_ci(rel, "weapons/")) {
+                req = std::string("generated/decls/weapon/mods/") + salt + "/" + rel.substr(8);
+            } else if (dfci::ci_starts_with_ci(rel, "player/")) {
+                req = std::string("generated/decls/entitydef/mods/") + salt + "/" + rel.substr(7);
+            } else if (dfci::ci_starts_with_ci(rel, "gameplay/")) {
+                req = std::string("generated/decls/entitydef/mods/") + salt + "/" + rel.substr(9);
+            }
+            std::free(req_c);
+            std::free(cause_c);
+
+            if (!req.empty() && dfci::ci_starts_with_ci(req, "generated/decls/")) {
+                size_t rw_len = 0;
+                char *rw = sh_ma_text(salt, buf, len, nullptr, nullptr, &rw_len);
+                const char *src = (rw && rw_len != (size_t)-1) ? rw : buf;
+                size_t src_len = (rw && rw_len != (size_t)-1) ? rw_len : len;
+                char *out_txt = nullptr;
+                char *notes = nullptr;
+                char *needs = nullptr;
+                size_t out_len = 0;
+                char why[512] = {0};
+                int rc = sh_sdk_compile(req.c_str(), src, src_len, &out_txt, &out_len,
+                                        why, sizeof(why), &notes, &needs);
+                std::free(rw);
+                std::free(out_txt);
+                std::free(notes);
+                std::free(needs);
+                if (rc == SH_LOOK_MISTAKE) {
+                    int err_ln = 1;
+                    const char *lp = std::strstr(why, "line ");
+                    if (lp && std::isdigit((unsigned char)lp[5])) {
+                        err_ln = std::max(1, std::atoi(lp + 5));
+                    }
+                    df_diag_add(out_diags, 2, DF_SEV_ERROR, "CI_FORMAT2_COMPILE_ERR",
+                                rel.c_str(), err_ln,
+                                why[0] ? why : "Format-2 declaration compile error.");
+                }
+            }
+        }
     }
     return out_diags->error_count == 0 ? 1 : 0;
 }

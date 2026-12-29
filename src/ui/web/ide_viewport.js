@@ -2056,7 +2056,7 @@ var DfIdeViewport = (function () {
       var next = String(relPath || '');
       var changed = (next !== st.targetAsset) || !!forceReload;
       st.targetAsset = next;
-      var isWorldFile = /(\.world\.json)$/i.test(next);
+      var isWorldFile = /(\.world\.json|\.map|^map-modules\/)/i.test(next);
       if (isWorldFile) {
         activateWorldCameraFrame(true);
         postHost({ cmd: 'viewportSetWorldActive', active: true });
@@ -2770,24 +2770,6 @@ var DfIdeViewport = (function () {
       var camSel = byId('viewportCameraSelect');
       if (camSel) {
         camSel.addEventListener('change', function () { setCameraPreset(camSel.value); });
-      }
-
-      var tabstrip = byId('domainTabstrip');
-      if (tabstrip) {
-        tabstrip.addEventListener('click', function (e) {
-          var tab = e.target && e.target.closest ? e.target.closest('[data-domain]') : null;
-          if (!tab) return;
-          var dom = tab.getAttribute('data-domain');
-          if (dom === 'world') {
-            activateWorldCameraFrame(true);
-            postHost({ cmd: 'viewportSetWorldActive', active: true });
-            invalidateScene(false);
-          } else if (st.worldActive) {
-            activateWorldCameraFrame(false);
-            postHost({ cmd: 'viewportSetWorldActive', active: false });
-            invalidateScene(true);
-          }
-        });
       }
 
       var overlayBtns = { btnVpGrid: 'grid', btnVpBounds: 'bounds', btnVpWire: 'wire', btnVpSockets: 'sockets' };

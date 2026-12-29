@@ -145,6 +145,21 @@
     else if (iv === 'skin_matrix' || iv === 'matrix') { startMode = 'skins'; startSkinTab = 'matrix'; }
     else if (iv === 'skins') startMode = 'skins';
 
+    var openRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var openStem = openRel ? openRel.slice(openRel.lastIndexOf('/') + 1).replace(/\.[a-z0-9.]+$/i, '') : '';
+    var openFields = (api && typeof api.getCstFields === 'function') ? (api.getCstFields() || []) : [];
+    function openFieldVal(k, fb) {
+      for (var fi = 0; fi < openFields.length; fi++) {
+        if (String(openFields[fi].key || '').toLowerCase() === k.toLowerCase()) {
+          return String(openFields[fi].value || '').replace(/^"|"$/g, '');
+        }
+      }
+      return fb;
+    }
+    var openType = openFieldVal('type', '');
+    var isOpenSkin = (openType === 'player_skin' || /skin/i.test(openRel));
+    if (!iv && isOpenSkin) startMode = 'skins';
+
     var state = {
       mode: startMode,
       wpnTab: (iv === 'rig') ? 'rig' : 'feel',
@@ -152,27 +167,27 @@
       templateId: 'plasma_burst_rifle',
       rangeMeters: 10,
       weaponsList: [],
-      currentWeapon: 'custom_rifle',
+      currentWeapon: (!isOpenSkin && openStem) ? openStem : '',
       weaponRecipe: {
-        name: 'custom_rifle',
-        label: 'Custom Rifle',
-        slot: 'rifle',
+        name: (!isOpenSkin && openStem) ? openStem : '',
+        label: (!isOpenSkin && openStem) ? openFieldVal('name', '') : '',
+        slot: openFieldVal('slot', 'rifle'),
         hold_pose: 'rifle',
         weapon_anim_set: 'WEAPONANIM_RIFLE',
-        fp_hands_model: 'player/fp_hands.md6',
+        fp_hands_model: openFieldVal('handsModelMD6', ''),
         fp_hands_attach: 'righthandattach',
-        ammo: 'ammo/player/coop/loadout/heavy_assault_rifle_mp_base',
+        ammo: openFieldVal('ammo', 'ammo/player/coop/loadout/heavy_assault_rifle_mp_base'),
         fire_mode: 'full_auto',
-        pellet_count: 1,
-        spread_deg: 1.6,
+        pellet_count: parseInt(openFieldVal('pelletCount', '1'), 10) || 1,
+        spread_deg: parseFloat(openFieldVal('spreadDeg', '1.6')) || 1.6,
         bloom_deg: 0.32,
         recoil_pitch: 0.95,
         recoil_yaw: 0.38,
         recoil_recovery: 0.40,
-        clip: 30,
+        clip: parseInt(openFieldVal('clipSize', '30'), 10) || 30,
         starting_ammo: 120,
         max_ammo: 300,
-        fire_interval: 0.12,
+        fire_interval: parseFloat(openFieldVal('fireRate', '0.12')) || 0.12,
         eye_relief_x: 12.0,
         sight_tag: 'tag_sight',
         muzzle_joint: 'tag_flash',
@@ -192,14 +207,14 @@
       pitchResult: null,
 
       skinsList: [],
-      currentSkin: 'uac_striker_custom',
+      currentSkin: (isOpenSkin && openStem) ? openStem : '',
       skinRecipe: {
-        name: 'uac_striker_custom',
-        label: 'UAC Striker Custom',
-        description: 'Custom multiplayer and co-op player armor skin',
+        name: (isOpenSkin && openStem) ? openStem : '',
+        label: (isOpenSkin && openStem) ? openFieldVal('name', '') : '',
+        description: '',
         skl_path: '',
-        first_person: '',
-        third_person: '',
+        first_person: openFieldVal('fp_hands', ''),
+        third_person: openFieldVal('tp_body', ''),
         fallback: 'default',
         joint_overrides: {}
       },
@@ -450,38 +465,42 @@
     }
 
     async function loadWeaponData(slug) {
-      var target = slug || state.currentWeapon || 'custom_rifle';
+      var target = slug || state.currentWeapon || '';
       if (api && api.post) api.post({ cmd: 'composerList', domain: 'weapon' });
       var listResp = await rpc('weapons', 'list_weapons', {});
       if (listResp && listResp.ok && listResp.data && Array.isArray(listResp.data.weapons)) {
         state.weaponsList = listResp.data.weapons;
-        if (!slug && state.weaponsList.length > 0) {
-          target = state.weaponsList[0].name || target;
+        if (!slug && !target && state.weaponsList.length > 0) {
+          target = state.weaponsList[0].name || '';
         }
       }
-      var insp = await rpc('weapons', 'inspect_weapon', { name: target });
-      if (insp && insp.ok && insp.data && insp.data.recipe) {
-        state.currentWeapon = insp.data.name || target;
-        state.weaponRecipe = Object.assign(state.weaponRecipe, insp.data.recipe);
-        ensureBallisticDefaults(state.weaponRecipe);
+      if (target) {
+        var insp = await rpc('weapons', 'inspect_weapon', { name: target });
+        if (insp && insp.ok && insp.data && insp.data.recipe) {
+          state.currentWeapon = insp.data.name || target;
+          state.weaponRecipe = Object.assign(state.weaponRecipe, insp.data.recipe);
+          ensureBallisticDefaults(state.weaponRecipe);
+        }
       }
       if (state.mode === 'weapons') render();
     }
 
     async function loadSkinData(slug) {
-      var target = slug || state.currentSkin || 'uac_striker_custom';
+      var target = slug || state.currentSkin || '';
       var listResp = await rpc('skins', 'list_skins', {});
       if (listResp && listResp.ok && listResp.data && Array.isArray(listResp.data.skins)) {
         state.skinsList = listResp.data.skins;
-        if (!slug && state.skinsList.length > 0) {
-          target = state.skinsList[0].name || target;
+        if (!slug && !target && state.skinsList.length > 0) {
+          target = state.skinsList[0].name || '';
         }
       }
-      var insp = await rpc('skins', 'inspect_skin', { name: target });
-      if (insp && insp.ok && insp.data) {
-        state.currentSkin = insp.data.name || target;
-        state.skinInspect = insp.data;
-        if (insp.data.recipe) state.skinRecipe = insp.data.recipe;
+      if (target) {
+        var insp = await rpc('skins', 'inspect_skin', { name: target });
+        if (insp && insp.ok && insp.data) {
+          state.currentSkin = insp.data.name || target;
+          state.skinInspect = insp.data;
+          if (insp.data.recipe) state.skinRecipe = insp.data.recipe;
+        }
       }
       if (state.mode === 'skins') render();
     }
@@ -984,7 +1003,7 @@
         '      <button type="button" class="ti-seg-btn' + (isSkn ? ' active' : '') + '" id="btnModeSkins" style="height:20px;font-size:10.5px;padding:0 6px;">Skins</button>',
         '      <button type="button" class="ti-seg-btn' + (isItm ? ' active' : '') + '" id="btnModeItems" style="height:20px;font-size:10.5px;padding:0 6px;">Equipment &amp; Loot</button>',
         '    </div>',
-        (!hideTopActions ? ('    <input type="text" id="wbwSlug" list="wbwSlugList" class="mono" value="' + esc(curSlug) + '" style="flex:1 1 70px;max-width:92px;">') : ''),
+        (!hideTopActions ? ('    <input type="text" id="wbwSlug" list="wbwSlugList" class="mono" value="' + esc(curSlug) + '" placeholder="' + (isWpn ? 'weapon_slug' : 'skin_slug') + '" style="flex:1 1 70px;max-width:92px;">') : ''),
         (!hideTopActions ? ('    <datalist id="wbwSlugList">' + listItems.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>') : ''),
         (isWpn ? ('    <select id="wbwTplSel" class="df-tool-select" style="flex:1 1 92px;max-width:128px;padding:0 22px 0 6px;" title="Weapon feel starter">' + tplOpts + '</select>') : ''),
         '    <span class="spacer"></span>',

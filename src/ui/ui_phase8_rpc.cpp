@@ -8,6 +8,12 @@
 #include "../frontier/df_frontier.h"
 #include "../workbenches/df_deep_tune.h"
 
+extern "C" {
+#include "modauthor.h"
+#include "modlook.h"
+#include "sdk.h"
+}
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -1162,6 +1168,113 @@ bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
         jw.raw(",\"report\":"); jw.raw((djs && djs[0]) ? djs : "{\"ok\":true,\"diagnostics\":[]}");
         jw.ch('}');
         std::free(djs);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelCompilePreview") {
+        ensure_code_intel_synced(app);
+        std::string rel = msg.str("relPath", app->open_rel_path.c_str());
+        for (char &c : rel) if (c == '\\') c = '/';
+        while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
+        std::string txt = msg.str("text", "");
+        if (txt.empty() && !app->active_mod_dir.empty() && !rel.empty()) {
+            std::string norm_rel;
+            if (df_ui_normalize_rel_path(rel, norm_rel)) {
+                std::string rel_win = norm_rel;
+                for (char &c : rel_win) if (c == '/') c = '\\';
+                df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, rel_win), txt);
+            }
+        }
+
+        std::string salt = "dfprev01";
+        if (!app->active_mod_dir.empty()) {
+            std::string mj;
+            if (df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, "mod.json"), mj) && !mj.empty()) {
+                DfJVal mj_root;
+                if (df_ui_json_parse(mj, mj_root)) {
+                    const DfJVal *sp = mj_root.get("snapmap-plus");
+                    std::string s = sp ? sp->str("salt", "") : "";
+                    if (s.size() == 8) salt = s;
+                }
+            }
+        }
+
+        char *req_c = nullptr;
+        char *cause_c = nullptr;
+        std::string req;
+        if (sh_ma_request(salt.c_str(), rel.c_str(), &req_c, &cause_c) && req_c) {
+            req = req_c;
+        } else if (starts_with_ci(rel, "generated/decls/")) {
+            req = rel;
+        } else if (starts_with_ci(rel, "weapons/")) {
+            req = "generated/decls/weapon/mods/" + salt + "/" + rel.substr(8);
+        } else if (starts_with_ci(rel, "player/")) {
+            req = "generated/decls/entitydef/mods/" + salt + "/" + rel.substr(7);
+        } else if (starts_with_ci(rel, "gameplay/")) {
+            req = "generated/decls/entitydef/mods/" + salt + "/" + rel.substr(9);
+        }
+        std::string req_cause = cause_c ? cause_c : "";
+        std::free(req_c);
+        std::free(cause_c);
+
+        bool ok = false;
+        bool changed = false;
+        std::string compiled_txt;
+        std::string notes_str;
+        std::string needs_str;
+        std::string err_str;
+
+        if (req.empty() || !starts_with_ci(req, "generated/decls/")) {
+            err_str = !req_cause.empty()
+                ? req_cause
+                : "File path does not map to a compiled DOOM 2016 declaration.";
+        } else {
+            size_t rw_len = 0;
+            char *rw = sh_ma_text(salt.c_str(), txt.c_str(), txt.size(), nullptr, nullptr, &rw_len);
+            const char *src = (rw && rw_len != (size_t)-1) ? rw : txt.c_str();
+            size_t src_len = (rw && rw_len != (size_t)-1) ? rw_len : txt.size();
+            char *out_c = nullptr;
+            char *notes_c = nullptr;
+            char *needs_c = nullptr;
+            size_t out_len = 0;
+            char why[512] = {0};
+            int rc = sh_sdk_compile(req.c_str(), src, src_len, &out_c, &out_len,
+                                    why, sizeof(why), &notes_c, &needs_c);
+            if (rc == SH_LOOK_CHANGED && out_c) {
+                ok = true;
+                changed = true;
+                compiled_txt = "// Compiled DOOM 2016 Engine Declaration (" + req + ")\n";
+                compiled_txt.append(out_c, out_len);
+            } else if (rc == SH_LOOK_SAME) {
+                ok = true;
+                changed = (rw != nullptr);
+                compiled_txt = "// Engine Declaration (" + req + ")\n";
+                compiled_txt.append(src, src_len);
+            } else if (rc == SH_LOOK_MISTAKE) {
+                ok = false;
+                err_str = why[0] ? why : "Format-2 declaration compile error.";
+            } else {
+                ok = false;
+                err_str = "Out of memory compiling Format-2 declaration.";
+            }
+            if (notes_c) notes_str = notes_c;
+            if (needs_c) needs_str = needs_c;
+            std::free(rw);
+            std::free(out_c);
+            std::free(notes_c);
+            std::free(needs_c);
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelCompilePreviewResult\",\"ok\":"); jw.boolean(ok);
+        jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"engineRequestPath\":"); jw.str(req);
+        jw.raw(",\"changed\":"); jw.boolean(changed);
+        jw.raw(",\"compiledText\":"); jw.str(compiled_txt);
+        jw.raw(",\"notes\":"); jw.str(notes_str);
+        jw.raw(",\"needs\":"); jw.str(needs_str);
+        jw.raw(",\"error\":"); jw.str(err_str);
+        jw.ch('}');
         post_phase8_json(app, jw.buf);
         return true;
     }

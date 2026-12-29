@@ -170,6 +170,8 @@
     }
 
     function mountSingleSurfaceBody(modeBarHtml) {
+    var openMatRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var openMatStem = /^materials\//i.test(openMatRel) ? openMatRel.slice(openMatRel.lastIndexOf('/') + 1).replace(/\.decl$/i, '') : '';
     var famOpts = SHADER_FAMILIES.map(function (f) {
       return '<option value="' + escHtml(f.id) + '">' + escHtml(f.label) + '</option>';
     }).join('');
@@ -188,7 +190,7 @@
         '<div class="p7-pad-body">' +
           '<div class="st-section">' +
             '<div class="wbmf-grid">' +
-              '<div class="wbmf-field"><label for="wbmfMatName">Material Name</label><input type="text" class="mono" id="wbmfMatName" value="custom_surface"></div>' +
+              '<div class="wbmf-field"><label for="wbmfMatName">Material Name</label><input type="text" class="mono" id="wbmfMatName" value="' + escHtml(openMatStem) + '" placeholder="surface_name"></div>' +
               '<div class="wbmf-field"><label for="wbmfMatFamily">Shader Surface Type</label><select id="wbmfMatFamily">' + famOpts + '</select></div>' +
             '</div>' +
           '</div>' +

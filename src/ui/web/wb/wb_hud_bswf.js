@@ -240,51 +240,51 @@
   function defaultNativeBinding(kind) {
     if (kind === 'demon') {
       return {
-        name: 'marauder_visor',
-        title: 'Marauder Demon HUD',
+        name: '',
+        title: '',
         target_kind: 'demon',
-        channel: 'hud_dmn_mar',
-        demon_id: 'marauder',
-        entity_decl: 'entities/playable_marauder',
-        icon_material: 'materials/hud/marauder_icon',
+        channel: '',
+        demon_id: '',
+        entity_decl: '',
+        icon_material: '',
         max_health: 500,
         rune_duration_s: 45,
-        ability_1_id: 'axe_wave',
-        ability_1_label: 'Argent Wave',
+        ability_1_id: '',
+        ability_1_label: '',
         ability_1_bind: 'LMB',
         ability_1_cd: 3.5,
-        ability_2_id: 'wolf_summon',
-        ability_2_label: 'Summon Wolf',
+        ability_2_id: '',
+        ability_2_label: '',
         ability_2_bind: 'RMB',
         ability_2_cd: 10.0
       };
     }
     if (kind === 'equipment') {
       return {
-        name: 'flame_belch_slot',
-        title: 'Flame Belch Shoulder Launcher',
+        name: '',
+        title: '',
         target_kind: 'equipment',
-        channel: 'hud_eq_flame',
-        equipment_id: 'flame_belch',
+        channel: '',
+        equipment_id: '',
         slot: 'shoulder',
-        icon_material: 'materials/hud/flame_belch_icon',
+        icon_material: '',
         max_charges: 2,
         cooldown_s: 16.0,
         bind_hint: 'R'
       };
     }
     return {
-      name: 'super_shotgun_visor',
-      title: 'Lucifer Bane Super Shotgun',
+      name: '',
+      title: '',
       target_kind: 'weapon',
-      channel: 'hud_wpn_ssg',
-      weapon_decl: 'entities/weapons/super_shotgun_custom',
+      channel: '',
+      weapon_decl: '',
       readout_mode: 'magazine',
-      icon_material: 'materials/hud/ssg_icon',
-      clip_size: 2,
-      max_reserve: 24,
-      low_threshold: 4,
-      alt_label: 'Meathook'
+      icon_material: '',
+      clip_size: 30,
+      max_reserve: 120,
+      low_threshold: 6,
+      alt_label: ''
     };
   }
 
@@ -350,11 +350,22 @@
     var startTab = validTabs[rawIv] ? rawIv : (defaultTab || 'hud');
     var userChoseTab = Boolean(validTabs[rawIv]);
 
+    var openRel = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    var openStem = openRel ? openRel.slice(openRel.lastIndexOf('/') + 1).replace(/\.[a-z0-9.]+$/i, '') : '';
+    var openFields = (api && typeof api.getCstFields === 'function') ? (api.getCstFields() || []) : [];
+    var openTitle = '';
+    for (var ofi = 0; ofi < openFields.length; ofi++) {
+      if (String(openFields[ofi].key || '').toLowerCase() === 'name') {
+        openTitle = String(openFields[ofi].value || '').replace(/^"|"$/g, '');
+        break;
+      }
+    }
+
     var uiState = {
       tab: startTab,
       templateId: startTab === 'gui' ? 'arcade_terminal_3d' : 'visor_combat',
-      hudName: 'praetor_visor',
-      hudTitle: 'Praetor Tactical Visor',
+      hudName: openStem || '',
+      hudTitle: openTitle || '',
       reticleStyle: 'praetor_chevron',
       reticleMaterial: '',
       themeFont: 'tt_supermolot',
@@ -363,8 +374,8 @@
       gridSnap: 8,
       visorTilt: true,
       addMenuOpen: false,
-      widgets: buildTemplateWidgets(startTab === 'gui' ? 'arcade_terminal_3d' : 'visor_combat'),
-      selectedId: 'health_bar',
+      widgets: [],
+      selectedId: '',
       guides: [],
       simHp: 100,
       simArmor: 75,
@@ -391,16 +402,16 @@
       impScanning: false,
       impDetected: {},
       modUi: { materials: [], crosshairs: [], fonts: [], layouts: [] },
-      guiName: 'uac_console',
-      guiTitle: 'UAC Security Console',
+      guiName: openStem || '',
+      guiTitle: openTitle || '',
       guiKind: 'security_console',
       guiFw: 1280,
       guiFh: 720,
       guiWw: 48,
       guiWh: 27,
-      decompPath: 'movies/uac_console.bswf',
-      fontTtf: 'C:\\Windows\\Fonts\\consola.ttf',
-      fontName: 'uac_mono',
+      decompPath: /\.bswf$/i.test(openRel) ? openRel : '',
+      fontTtf: '',
+      fontName: /\.ttf$/i.test(openRel) ? openStem : '',
       fontSize: 48,
       fontPad: 4,
       fontLo: 32,
@@ -2159,15 +2170,16 @@
         viewCodeBtn.addEventListener('click', function () {
           var fmt = uiState.codeFormat;
           var rel = '';
+          var natSlug = uiState.nativeDoc.name || 'native_hud';
           if (uiState.tab === 'native') {
             rel = fmt === 'json'
-              ? ('.studio/recipes/hud_native/' + uiState.nativeDoc.name + '.native_hud.json')
-              : ('scripts/hud_native_' + uiState.nativeDoc.name + '.lua');
+              ? ('.studio/recipes/hud_native/' + natSlug + '.native_hud.json')
+              : ('scripts/hud_native_' + natSlug + '.lua');
           } else if (uiState.tab === 'import') {
             var sl = uiState.impOutSlug || 'imported_ui';
             rel = fmt === 'json' ? ('.studio/huds/' + sl + '.ui.json') : ('materials/hud/' + sl + '.decl');
           } else {
-            var nm = uiState.tab === 'gui' ? uiState.guiName : uiState.hudName;
+            var nm = (uiState.tab === 'gui' ? uiState.guiName : uiState.hudName) || 'custom_hud';
             rel = fmt === 'lua'
               ? ('scripts/hud_' + nm + '.lua')
               : (fmt === 'json'

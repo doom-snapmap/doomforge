@@ -160,7 +160,12 @@ static void write_fixture_file(const std::string &mod_dir, const char *rel, cons
 static void test_ascii_and_css_token_discipline(const std::string &repo_root)
 {
     static const char *const kOwnedFiles[] = {
+        "src\\codeintel\\code_intel_nav.cpp",
         "src\\ui\\ui_phase8_rpc.cpp",
+        "src\\ui\\web\\index.html",
+        "src\\ui\\web\\ide.css",
+        "src\\ui\\web\\ide_modals.js",
+        "src\\ui\\web\\ide_workspace.js",
         "src\\ui\\web\\ide_code_intel.js",
         "src\\ui\\web\\ide_code_intel.css",
         "src\\ui\\web\\ide_app.js",
@@ -173,6 +178,8 @@ static void test_ascii_and_css_token_discipline(const std::string &repo_root)
     }
     CHECK(verify_zero_hex_colors_in_css(df_ui_join_path(repo_root, "src\\ui\\web\\ide_code_intel.css")),
           "ide_code_intel.css contains zero hardcoded #hex color overrides");
+    CHECK(verify_zero_hex_colors_in_css(df_ui_join_path(repo_root, "src\\ui\\web\\ide.css")),
+          "ide.css contains zero hardcoded #hex color overrides");
 }
 
 static void test_phase8_rpc_bridge_and_stock_override(const char *explicit_doom)
@@ -310,6 +317,30 @@ static void test_phase8_rpc_bridge_and_stock_override(const char *explicit_doom)
           df_ui_phase8_last_post_json().find("damageDecl") != std::string::npos &&
           df_ui_phase8_last_post_json().find("// Comment kept") != std::string::npos,
           "codeIntelApplyFix repairs field typo via replace_range while preserving comments");
+
+    /* 6. Format-2 Compile Preview (`codeIntelCompilePreview`) & Live Format-2 Compiler Lint (`CI_FORMAT2_COMPILE_ERR`) */
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelCompilePreview\",\"relPath\":\"entities/test_imp.decl\","
+        "\"text\":\"{\\n    type enemy\\n    name \\\"Sentinel Striker\\\"\\n    standin imp\\n    toybox yes\\n}\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelCompilePreviewResult\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("\"ok\":true") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("\"changed\":true") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("inherit") != std::string::npos,
+          "codeIntelCompilePreview compiles Format-2 enemy decl into native DOOM 2016 entityDef");
+
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelCompilePreview\",\"relPath\":\"entities/test_imp.decl\","
+        "\"text\":\"{\\n    type enemy\\n    name \\\"Broken\\\"\\n    standin not_a_real_demon\\n}\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelCompilePreviewResult\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("\"ok\":false") != std::string::npos,
+          "codeIntelCompilePreview rejects invalid Format-2 standin with compiler diagnostic");
+
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelLintFast\",\"reqId\":99,\"relPath\":\"entities/test_imp.decl\","
+        "\"text\":\"{\\n    type enemy\\n    name \\\"Broken\\\"\\n    standin not_a_real_demon\\n}\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelFastDiags\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("CI_FORMAT2_COMPILE_ERR") != std::string::npos,
+          "codeIntelLintFast surfaces real sh_sdk_compile Format-2 mistake as CI_FORMAT2_COMPILE_ERR");
 
     df_ui_phase8_on_shutdown(&app);
     df_core_shutdown(&app.core);

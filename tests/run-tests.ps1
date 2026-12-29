@@ -165,21 +165,22 @@ try {
     }
 
     # 3. Parallel execution with explicit LPT weights and slot reservations
-    $wvSlots = [Math]::Min(2, $maxProcs)
+    $wvSlots = [Math]::Min(4, $maxProcs)
     $hlslSlots = [Math]::Min(2, $maxProcs)
+    $worldSlots = [Math]::Min(6, $maxProcs)
     $weights = @{
         "audit_7layer_test"          = @{ w = 100; s = $maxProcs }
-        "world_terrain_builder_test" = @{ w = 90;  s = 1 }
+        "render_sheet_oracle_test"   = @{ w = 99;  s = $maxProcs }
+        "world_terrain_builder_test" = @{ w = 95;  s = $worldSlots }
         "ui_shell_test"              = @{ w = 85;  s = $wvSlots }
         "frontier_gameplay_test"     = @{ w = 80;  s = 1 }
         "smart_code_editor_test"     = @{ w = 75;  s = $wvSlots }
         "render_hlsl_shaders_test"   = @{ w = 70;  s = $hlslSlots }
         "frontier_world_media_test"  = @{ w = 65;  s = 1 }
         "composers_suite_test"       = @{ w = 60;  s = 1 }
-        "deep_tuning_cli_mcp_test"   = @{ w = 55;  s = 1 }
+        "deep_tuning_cli_mcp_test"   = @{ w = 55;  s = $wvSlots }
         "dcc_bridges_test"           = @{ w = 50;  s = 1 }
         "wb_worlddoc_test"           = @{ w = 45;  s = 1 }
-        "render_sheet_oracle_test"   = @{ w = 40;  s = 1 }
         "importers_suite_test"       = @{ w = 35;  s = 1 }
         "wb_md6_actors_test"         = @{ w = 25;  s = 1 }
         "wb_weapons_skins_test"      = @{ w = 25;  s = 1 }
@@ -230,11 +231,18 @@ try {
     $env:TMP = $oldTmp
     $env:TEMP = $oldTemp
     if ($outputLock) { $outputLock.Dispose() }
-    try {
-        if (Test-Path -LiteralPath $scratch) {
-            Remove-RunScratch ([IO.DirectoryInfo]::new($scratch))
+    for ($cleanTry = 0; $cleanTry -lt 6; $cleanTry++) {
+        try {
+            if (Test-Path -LiteralPath $scratch) {
+                Remove-RunScratch ([IO.DirectoryInfo]::new($scratch))
+            }
+            break
+        } catch {
+            if ($cleanTry -lt 5) {
+                Start-Sleep -Milliseconds 150
+            } else {
+                Write-Host ("[tests] warning: could not remove scratch dir {0}: {1}" -f $scratch, $_.Exception.Message)
+            }
         }
-    } catch {
-        Write-Host ("[tests] warning: could not remove scratch dir {0}: {1}" -f $scratch, $_.Exception.Message)
     }
 }

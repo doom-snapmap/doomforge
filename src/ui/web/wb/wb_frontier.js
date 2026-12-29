@@ -165,17 +165,29 @@
   }
 
   function openCodeInEditor(api, relPath, contentText) {
-    var ext = /\.lua$/i.test(relPath) ? 'lua' : (/\.json$/i.test(relPath) ? 'json' : 'decl');
+    var safeRel = String(relPath || '').replace(/(^|\/)(\.[a-z0-9.]+)$/i, '$1untitled$2');
+    var ext = /\.lua$/i.test(safeRel) ? 'lua' : (/\.json$/i.test(safeRel) ? 'json' : 'decl');
     if (api && typeof api.viewGeneratedCode === 'function') {
-      api.viewGeneratedCode(relPath, contentText, ext);
+      api.viewGeneratedCode(safeRel, contentText, ext);
     } else if (api && typeof api.openFile === 'function') {
-      api.openFile(relPath, contentText);
+      api.openFile(safeRel, contentText);
     }
+  }
+
+  function ensurePayloadSlugs(api, fallbackName, payloadObj) {
+    if (!payloadObj || typeof payloadObj !== 'object') return {};
+    var copy = Object.assign({}, payloadObj);
+    var stem = openFileStem(api) || fallbackName || 'untitled';
+    if (copy.slug === '') copy.slug = stem;
+    if (copy.name === '') copy.name = stem;
+    if (copy.victim_actor === '') copy.victim_actor = 'imp';
+    return copy;
   }
 
   var reqCounter = 1;
   function callFrontierRpc(api, studio, action, payloadObj) {
     if (!api) return Promise.resolve({ bootstrap: true, ok: true });
+    var safePayload = ensurePayloadSlugs(api, studio, payloadObj);
     var reqId = (++reqCounter);
     if (typeof api.callHost === 'function') {
       return api.callHost({
@@ -183,7 +195,7 @@
         reqId: reqId,
         studio: studio,
         action: action,
-        payloadJson: JSON.stringify(payloadObj || {})
+        payloadJson: JSON.stringify(safePayload)
       }, 'frontierResult', 6000).then(function (msg) {
         if (msg && msg.result && typeof msg.result === 'object') return msg.result;
         return { bootstrap: true, ok: true };
@@ -192,7 +204,7 @@
       });
     }
     if (typeof api.callWorkbench === 'function' && api.getModDir && api.getModDir()) {
-      return api.callWorkbench('frontier', action, Object.assign({ studio: studio }, payloadObj || {})).then(function (r) {
+      return api.callWorkbench('frontier', action, Object.assign({ studio: studio }, safePayload)).then(function (r) {
         return (r && r.data) ? r.data : { bootstrap: true, ok: true };
       }).catch(function () {
         return { bootstrap: true, ok: true };
@@ -203,6 +215,7 @@
 
   function callDeepTuneRpc(api, domain, action, payloadObj) {
     if (!api) return Promise.resolve(null);
+    var safePayload = ensurePayloadSlugs(api, domain, payloadObj);
     var reqId = (++reqCounter);
     if (typeof api.callHost === 'function' && api.getModDir && api.getModDir()) {
       return api.callHost({
@@ -210,14 +223,14 @@
         reqId: reqId,
         domain: domain,
         action: action,
-        payloadJson: JSON.stringify(payloadObj || {})
+        payloadJson: JSON.stringify(safePayload)
       }, 'deepTuneResult', 8000).then(function (msg) {
         if (msg && msg.result && typeof msg.result === 'object') return msg.result;
         return msg || null;
       }).catch(function () { return null; });
     }
     if (typeof api.callWorkbench === 'function' && api.getModDir && api.getModDir()) {
-      return api.callWorkbench(domain, action, payloadObj || {}).then(function (r) {
+      return api.callWorkbench(domain, action, safePayload).then(function (r) {
         return (r && r.data) ? r.data : r;
       }).catch(function () { return null; });
     }
@@ -227,10 +240,15 @@
   /* =========================================================================
    * STUDIO 7: 4-Layer PBR Material Mixer & 5-Channel Recolourable Mask Painter
    * ========================================================================= */
+  function openFileStem(api) {
+    var r = (api && typeof api.getOpenFile === 'function') ? String(api.getOpenFile() || '') : '';
+    return r ? r.slice(r.lastIndexOf('/') + 1).replace(/\.[a-z0-9.]+$/i, '') : '';
+  }
+
   function mountStudio7Mixer(container, api, opts) {
     ensureStyles();
     var st = {
-      slug: (opts && opts.slug) || 'uac_armor_surface',
+      slug: (opts && opts.slug) || openFileStem(api) || '',
       lookMode: 'recolourable',
       channelView: 'lit_pbr',
       brushMode: 'primary_tint',
@@ -631,9 +649,9 @@
    * ========================================================================= */
   function mountStudio8Choreo(container, api, opts) {
     ensureStyles();
-    var actorSlug = (opts && opts.actorName) || 'hellknight_custom';
+    var actorSlug = (opts && opts.actorName) || openFileStem(api) || '';
     var st = {
-      slug: actorSlug + '_glory_front',
+      slug: actorSlug ? (actorSlug + '_glory_front') : '',
       victimActor: actorSlug,
       monsterType: 'heavy',
       fuelPips: 3,
@@ -881,7 +899,7 @@
   function mountStudio9SkinMatrix(container, api, opts) {
     ensureStyles();
     var st = {
-      slug: (opts && opts.skinSlug) || 'praetor_custom',
+      slug: (opts && opts.skinSlug) || openFileStem(api) || '',
       weaponIdx: 0,
       fovDeg: 105,
       handsScale: 0.95,
@@ -1038,7 +1056,7 @@
     ensureStyles();
     var isVehicleMode = (modeKind === 'vehicles_turrets');
     var st = {
-      slug: isVehicleMode ? 'uac_autocannon_turret' : 'playable_baron_rune',
+      slug: openFileStem(api) || '',
       mode: isVehicleMode ? 'turret' : 'playable_demon',
       stockClass: 'idDemonPlayer_Baron',
       camDist: 165,
@@ -1173,7 +1191,7 @@
   function mountStudio2Items(container, api) {
     ensureStyles();
     var st = {
-      slug: 'siphon_overcharge',
+      slug: openFileStem(api) || '',
       subkind: 'powerup',
       cppClass: 'idStatusEffect_Onslaught',
       durationMs: 15000,
@@ -1308,12 +1326,12 @@
   function mountStudio3Kiosk(container, api, isPrefabKit) {
     ensureStyles();
     var st = {
-      slug: isPrefabKit ? 'mystery_weapon_crate' : 'uac_upgrade_kiosk',
+      slug: openFileStem(api) || '',
       backend: 'zero_flash_lua',
       cursorTheme: 'uac_amber',
       anchorFov: 65,
       blendMs: 320,
-      videoPath: 'movies/uac_security_feed.bk2',
+      videoPath: '',
       costScore: 500,
       hoverTestHit: false,
       kitCategory: 'Economy & Upgrades',
@@ -1453,7 +1471,7 @@
   function mountStudio4Music(container, api) {
     ensureStyles();
     var st = {
-      slug: 'argent_facility_score',
+      slug: openFileStem(api) || '',
       bpm: 136,
       quantize: 'next_bar',
       crossfadeMs: 650,
@@ -1547,28 +1565,28 @@
   function mountStudio4Narrative(container, api) {
     ensureStyles();
     var st = {
-      slug: 'dr_hayden_accumulator',
-      speaker: 'dr_hayden',
+      slug: openFileStem(api) || '',
+      speaker: '',
       style: 'vega_top_right',
       durationSec: 4.8,
       activeLocale: 'en',
       subtitles: {
-        'en': 'The Argent accumulator is unstable. Shut down the conduit.',
-        'de': 'Der Argent-Akkumulator ist instabil. Schalten Sie die Leitung ab.',
-        'es': 'El acumulador Argent es inestable. Cierra el conducto.',
-        'es-419': 'El acumulador Argent es inestable. Desactiva el conducto.',
-        'fr': 'L accumulateur Argent est instable. Coupez le conduit.',
-        'it': 'L accumulatore Argent e instabile. Chiudi il condotto.',
-        'ja': 'Argent accumulator unstable - shut down conduit.',
-        'pl': 'Akumulator Argentu jest niestabilny. Zamknij przewod.',
-        'pt': 'O acumulador Argent esta instavel. Desligue o conduto.',
-        'ru': 'Argent accumulator unstable - shut down conduit.',
-        'zh-Hant': 'Argent accumulator unstable - shut down conduit.'
+        'en': '',
+        'de': '',
+        'es': '',
+        'es-419': '',
+        'fr': '',
+        'it': '',
+        'ja': '',
+        'pl': '',
+        'pt': '',
+        'ru': '',
+        'zh-Hant': ''
       },
       codexPage: 1,
       codexTotalPages: 6,
-      codexHeading: 'Watchers of Argent D\'Nur',
-      codexBody: 'Recovered Sentinel tablet detailing the containment seals around the Well.',
+      codexHeading: '',
+      codexBody: '',
       status: '60 Hz sound:amplitude() waveform, 11-locale CPS matrix, and 6-page GUI 26 Datapad Codex ready.'
     };
 
@@ -1665,7 +1683,7 @@
   function mountStudio5Atmosphere(container, api) {
     ensureStyles();
     var st = {
-      slug: 'lazarus_hell_breach',
+      slug: openFileStem(api) || '',
       wipePct: 54,
       exposureEv: 0.15,
       bloom: 0.38,
@@ -1763,8 +1781,8 @@
   function mountStudio6Director(container, api) {
     ensureStyles();
     var st = {
-      slug: 'vanguard_horde_director',
-      callsign: 'Vanguard-2',
+      slug: openFileStem(api) || '',
+      callsign: '',
       skill: 'veteran',
       leashUnits: 640,
       revivePlayer: true,
@@ -1969,19 +1987,23 @@
       theme: p8AuditState.theme,
       phase8Audit: true,
       domainTabCount: document.querySelectorAll('#domainTabstrip .tab').length,
+      docTabCount: 0,
       viewsChecked: [],
       screenshots: [],
       viewCodeVerified: false,
       error: ''
     };
     try {
-      if (receipt.domainTabCount !== 8) {
-        throw new Error('Expected exact 8 #domainTabstrip tabs, got ' + receipt.domainTabCount);
+      if (receipt.domainTabCount !== 0) {
+        throw new Error('Expected 0 legacy #domainTabstrip tabs, got ' + receipt.domainTabCount);
+      }
+      if (typeof window.DfIdeOpenStudioTab !== 'function') {
+        throw new Error('Missing window.DfIdeOpenStudioTab document-tab opener');
       }
       await p8WaitFrames(25);
 
       /* 1. Materials & FX -> Studio 7 (4-Layer & Mask Paint) + Studio 5 (Atmosphere & Reverb) */
-      document.getElementById('tabDomainMaterials').click();
+      await window.DfIdeOpenStudioTab('material', 'mixer_paint');
       await p8WaitFrames(12);
       var mMixerTab = document.querySelector('#workbenchMount [data-msub="mixer"]');
       if (!mMixerTab) throw new Error('Missing Materials 4-Layer & Mask Paint sub-tab');
@@ -2003,7 +2025,7 @@
       }
 
       /* 2. Actors -> Studio 8 (Choreography & Sync) + Studio 1 (Playable & Possession) */
-      document.getElementById('tabDomainActors').click();
+      await window.DfIdeOpenStudioTab('md6', 'choreo');
       await p8WaitFrames(12);
       var chTab = document.querySelector('#workbenchMount [data-tab="choreo"]');
       if (!chTab) throw new Error('Missing Actors Choreography & Sync sub-tab');
@@ -2025,7 +2047,7 @@
       }
 
       /* 3. Weapons & Skins -> Studio 9 (Skins > Matrix & 91-Joint Audit) + Studio 2 (Equipment & Loot) */
-      document.getElementById('tabDomainWeapons').click();
+      await window.DfIdeOpenStudioTab('weapons', 'skin_matrix');
       await p8WaitFrames(12);
       document.getElementById('btnModeSkins').click();
       await p8WaitFrames(12);
@@ -2047,7 +2069,7 @@
       }
 
       /* 4. Audio -> Studio 4 (Combat Music + Dialogue, 11-Lang & Codex) */
-      document.getElementById('tabDomainAudio').click();
+      await window.DfIdeOpenStudioTab('audio', 'narrative');
       await p8WaitFrames(12);
       var musTab = document.querySelector('#workbenchMount [data-ag-tab="music"]');
       if (!musTab) throw new Error('Missing Audio Combat Music sub-tab');
@@ -2065,7 +2087,7 @@
       }
 
       /* 5. HUD & UI -> Studio 3 (3D Terminals, Kiosks & Video) */
-      document.getElementById('tabDomainHud').click();
+      await window.DfIdeOpenStudioTab('hud', 'kiosk');
       await p8WaitFrames(12);
       var kskTab = document.querySelector('#workbenchMount [data-tab="kiosk"]');
       if (!kskTab) throw new Error('Missing HUD & UI 3D Terminals, Kiosks & Video sub-tab');
@@ -2077,7 +2099,7 @@
       }
 
       /* 6. Gameplay -> Vehicles & Turrets, Squadmates & Wave Director (Studio 6), Prefab-Mod Kits */
-      document.getElementById('tabDomainGameplay').click();
+      await window.DfIdeOpenStudioTab('gameplay', 'director');
       await p8WaitFrames(12);
       var vehTab = document.querySelector('#workbenchMount [data-gp-tab="vehicles"]');
       if (!vehTab) throw new Error('Missing Gameplay Vehicles & Turrets sub-tab');
@@ -2099,6 +2121,8 @@
       if (dark) {
         if (await p8CaptureShot('p8_studio6_director_dark.png')) receipt.screenshots.push('p8_studio6_director_dark.png');
       }
+
+      receipt.docTabCount = document.querySelectorAll('#docTabstrip .df-doc-tab').length;
 
       /* Verify View Code button switches to Code sub-tab with generated declaration */
       var vcBtn = document.getElementById('p8DiCode');
