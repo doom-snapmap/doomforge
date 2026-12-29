@@ -192,6 +192,9 @@ static char *serialize_completions(const std::string &prefix, int start_col_1bas
 struct DeclContext {
     std::string top_archetype;              /* e.g. "playable_demon", "weapon", "layered", "" */
     std::string entity_class;               /* e.g. "idAI2", "idProp_Coop" from `class = "..."` */
+    std::string inherit_decl;               /* e.g. "ai/demon/imp_coop" from `inherit = "..."` */
+    std::string standin_key;                /* e.g. "hellknight" from `standin ...` */
+    std::string base_decl;                  /* e.g. "snapmaps/props/..." from `base ...` */
     std::string referenced_rig;             /* model / mesh / skeleton path found in buffer */
     std::vector<std::string> block_stack;   /* enclosing block headers from root to inner */
     bool in_quote = false;
@@ -202,9 +205,21 @@ struct DeclContext {
     int replace_start_col1 = 1;
 };
 
+static std::string pull_decl_line_scalar(const std::string &ln, size_t kl)
+{
+    std::string rest = ci_trim(ln.substr(kl));
+    if (!rest.empty() && rest.front() == '=') rest = ci_trim(rest.substr(1));
+    if (!rest.empty() && rest.front() == '"') {
+        size_t q2 = rest.find('"', 1);
+        return q2 != std::string::npos ? rest.substr(1, q2 - 1) : std::string();
+    }
+    size_t sp = rest.find_first_of(" \t;{");
+    return sp == std::string::npos ? rest : rest.substr(0, sp);
+}
+
 static void scan_decl_header_metadata(const char *buf, size_t len, DeclContext &dc)
 {
-    /* Fast scan of top 8 KB for `type <arch>`, `class = "..."`, and `model/mesh/skeleton "..."` */
+    /* Fast scan of top 8 KB for `type <arch>`, `class`, `inherit`, `standin`, `base`, and `model/mesh/skeleton` */
     size_t cap = std::min<size_t>(len, 8192);
     size_t p = 0;
     while (p < cap) {
@@ -216,32 +231,34 @@ static void scan_decl_header_metadata(const char *buf, size_t len, DeclContext &
         if (!ln.empty()) {
             if (dc.top_archetype.empty() &&
                 ci_starts_with_ci(ln, "type") && ln.size() > 4 && std::isspace((unsigned char)ln[4])) {
-                std::string rest = ci_trim(ln.substr(4));
-                if (!rest.empty() && rest.front() == '"') {
-                    size_t q2 = rest.find('"', 1);
-                    if (q2 != std::string::npos) rest = rest.substr(1, q2 - 1);
-                } else {
-                    size_t sp = rest.find_first_of(" \t;{");
-                    if (sp != std::string::npos) rest = rest.substr(0, sp);
-                }
+                std::string rest = pull_decl_line_scalar(ln, 4);
                 if (find_archetype(rest)) dc.top_archetype = ci_lower(rest);
             } else if (dc.entity_class.empty() && ci_starts_with_ci(ln, "class") &&
                        (ln.size() > 5 && (std::isspace((unsigned char)ln[5]) || ln[5] == '='))) {
-                size_t q1 = ln.find('"');
-                size_t q2 = (q1 != std::string::npos) ? ln.find('"', q1 + 1) : std::string::npos;
-                if (q1 != std::string::npos && q2 != std::string::npos && q2 > q1 + 1) {
-                    dc.entity_class = ln.substr(q1 + 1, q2 - q1 - 1);
-                }
+                dc.entity_class = pull_decl_line_scalar(ln, 5);
+            } else if (dc.inherit_decl.empty() && ci_starts_with_ci(ln, "inherit") &&
+                       (ln.size() > 7 && (std::isspace((unsigned char)ln[7]) || ln[7] == '='))) {
+                dc.inherit_decl = pull_decl_line_scalar(ln, 7);
+            } else if (dc.standin_key.empty() && ci_starts_with_ci(ln, "standin") &&
+                       (ln.size() > 7 && (std::isspace((unsigned char)ln[7]) || ln[7] == '='))) {
+                dc.standin_key = pull_decl_line_scalar(ln, 7);
+            } else if (dc.base_decl.empty() && ci_starts_with_ci(ln, "base") &&
+                       (ln.size() > 4 && (std::isspace((unsigned char)ln[4]) || ln[4] == '='))) {
+                dc.base_decl = pull_decl_line_scalar(ln, 4);
             } else if (dc.referenced_rig.empty()) {
-                for (const char *rk : { "model", "mesh", "skeleton", "handsModelMD6", "thirdPersonMD6" }) {
+                for (const char *rk : { "model", "mesh", "skeleton", "handsModelMD6", "thirdPersonMD6", "demon_model" }) {
                     size_t kl = std::strlen(rk);
                     if (ci_starts_with_ci(ln, rk) && ln.size() > kl &&
                         (std::isspace((unsigned char)ln[kl]) || ln[kl] == '=' || ln[kl] == '"')) {
                         size_t q1 = ln.find('"', kl);
                         size_t q2 = (q1 != std::string::npos) ? ln.find('"', q1 + 1) : std::string::npos;
                         if (q1 != std::string::npos && q2 != std::string::npos && q2 > q1 + 1) {
-                            dc.referenced_rig = ln.substr(q1 + 1, q2 - q1 - 1);
-                            break;
+                            std::string cand = ln.substr(q1 + 1, q2 - q1 - 1);
+                            if (cand != "box" && cand != "octahedron" && cand != "dodecahedron" &&
+                                cand != "cylinder" && cand != "cone" && cand != "bone") {
+                                dc.referenced_rig = cand;
+                                break;
+                            }
                         }
                     }
                 }
@@ -363,7 +380,14 @@ static int resolve_nested_rtti_struct(int root_struct_id, const std::vector<std:
 {
     int cur = root_struct_id;
     if (cur < 0) return -1;
-    for (const std::string &raw_seg : block_stack) {
+    size_t start_idx = 0;
+    for (size_t i = 0; i < block_stack.size(); i++) {
+        if (_stricmp(block_stack[i].c_str(), "edit") == 0) {
+            start_idx = i + 1;
+        }
+    }
+    for (size_t i = start_idx; i < block_stack.size(); i++) {
+        const std::string &raw_seg = block_stack[i];
         if (cur < 0) break;
         if (raw_seg.empty() || _stricmp(raw_seg.c_str(), "edit") == 0) continue;
         std::string seg = raw_seg;
@@ -385,7 +409,8 @@ static int resolve_nested_rtti_struct(int root_struct_id, const std::vector<std:
     return cur;
 }
 
-static int resolve_root_rtti_struct_for_decl(const GlobalSchema &gs,
+static int resolve_root_rtti_struct_for_decl(const df_code_intel_ctx_t *ctx_opt,
+                                             const GlobalSchema &gs,
                                              const std::string &rel_path,
                                              const DeclContext &dc,
                                              const CiDeclType **out_dt = nullptr)
@@ -398,10 +423,25 @@ static int resolve_root_rtti_struct_for_decl(const GlobalSchema &gs,
     }
     if (!dc.top_archetype.empty()) {
         const CiArchetype *arch = find_archetype(dc.top_archetype);
+        if (arch && arch->name != "weapon" && arch->name != "status_effect" && arch->name != "perk" &&
+            arch->name != "loot_drop" && arch->name != "loot_pool") {
+            if (!dc.standin_key.empty()) {
+                int sid = ci_resolve_inherited_entity_struct(ctx_opt, dc.standin_key);
+                if (sid >= 0) return sid;
+            }
+            if (!dc.base_decl.empty()) {
+                int sid = ci_resolve_inherited_entity_struct(ctx_opt, dc.base_decl);
+                if (sid >= 0) return sid;
+            }
+        }
         if (arch && !arch->lowered_class.empty()) {
             auto it = gs.struct_by_lower.find(ci_lower(arch->lowered_class));
             if (it != gs.struct_by_lower.end()) return it->second;
         }
+    }
+    if (!dc.inherit_decl.empty() && (!dt || dt->key == "entitydef")) {
+        int sid = ci_resolve_inherited_entity_struct(ctx_opt, dc.inherit_decl);
+        if (sid >= 0) return sid;
     }
     if (dt && dt->struct_id >= 0) {
         if (dt->key == "entitydef") {
@@ -413,11 +453,59 @@ static int resolve_root_rtti_struct_for_decl(const GlobalSchema &gs,
     return -1;
 }
 
+static bool is_in_superscript_block(const std::vector<std::string> &block_stack, const std::string &key_low)
+{
+    if (key_low == "superscriptobjects") return true;
+    for (const std::string &b : block_stack) {
+        std::string bl = ci_lower(b);
+        size_t br = bl.find('[');
+        if (br != std::string::npos) bl = bl.substr(0, br);
+        if (bl == "superscriptobjects") return true;
+    }
+    return false;
+}
+
+static void add_lang_string_completions(const df_code_intel_ctx_t *ctx,
+                                        const std::string &query,
+                                        std::vector<CompItem> &items,
+                                        std::unordered_set<std::string> &seen)
+{
+    const GlobalSchema &gs = global_schema();
+    if (ctx) {
+        std::shared_lock<std::shared_mutex> lk(ctx->mu);
+        for (const auto &e : ctx->mod_strings) {
+            push_candidate(items, seen, query, e.key, e.key, "string",
+                           e.value, "Mod localized string (" + e.rel_path + "): \"" + e.value + "\"",
+                           "", "MOD STR", "green", 210);
+        }
+    }
+    for (const auto &e : gs.builtin_snap_strings) {
+        push_candidate(items, seen, query, e.key, e.key, "string",
+                       e.value, "Built-in SnapMap localization key: " + e.value,
+                       "", "SNAP STR", "teal", 170);
+    }
+}
+
+static std::string find_fallback_mod_rig_path(const df_code_intel_ctx_t *ctx)
+{
+    if (!ctx) return std::string();
+    std::shared_lock<std::shared_mutex> lk(ctx->mu);
+    for (const std::string &f : ctx->mod_files) {
+        if (ci_ends_with_ci(f, ".md6.decl") || ci_ends_with_ci(f, ".md6def") || ci_ends_with_ci(f, ".bmd6skl")) {
+            return f;
+        }
+    }
+    return std::string();
+}
+
 static bool is_rig_symbol_key(const std::string &key_low, std::string &out_category)
 {
     if (key_low == "joint" || key_low == "parentjoint" || key_low == "attachjoint" ||
         key_low == "synccamerajoint" || key_low == "muzzlejoint" || key_low == "muzzle_tag" ||
         key_low == "camera_tag" || key_low == "muzzle" || key_low == "parent" ||
+        key_low == "head_joint" || key_low == "attach" || key_low == "anchor1" ||
+        key_low == "anchor2" || key_low == "anchorjoint" || key_low == "tagjoint" ||
+        key_low == "fxtagjoint" ||
         key_low == "anchor" || key_low == "at" || key_low == "tag" || key_low == "socket") {
         out_category = "joint_or_tag";
         return true;
@@ -560,8 +648,9 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
     }
 
     const CiDeclType *file_dt = nullptr;
-    int root_struct_id = resolve_root_rtti_struct_for_decl(gs, rel_path, dc, &file_dt);
+    int root_struct_id = resolve_root_rtti_struct_for_decl(ctx, gs, rel_path, dc, &file_dt);
     int active_struct_id = resolve_nested_rtti_struct(root_struct_id, dc.block_stack);
+    bool in_ss_block = is_in_superscript_block(dc.block_stack, key_low);
 
     /* Case 1: `type <cursor>` at top level */
     if (key_low == "type" && dc.block_stack.size() <= 1) {
@@ -582,6 +671,22 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
 
     /* Case 2: Quoted string value `"<cursor>"` */
     if (dc.in_quote) {
+        if (ci_starts_with(dc.token_prefix, "#")) {
+            add_lang_string_completions(ctx, dc.token_prefix, items, seen);
+            return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+        }
+
+        if (in_ss_block) {
+            for (const auto &ss : gs.superscript_classes) {
+                int boost = (ss.name == "horde_enemy_tracking") ? 240 : 160;
+                std::string det = ss.category + " (" + std::to_string(ss.size_bytes) + " B)";
+                push_candidate(items, seen, dc.token_prefix, ss.name, ss.name, "classname",
+                               det, ss.doc, "", "SSOBJ",
+                               ss.name == "horde_enemy_tracking" ? "gold" : "violet", boost);
+            }
+            return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+        }
+
         if (key_low == "class") {
             for (int sid : gs.entity_struct_ids) {
                 const char *cname = rtti_struct_name(sid);
@@ -618,7 +723,11 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
                                    ? std::string(active_rig_rel_opt)
                                    : (!dc.referenced_rig.empty() ? dc.referenced_rig : rel_path);
             RigSymbolSet rig;
-            if (ci_extract_rig_symbols(ctx, rig_target, rig) && rig.ok) {
+            if ((!ci_extract_rig_symbols(ctx, rig_target, rig) || !rig.ok) && dc.referenced_rig.empty()) {
+                std::string fb = find_fallback_mod_rig_path(ctx);
+                if (!fb.empty()) ci_extract_rig_symbols(ctx, fb, rig);
+            }
+            if (rig.ok) {
                 if (rig_cat == "joint_or_tag") {
                     for (const auto &tg : rig.tags) {
                         push_candidate(items, seen, dc.token_prefix, tg.name, tg.name, "tag",
@@ -677,14 +786,32 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
 
     /* Case 3: Unquoted RHS value after `=` or field key (e.g. `monsterType = <cursor>`, `lighting <cursor>`) */
     if (dc.after_equals_or_key && !key_low.empty()) {
+        if (in_ss_block && (key_low == "object" || key_low.find("item") == 0)) {
+            for (const auto &ss : gs.superscript_classes) {
+                int boost = (ss.name == "horde_enemy_tracking") ? 240 : 150;
+                push_candidate(items, seen, dc.token_prefix, ss.name, "\"" + ss.name + "\";", "classname",
+                               ss.category, ss.doc, "", "SSOBJ", "violet", boost);
+            }
+            return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+        }
         if (!dc.top_archetype.empty() && !in_edit_block) {
             const CiArchetype *arch = find_archetype(dc.top_archetype);
             if (arch) {
-                for (const auto &f : arch->fields) {
+                const std::vector<CiArchetypeField> *flds = &arch->fields;
+                if (dc.block_stack.size() >= 2) {
+                    std::string inner_b = ci_lower(dc.block_stack.back());
+                    for (const auto &sb : arch->sub_blocks) {
+                        if (ci_lower(sb.name) == inner_b) { flds = &sb.fields; break; }
+                    }
+                }
+                for (const auto &f : *flds) {
                     if (_stricmp(f.name.c_str(), key_low.c_str()) == 0) {
                         if (f.val_type == "bool") {
                             push_candidate(items, seen, dc.token_prefix, "true", "true", "enum", "bool", f.doc, "", "", "gold", 120);
                             push_candidate(items, seen, dc.token_prefix, "false", "false", "enum", "bool", f.doc, "", "", "gold", 110);
+                        } else if (f.val_type == "yes_no") {
+                            push_candidate(items, seen, dc.token_prefix, "yes", "yes", "enum", "yes_no", f.doc, "", "ENUM", "gold", 130);
+                            push_candidate(items, seen, dc.token_prefix, "no", "no", "enum", "yes_no", f.doc, "", "ENUM", "gold", 120);
                         }
                         for (const std::string &ev : f.enum_values) {
                             push_candidate(items, seen, dc.token_prefix, ev, ev, "enum", arch->name + "." + f.name, f.doc, "", "ENUM", arch->tone, 140);
@@ -699,7 +826,17 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
                 }
             }
         }
-        if (active_struct_id >= 0) {
+        if (in_ss_block && dc.block_stack.size() >= 2) {
+        push_candidate(items, seen, dc.token_prefix, "object", "object = \"\";", "field",
+                       "idSSObject class name", "DOOM 2016 compiled C++ SuperScript object class.",
+                       "", "SSOBJ", "violet", 220);
+        push_candidate(items, seen, dc.token_prefix, "num", "num = 1;", "field",
+                       "int (idList count)", "Number of superScriptObjects entries.", "", "LIST", "gold", 180);
+        push_candidate(items, seen, dc.token_prefix, "item[0]", "item[0] = {\n    object = \"\";\n}", "block",
+                       "SuperScript slot 0", "Attach an idSSObject entry.", "", "LIST", "gold", 175);
+    }
+
+    if (active_struct_id >= 0) {
             CiStructFieldView fv;
             if (rtti_lookup_struct_field(active_struct_id, dc.lhs_key, fv)) {
                 if (fv.kind == CI_FK_BOOL) {
@@ -805,6 +942,16 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
         push_candidate(items, seen, dc.token_prefix, "edit", "edit = {\n    \n}", "block",
                        root_struct_id >= 0 ? rtti_struct_name(root_struct_id) : "idDeclTypeInfo",
                        "DOOM 2016 reflected C++ fields block.", "", "RTTI", "violet", 175);
+    }
+
+    if (in_ss_block && dc.block_stack.size() >= 2) {
+        push_candidate(items, seen, dc.token_prefix, "object", "object = \"\";", "field",
+                       "idSSObject class name", "DOOM 2016 compiled C++ SuperScript object class.",
+                       "", "SSOBJ", "violet", 220);
+        push_candidate(items, seen, dc.token_prefix, "num", "num = 1;", "field",
+                       "int (idList count)", "Number of superScriptObjects entries.", "", "LIST", "gold", 180);
+        push_candidate(items, seen, dc.token_prefix, "item[0]", "item[0] = {\n    object = \"\";\n}", "block",
+                       "SuperScript slot 0", "Attach an idSSObject entry.", "", "LIST", "gold", 175);
     }
 
     if (active_struct_id >= 0) {
@@ -936,6 +1083,10 @@ static char *complete_lua(df_code_intel_ctx_t *ctx, const char *buffer_text,
     if (in_q) {
         std::string q_prefix = lp.substr(q_pos + 1);
         int rep_col1 = (int)(q_pos + 2);
+        if (ci_starts_with(q_prefix, "#")) {
+            add_lang_string_completions(ctx, q_prefix, items, seen);
+            return serialize_completions(q_prefix, rep_col1, cp.col_1based, items, max_items);
+        }
         std::string before_q = ci_trim(lp.substr(0, q_pos));
         if (before_q.find("require") != std::string::npos) {
             for (const CiLuaKit &kt : gs.lua_kits) {
@@ -1300,18 +1451,65 @@ static char *complete_map(df_code_intel_ctx_t *ctx, const char *buffer_text,
     return serialize_completions(pfx, rep_col1, cp.col_1based, items, max_items);
 }
 
+static char *complete_vmtr(df_code_intel_ctx_t *ctx, const CursorPos &cp, int max_items)
+{
+    std::vector<CompItem> items;
+    std::unordered_set<std::string> seen;
+    const std::string &lp = cp.line_prefix;
+
+    int quotes = 0;
+    size_t last_q = 0;
+    for (size_t i = 0; i < lp.size(); i++) {
+        if (lp[i] == '"') { quotes++; last_q = i; }
+    }
+    if (quotes % 2 == 1) {
+        std::string pfx = lp.substr(last_q + 1);
+        add_asset_path_completions(ctx, "textures/", pfx, items, seen);
+        add_asset_path_completions(ctx, "materials/", pfx, items, seen);
+        return serialize_completions(pfx, (int)(last_q + 2), cp.col_1based, items, max_items);
+    }
+
+    size_t ts = lp.size();
+    while (ts > 0 && is_ident_ch(lp[ts - 1])) ts--;
+    std::string pfx = lp.substr(ts);
+    int rep_col1 = (int)(ts + 1);
+
+    static const struct { const char *kw; const char *ins; const char *det; const char *doc; } k_vmtr_kw[] = {
+        { "virtualtexture", "virtualtexture \"\"", "mega2 virtual texture", "Target .mega2 virtual texture page table." },
+        { "material",       "material {\n    \n}", "VMTR surface block",   "Virtual material surface mapping block." },
+        { "page",           "page 0",              "int",                  "Mega2 virtual texture page index." },
+        { "scale",          "scale { 1, 1 }",      "vec2",                 "UV virtual page scale { u, v }." },
+        { "offset",         "offset { 0, 0 }",     "vec2",                 "UV virtual page offset { u, v }." },
+        { "albedo",         "albedo \"\"",         "Tex2D",                "Base color albedo layer source image." },
+        { "normal",         "normal \"\"",         "Tex2D",                "Tangent-space normal layer source image." },
+        { "specular",       "specular \"\"",       "Tex2D",                "Specular reflectance layer source image." },
+        { "smoothness",     "smoothness \"\"",     "Tex2D / scalar",       "Smoothness layer source image or scalar." }
+    };
+    for (const auto &k : k_vmtr_kw) {
+        push_candidate(items, seen, pfx, k.kw, k.ins, "keyword", k.det, k.doc, "", "VMTR", "violet", 160);
+    }
+    return serialize_completions(pfx, rep_col1, cp.col_1based, items, max_items);
+}
+
 static char *complete_json(df_code_intel_ctx_t *ctx, const std::string &rel_path,
-                           const char *buffer_text, const CursorPos &cp, int max_items)
+                           const char *buffer_text, const CursorPos &cp,
+                           const char *active_rig_rel_opt, int max_items)
 {
     (void)buffer_text;
     const GlobalSchema &gs = global_schema();
     std::vector<CompItem> items;
     std::unordered_set<std::string> seen;
 
+    std::string rel_low = ci_lower(ci_to_forward(rel_path));
     std::string fn = ci_file_name_low(rel_path);
+    std::string ext = ci_file_ext_low(rel_path);
+    std::string target_schema = fn;
+    if (ext == ".md6rig") target_schema = "md6rig";
+    else if (ci_starts_with(rel_low, "fonts/") && ext == ".json") target_schema = "font.json";
+
     const CiJsonSchema *matched = nullptr;
     for (const auto &js : gs.json_schemas) {
-        if (ci_lower(js.name) == fn) { matched = &js; break; }
+        if (ci_lower(js.name) == target_schema) { matched = &js; break; }
     }
 
     const std::string &lp = cp.line_prefix;
@@ -1323,9 +1521,40 @@ static char *complete_json(df_code_intel_ctx_t *ctx, const std::string &rel_path
     bool in_q = (quotes % 2 == 1);
     std::string pfx = in_q ? lp.substr(last_q + 1) : "";
     int rep_col1 = in_q ? (int)(last_q + 2) : cp.col_1based;
-    bool after_colon = (lp.substr(0, in_q ? last_q : lp.size()).find(':') != std::string::npos);
+    std::string before_val = lp.substr(0, in_q ? last_q : lp.size());
+    size_t colon_pos = before_val.rfind(':');
+    bool after_colon = (colon_pos != std::string::npos);
 
     if (after_colon && in_q) {
+        if (ci_starts_with(pfx, "#")) {
+            add_lang_string_completions(ctx, pfx, items, seen);
+            return serialize_completions(pfx, rep_col1, cp.col_1based, items, max_items);
+        }
+        /* Extract JSON property key before ':' */
+        std::string key_part = before_val.substr(0, colon_pos);
+        size_t kq2 = key_part.rfind('"');
+        size_t kq1 = (kq2 != std::string::npos && kq2 > 0) ? key_part.rfind('"', kq2 - 1) : std::string::npos;
+        std::string jkey = (kq1 != std::string::npos && kq2 != std::string::npos)
+                         ? ci_lower(key_part.substr(kq1 + 1, kq2 - kq1 - 1))
+                         : std::string();
+        if (ext == ".md6rig" && (jkey == "joint" || jkey == "parentjoint")) {
+            std::string rig_target = (active_rig_rel_opt && active_rig_rel_opt[0])
+                                   ? std::string(active_rig_rel_opt)
+                                   : find_fallback_mod_rig_path(ctx);
+            RigSymbolSet rig;
+            if (!rig_target.empty() && ci_extract_rig_symbols(ctx, rig_target, rig) && rig.ok) {
+                for (const auto &jt : rig.joints) {
+                    std::string det = "bone #" + std::to_string(jt.index) +
+                                      (jt.parent_name.empty() ? " (root)" : (" (parent: " + jt.parent_name + ")"));
+                    push_candidate(items, seen, pfx, jt.name, jt.name, "joint",
+                                   det, "MD6 skeleton joint in " + rig.skel_path,
+                                   "", "JOINT", "green", 210);
+                }
+                if (!items.empty()) {
+                    return serialize_completions(pfx, rep_col1, cp.col_1based, items, max_items);
+                }
+            }
+        }
         add_asset_path_completions(ctx, "", pfx, items, seen);
         return serialize_completions(pfx, rep_col1, cp.col_1based, items, max_items);
     }
@@ -1438,25 +1667,40 @@ extern "C" char *df_code_intel_bootstrap_json(df_code_intel_ctx_t *ctx)
     df_jbuf_printf(&b, ",\"rttiStructCount\":%d,\"rttiFieldCount\":%d,\"rttiEnumCount\":%d,\"rttiEnumValueCount\":%d",
                    dfci::rtti_struct_count(), dfci::rtti_field_count(),
                    dfci::rtti_enum_count(), dfci::rtti_enum_value_count());
-    df_jbuf_printf(&b, ",\"customGrammarCount\":%zu,\"archetypeCount\":%zu",
-                   gs.custom_grammars.size(), gs.archetypes.size());
+    df_jbuf_printf(&b, ",\"customGrammarCount\":%zu,\"archetypeCount\":%zu,\"superScriptClassCount\":%zu",
+                   gs.custom_grammars.size(), gs.archetypes.size(), gs.superscript_classes.size());
     df_jbuf_raw(&b, ",\"luaSource\":"); df_jbuf_str(&b, gs.lua_source.c_str());
     df_jbuf_printf(&b, ",\"luaApiFileCount\":%d,\"luaExplicitApiRows\":%d,\"luaCallableCount\":%d,\"handleKindCount\":%zu,\"kitCount\":%zu",
                    gs.lua_api_file_count, gs.lua_explicit_api_rows, gs.lua_expanded_callable_count,
                    gs.lua_kinds.size(), gs.lua_kits.size());
 
-    /* Archetypes */
+    /* Complete Archetypes Catalog for zero-duplication JS hydration */
     df_jbuf_raw(&b, ",\"archetypes\":[");
     for (size_t i = 0; i < gs.archetypes.size(); i++) {
         const auto &a = gs.archetypes[i];
         if (i) df_jbuf_raw(&b, ",");
-        df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, a.name.c_str());
+        df_jbuf_raw(&b, "{\"id\":"); df_jbuf_str(&b, a.name.c_str());
+        df_jbuf_raw(&b, ",\"name\":"); df_jbuf_str(&b, a.name.c_str());
         df_jbuf_raw(&b, ",\"tier\":"); df_jbuf_str(&b, a.tier.c_str());
+        df_jbuf_raw(&b, ",\"folderHint\":"); df_jbuf_str(&b, a.folder_hint.c_str());
         df_jbuf_raw(&b, ",\"folder\":"); df_jbuf_str(&b, a.folder_hint.c_str());
         df_jbuf_raw(&b, ",\"loweredClass\":"); df_jbuf_str(&b, a.lowered_class.c_str());
+        df_jbuf_raw(&b, ",\"baseDecl\":"); df_jbuf_str(&b, a.base_decl.c_str());
         df_jbuf_raw(&b, ",\"tone\":"); df_jbuf_str(&b, a.tone.c_str());
         df_jbuf_raw(&b, ",\"icon\":"); df_jbuf_str(&b, a.icon.c_str());
-        df_jbuf_raw(&b, "}");
+        df_jbuf_raw(&b, ",\"doc\":"); df_jbuf_str(&b, a.doc.c_str());
+        df_jbuf_raw(&b, ",\"snippet\":"); df_jbuf_str(&b, a.snippet.c_str());
+        df_jbuf_raw(&b, ",\"keys\":[");
+        for (size_t fi = 0; fi < a.fields.size(); fi++) {
+            if (fi) df_jbuf_raw(&b, ",");
+            df_jbuf_str(&b, a.fields[fi].name.c_str());
+        }
+        df_jbuf_raw(&b, "],\"subBlocks\":[");
+        for (size_t si = 0; si < a.sub_blocks.size(); si++) {
+            if (si) df_jbuf_raw(&b, ",");
+            df_jbuf_str(&b, a.sub_blocks[si].name.c_str());
+        }
+        df_jbuf_raw(&b, "]}");
     }
     df_jbuf_raw(&b, "]");
 
@@ -1697,8 +1941,21 @@ extern "C" char *df_code_intel_complete_json(df_code_intel_ctx_t *ctx,
     if (ext == ".map") {
         return dfci::complete_map(ctx, buf, cp, max_items);
     }
-    if (ext == ".json") {
-        return dfci::complete_json(ctx, rel, buf, cp, max_items);
+    if (ext == ".json" || ext == ".md6rig") {
+        return dfci::complete_json(ctx, rel, buf, cp, active_rig_rel_opt, max_items);
+    }
+    if (ext == ".vmtr") {
+        return dfci::complete_vmtr(ctx, cp, max_items);
+    }
+    if (ext == ".lang") {
+        std::vector<dfci::CompItem> items;
+        std::unordered_set<std::string> seen;
+        const std::string &lp = cp.line_prefix;
+        size_t q = lp.rfind('"');
+        std::string pfx = (q != std::string::npos) ? lp.substr(q + 1) : "";
+        int rep = (q != std::string::npos) ? (int)(q + 2) : cp.col_1based;
+        dfci::add_lang_string_completions(ctx, pfx, items, seen);
+        return dfci::serialize_completions(pfx, rep, cp.col_1based, items, max_items);
     }
     return dfci::complete_decl(ctx, rel, buf, cp, active_rig_rel_opt, max_items);
 }
@@ -1820,6 +2077,34 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
     size_t col0 = (size_t)(cp.col_1based - 1);
     if (col0 > ln.size()) col0 = ln.size();
 
+    /* 0. Fast .fga 3D fluid vector-field grid hover readout */
+    if (ext == ".fga") {
+        int rx = 0, ry = 0, rz = 0;
+        double minx = 0, miny = 0, minz = 0, maxx = 0, maxy = 0, maxz = 0;
+        const char *p = buf;
+        const char *nl1 = std::strchr(p, '\n');
+        if (sscanf_s(p, " %d , %d , %d", &rx, &ry, &rz) == 3 && rx > 0 && ry > 0 && rz > 0 && nl1) {
+            const char *p2 = nl1 + 1;
+            const char *nl2 = std::strchr(p2, '\n');
+            sscanf_s(p2, " %lf , %lf , %lf", &minx, &miny, &minz);
+            if (nl2) sscanf_s(nl2 + 1, " %lf , %lf , %lf", &maxx, &maxy, &maxz);
+            long long voxels = (long long)rx * (long long)ry * (long long)rz;
+            char title[128], sub[160], body[320];
+            std::snprintf(title, sizeof(title), "idVectorFieldResource (%d x %d x %d)", rx, ry, rz);
+            std::snprintf(sub, sizeof(sub), "%lld voxels (%lld float values)", voxels, voxels * 3LL);
+            std::snprintf(body, sizeof(body),
+                          "DOOM 2016 GPU particle turbulence 3D vector field (.fga). Grid resolution: %d x %d x %d (%lld voxels). AABB: (%.2f, %.2f, %.2f) .. (%.2f, %.2f, %.2f).",
+                          rx, ry, rz, voxels, minx, miny, minz, maxx, maxy, maxz);
+            df_jbuf_t b;
+            df_jbuf_init(&b);
+            df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":"); df_jbuf_str(&b, title);
+            df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, sub);
+            df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":"); df_jbuf_str(&b, body);
+            df_jbuf_raw(&b, "}");
+            return b.p;
+        }
+    }
+
     /* 1. Check if pointer dwells inside a quoted string `"..."` (Asset / Rig / Require hover) */
     bool in_q = false;
     size_t q_start = 0, q_end = 0;
@@ -1844,6 +2129,49 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
 
     if (in_q) {
         std::string quoted = dfci::ci_to_forward(ln.substr(q_start, q_end - q_start));
+        /* Check #str_* localized string key */
+        if (dfci::ci_starts_with_ci(quoted, "#str_")) {
+            std::string qlow = dfci::ci_lower(quoted);
+            if (ctx) {
+                std::shared_lock<std::shared_mutex> lk(ctx->mu);
+                auto mit = ctx->mod_string_by_low.find(qlow);
+                if (mit != ctx->mod_string_by_low.end()) {
+                    const auto &se = ctx->mod_strings[mit->second];
+                    df_jbuf_t b;
+                    df_jbuf_init(&b);
+                    df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":"); df_jbuf_str(&b, se.key.c_str());
+                    df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, ("Mod String (" + se.rel_path + ")").c_str());
+                    df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":"); df_jbuf_str(&b, ("\"" + se.value + "\"").c_str());
+                    df_jbuf_raw(&b, "}");
+                    return b.p;
+                }
+            }
+            auto sit = gs.builtin_snap_string_by_low.find(qlow);
+            if (sit != gs.builtin_snap_string_by_low.end()) {
+                const auto &se = gs.builtin_snap_strings[sit->second];
+                df_jbuf_t b;
+                df_jbuf_init(&b);
+                df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":"); df_jbuf_str(&b, se.key.c_str());
+                df_jbuf_raw(&b, ",\"subtitle\":\"DOOM 2016 SnapMap Localization Key\",\"realm\":\"\",\"body\":");
+                df_jbuf_str(&b, se.value.c_str());
+                df_jbuf_raw(&b, "}");
+                return b.p;
+            }
+        }
+
+        /* Check DOOM 2016 SuperScript idSSObject class */
+        if (const dfci::CiSuperScriptClass *ss = dfci::find_superscript_class(quoted)) {
+            df_jbuf_t b;
+            df_jbuf_init(&b);
+            df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":");
+            df_jbuf_str(&b, ("idSSObject: " + ss->name).c_str());
+            std::string sub = ss->category + " | " + std::to_string(ss->size_bytes) + " bytes | superscriptx64.dll";
+            df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, sub.c_str());
+            df_jbuf_raw(&b, ",\"realm\":\"SERVER\",\"body\":"); df_jbuf_str(&b, ss->doc.c_str());
+            df_jbuf_raw(&b, "}");
+            return b.p;
+        }
+
         /* Check if it's a Lua SDK kit name inside `require("...")` */
         auto kit_it = gs.lua_kit_by_low.find(dfci::ci_lower(quoted));
         if (ext == ".lua" && kit_it != gs.lua_kit_by_low.end()) {
@@ -2021,26 +2349,70 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
 
     if (!dc.top_archetype.empty() && !in_edit) {
         if (const dfci::CiArchetype *arch = dfci::find_archetype(dc.top_archetype)) {
-            for (const auto &f : arch->fields) {
-                if (_stricmp(f.name.c_str(), word.c_str()) == 0) {
+            /* Check stand-in value hover on `standin <key>` */
+            if (_stricmp(dc.lhs_key.c_str(), "standin") == 0) {
+                if (const dfci::CiEnemyStandinInfo *st = dfci::find_enemy_standin(word)) {
+                    char body[384];
+                    std::snprintf(body, sizeof(body),
+                                  "Stock DOOM 2016 stand-in '%s': inherits `%s`, behavior `%s`, threat `%s` (%d mappings), default height %.1f u, FOV %.1f deg, chainsaw overheat %d ms.",
+                                  st->key.c_str(), st->inherit_def.c_str(), st->behavior.c_str(), st->threat.c_str(),
+                                  st->mappings, st->default_height, st->default_fov, st->chainsaw_overheat_ms);
                     df_jbuf_t b;
                     df_jbuf_init(&b);
                     df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":");
-                    df_jbuf_str(&b, (arch->name + "." + f.name + " : " + f.val_type).c_str());
-                    std::string sub = f.default_val.empty() ? ("Archetype: " + arch->name)
-                                                            : ("Default: " + f.default_val + " | Archetype: " + arch->name);
-                    df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, sub.c_str());
-                    df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":"); df_jbuf_str(&b, f.doc.c_str());
+                    df_jbuf_str(&b, ("standin " + st->key).c_str());
+                    df_jbuf_raw(&b, ",\"subtitle\":");
+                    df_jbuf_str(&b, ("Inherits: " + st->inherit_def).c_str());
+                    df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":");
+                    df_jbuf_str(&b, body);
                     df_jbuf_raw(&b, "}");
                     return b.p;
                 }
+            }
+
+            const dfci::CiArchetypeField *hit_f = nullptr;
+            if (dc.block_stack.size() >= 2) {
+                std::string inner_b = dfci::ci_lower(dc.block_stack.back());
+                for (const auto &sb : arch->sub_blocks) {
+                    if (dfci::ci_lower(sb.name) == inner_b) {
+                        for (const auto &sf : sb.fields) {
+                            if (_stricmp(sf.name.c_str(), word.c_str()) == 0) { hit_f = &sf; break; }
+                        }
+                        break;
+                    }
+                }
+            }
+            if (!hit_f) {
+                for (const auto &f : arch->fields) {
+                    if (_stricmp(f.name.c_str(), word.c_str()) == 0) { hit_f = &f; break; }
+                }
+            }
+            if (hit_f) {
+                const auto &f = *hit_f;
+                df_jbuf_t b;
+                df_jbuf_init(&b);
+                df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":");
+                df_jbuf_str(&b, (arch->name + "." + f.name + " : " + f.val_type).c_str());
+                std::string sub = f.default_val.empty() ? ("Archetype: " + arch->name)
+                                                        : ("Default: " + f.default_val + " | Archetype: " + arch->name);
+                if (!f.lowered_decl_path.empty()) {
+                    sub += " | Lowers to: edit." + f.lowered_decl_path;
+                }
+                std::string body = f.doc;
+                if (!f.lowered_decl_path.empty() && body.find("Lowers to:") == std::string::npos) {
+                    body += " Lowers to: edit." + f.lowered_decl_path + ".";
+                }
+                df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, sub.c_str());
+                df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":"); df_jbuf_str(&b, body.c_str());
+                df_jbuf_raw(&b, "}");
+                return b.p;
             }
         }
     }
 
     /* Check C++ RTTI struct field */
     const dfci::CiDeclType *file_dt = nullptr;
-    int root_sid = dfci::resolve_root_rtti_struct_for_decl(gs, rel, dc, &file_dt);
+    int root_sid = dfci::resolve_root_rtti_struct_for_decl(ctx, gs, rel, dc, &file_dt);
     int active_sid = dfci::resolve_nested_rtti_struct(root_sid, dc.block_stack);
     if (active_sid >= 0) {
         dfci::CiStructFieldView fv;

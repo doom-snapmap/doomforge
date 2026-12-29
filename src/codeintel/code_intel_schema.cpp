@@ -19,9 +19,15 @@
 #include <cstdlib>
 #include <cstring>
 
+extern "C" {
+#include "sdk_archetypes.h"
+#include "../common/snapmap_decl_catalog.gen.inc"
+}
+
 namespace dfci {
 
 #include "decl_schema_263.inc"
+#include "superscript_catalog.inc"
 
 static constexpr int kNumStrings     = (int)(sizeof(k_ci_strings) / sizeof(k_ci_strings[0]));
 static constexpr int kNumStructs     = (int)(sizeof(k_ci_structs) / sizeof(k_ci_structs[0]));
@@ -132,6 +138,36 @@ std::string ci_strip_ext(const std::string &path)
         return f.substr(0, dot);
     }
     return f;
+}
+
+const char *ci_native_decl_type_for_ext(const std::string &ext_low)
+{
+    if (ext_low == ".ebolt")  return "ebolt";
+    if (ext_low == ".flare")  return "flare";
+    if (ext_low == ".ribbon") return "ribbon";
+    if (ext_low == ".vo")     return "voiceover";
+    if (ext_low == ".walkik") return "walkik";
+    if (ext_low == ".def")    return "entitydef";
+    if (ext_low == ".m2")     return "material";
+    if (ext_low == ".af")     return "articulatedfigure";
+    if (ext_low == ".aweb")   return "animweb";
+    if (ext_low == ".md6def") return "md6def";
+    if (ext_low == ".prt")    return "particle";
+    if (ext_low == ".fx")     return "fx";
+    if (ext_low == ".env")    return "env";
+    if (ext_low == ".cloth")  return "cloth";
+    if (ext_low == ".break")  return "breakable";
+    if (ext_low == ".skin")   return "skins";
+    if (ext_low == ".sndshd") return "sound";
+    if (ext_low == ".vset")   return "visemeset";
+    if (ext_low == ".tdef")   return "";
+    return nullptr;
+}
+
+bool ci_is_decl_like_ext(const std::string &ext_low)
+{
+    if (ext_low == ".decl") return true;
+    return ci_native_decl_type_for_ext(ext_low) != nullptr;
 }
 
 bool ci_read_file_bytes(const std::string &abs_path, std::vector<uint8_t> &out)
@@ -355,30 +391,6 @@ static CiArchetypeField fld(const char *name, const char *vtype, const char *def
     return f;
 }
 
-static std::vector<std::string> status_effect_18_classes()
-{
-    return {
-        "idStatusEffect",
-        "idStatusEffect_Haste",
-        "idStatusEffect_BonusDamage",
-        "idStatusEffect_Regeneration",
-        "idStatusEffect_Invulnerability",
-        "idStatusEffect_InvisibilityCoop",
-        "idStatusEffect_InvisibilityMP",
-        "idStatusEffect_Invisibility",
-        "idStatusEffect_Berzerk",
-        "idStatusEffect_Juggernaut",
-        "idStatusEffect_EnvironmentSuit",
-        "idStatusEffect_MagneticShield",
-        "idStatusEffect_SlowMotion",
-        "idStatusEffect_ChargeAttack",
-        "idStatusEffect_GroundPound",
-        "idStatusEffect_SpecialWeapon",
-        "idStatusEffect_CarryingObject",
-        "idStatusEffect_GameChallengeEvent"
-    };
-}
-
 static void populate_custom_grammars(GlobalSchema &gs)
 {
     auto add_cg = [&](uint8_t id, const char *name, const char *folder, const char *doc,
@@ -460,36 +472,140 @@ static void populate_custom_grammars(GlobalSchema &gs)
                }}
            });
 
-    /* 3. articulatedFigure */
+    /* 3. articulatedFigure (idDeclAF -- all 8 native sub-parsers + 7 body shape primitives) */
     add_cg(CI_CG_ARTICULATED_FIGURE, "articulatedFigure", "decls/articulatedfigure/",
-           "DOOM 2016 idDeclAF ragdoll bodies and physics joint constraints.",
+           "DOOM 2016 idDeclAF custom ragdoll physics: settings, 7 body shape primitives, and 6 joint constraint solvers.",
            {
                fld("settings", "block", "", "Global ragdoll simulation settings."),
-               fld("body", "block", "", "Rigid physics body bound to a skeleton joint."),
-               fld("constraint", "block", "", "Joint constraint (ballAndSocket, universal, hinge, slider).")
+               fld("body", "block", "", "Rigid physics body bound to a skeleton joint (forbids \"origin\" and \"world\")."),
+               fld("fixed", "block", "", "Rigid weld constraint locking body1 and body2."),
+               fld("ballAndSocketJoint", "block", "", "3-DOF ball-and-socket cone/pyramid ragdoll joint constraint."),
+               fld("universalJoint", "block", "", "2-shaft universal ragdoll joint constraint."),
+               fld("hinge", "block", "", "1-DOF hinge constraint (align axis with child bind-pose local Y)."),
+               fld("slider", "block", "", "1-DOF prismatic slider constraint."),
+               fld("spring", "block", "", "Damped spring-distance constraint between two bodies."),
+               fld("constraint", "block", "", "Legacy constraint block alias.")
            },
            {
-               { "settings", false, "Global AF ragdoll settings.", {
-                   fld("model", "asset", "", "Target md6Def path.", true, "meshes/"),
-                   fld("skin", "asset", "", "Optional skin remap.", false, "decls/skins/"),
-                   fld("totalMass", "number", "80", "Total ragdoll mass in kg."),
-                   fld("selfCollision", "bool", "true", "Enable inter-body collision.")
+               { "settings", false, "Global idDeclAF ragdoll settings.", {
+                   fld("model", "asset", "", "Target md6Def declaration.", true, "meshes/"),
+                   fld("clipMaterial", "asset", "", "Collision surface material.", false, "materials/"),
+                   fld("defaultBouncyness", "number", "0.0", "Default body restitution."),
+                   fld("defaultLinearFriction", "number", "0.05", "Default linear velocity damping."),
+                   fld("defaultAngularFriction", "number", "0.05", "Default angular velocity damping."),
+                   fld("defaultContactFriction", "number", "0.8", "Default surface contact friction."),
+                   fld("defaultConstraintFriction", "number", "0.5", "Default joint constraint friction."),
+                   fld("suspendSpeed", "string", "", "Linear/angular sleep velocity thresholds."),
+                   fld("noMoveTime", "number", "1.0", "Seconds below threshold before ragdoll sleeps."),
+                   fld("noMoveTranslation", "number", "1.0", "Translation sleep epsilon."),
+                   fld("noMoveRotation", "number", "1.0", "Rotation sleep epsilon."),
+                   fld("minMoveTime", "number", "0.5", "Minimum active simulation time (s)."),
+                   fld("maxMoveTime", "number", "10.0", "Maximum simulation time before forced rest (s)."),
+                   fld("contents", "string", "corpse", "Collision contents mask."),
+                   fld("clipMask", "string", "solid", "Collision query clipMask (omit corpse on stock-parity demons)."),
+                   fld("selfCollision", "bool", "true", "Enable inter-body self-collision."),
+                   fld("solverConstants", "string", "", "LCP solver stiffness/ERP tuning constants."),
+                   fld("syncSolverConstants", "string", "", "Synced interaction solver constants.")
                }},
-               { "body", true, "Ragdoll physics body.", {
-                   fld("joint", "string", "origin", "Bound skeleton joint.", true, "joint"),
-                   fld("mod", "enum", "orientation", "Joint transform coupling.", false, "", {"orientation", "both"}),
-                   fld("density", "number", "0.2", "Body density."),
-                   fld("friction", "number", "0.8", "Contact friction."),
-                   fld("contactMotorDirection", "vec3", "0 0 0", "Contact motor vector.")
+               { "body", true, "idDeclAF_Body rigid body (7 shape primitives: box, octahedron, dodecahedron, cylinder, cone, bone, custom).", {
+                   fld("joint", "string", "", "Bound MD6 skeleton joint name (auto-lowercased).", true, "joint"),
+                   fld("model", "enum", "dodecahedron", "Body collision shape primitive.", true, "",
+                       {"box", "octahedron", "dodecahedron", "cylinder", "cone", "bone", "custom"}),
+                   fld("box", "string", "( -4 -4 -4 ), ( 4 4 4 )", "Shape type 1: axis-aligned box(v1, v2)."),
+                   fld("octahedron", "string", "( -4 -4 -4 ), ( 4 4 4 )", "Shape type 2: octahedron(v1, v2)."),
+                   fld("dodecahedron", "string", "( -4 -4 -4 ), ( 4 4 4 )", "Shape type 3: dodecahedron(v1, v2)."),
+                   fld("cylinder", "string", "( -4 -4 -8 ), ( 4 4 8 ), 6", "Shape type 4: cylinder(v1, v2, numSides)."),
+                   fld("cone", "string", "( -4 -4 -8 ), ( 4 4 8 ), 6", "Shape type 6: cone(v1, v2, numSides)."),
+                   fld("bone", "string", "joint( \"\" ), joint( \"\" ), 4.0", "Shape type 7: capsule bone(v1, v2, width)."),
+                   fld("custom", "asset", "", "Shape type 10: custom(\"<bcm_path>\", v1, v2) loading a .bcm hull.", false, "meshes/"),
+                   fld("mod", "enum", "orientation", "Skeleton joint transform modification mode.", false, "",
+                       {"orientation", "position", "both"}),
+                   fld("origin", "vec3", "( 0 0 0 )", "Body center origin or joint(\"...\")."),
+                   fld("angles", "vec3", "( 0 0 0 )", "Body pitch/yaw/roll orientation."),
+                   fld("density", "number", "0.2", "Mass density (> 0)."),
+                   fld("inertiaScale", "vec3", "", "Inertia tensor scale matrix/vector."),
+                   fld("linearFriction", "number", "0.05", "Linear damping override."),
+                   fld("angularFriction", "number", "0.05", "Angular damping override."),
+                   fld("contactFriction", "number", "0.8", "Surface contact friction override."),
+                   fld("contents", "string", "", "Per-body collision contents mask."),
+                   fld("clipMask", "string", "", "Per-body collision clipMask."),
+                   fld("selfCollision", "bool", "true", "Allow self-collision against sibling bodies."),
+                   fld("bouncyness", "number", "0.0", "Restitution bounce factor."),
+                   fld("noSyncCollide", "bool", "false", "Disable collision during sync animations."),
+                   fld("clearClipMaskInSolid", "bool", "false", "Clear clipMask if spawned intersecting solid."),
+                   fld("containedjoints", "string", "", "Wildcard list of child skeleton joints driven by this body."),
+                   fld("frictionDirection", "vec3", "", "Anisotropic contact friction direction."),
+                   fld("contactMotorDirection", "vec3", "", "Contact surface motor direction.")
                }},
-               { "constraint", true, "Ragdoll physics constraint.", {
+               { "fixed", true, "Fixed rigid weld constraint.", {
+                   fld("body1", "string", "", "Constrained child body name.", true),
+                   fld("body2", "string", "", "Parent reference body name.", true),
+                   fld("syncConstraint", "bool", "false", "Keep active during synced animations.")
+               }},
+               { "ballAndSocketJoint", true, "Ball-and-socket 3-DOF ragdoll joint constraint.", {
+                   fld("body1", "string", "", "Constrained child body name.", true),
+                   fld("body2", "string", "", "Parent reference body name.", true),
+                   fld("anchor", "string", "", "Anchor joint(\"...\") or vector.", true, "joint"),
+                   fld("shafts", "string", "", "Primary twist and limit shaft vectors."),
+                   fld("conelimit", "string", "", "Cone axis and half-angle limit."),
+                   fld("pyramidlimit", "string", "", "Pyramid angular limit planes."),
+                   fld("limitFudge", "number", "0.0", "Constraint limit softness."),
+                   fld("friction", "number", "0.5", "Internal joint friction."),
+                   fld("syncConstraint", "bool", "false", "Active during synced animations."),
+                   fld("minTwist", "number", "-30", "Minimum twist angle in degrees."),
+                   fld("maxTwist", "number", "30", "Maximum twist angle in degrees.")
+               }},
+               { "universalJoint", true, "Universal 2-shaft ragdoll joint constraint.", {
+                   fld("body1", "string", "", "Constrained child body name.", true),
+                   fld("body2", "string", "", "Parent reference body name.", true),
+                   fld("anchor", "string", "", "Anchor joint(\"...\") or vector.", true, "joint"),
+                   fld("shafts", "string", "", "Two orthogonal shaft axes."),
+                   fld("conelimit", "string", "", "Cone angular limit."),
+                   fld("pyramidlimit", "string", "", "Pyramid angular limit."),
+                   fld("limitFudge", "number", "0.0", "Constraint limit softness."),
+                   fld("friction", "number", "0.5", "Internal joint friction."),
+                   fld("syncConstraint", "bool", "false", "Active during synced animations."),
+                   fld("minTwist", "number", "-20", "Minimum twist angle in degrees."),
+                   fld("maxTwist", "number", "20", "Maximum twist angle in degrees.")
+               }},
+               { "hinge", true, "Hinge 1-DOF elbow/knee constraint (align axis with child local Y).", {
+                   fld("body1", "string", "", "Constrained child body name.", true),
+                   fld("body2", "string", "", "Parent reference body name.", true),
+                   fld("anchor", "string", "", "Hinge pivot joint(\"...\") or vector.", true, "joint"),
+                   fld("shafts", "string", "", "Hinge rotation axis (must align with child local Y)."),
+                   fld("limit", "string", "-5, 120, 0", "Min angle, max angle, and rest angle in degrees."),
+                   fld("limitFudge", "number", "0.0", "Hinge limit softness."),
+                   fld("friction", "number", "0.5", "Hinge rotational friction."),
+                   fld("syncConstraint", "bool", "false", "Active during synced animations."),
+                   fld("minTwist", "number", "0", "Minimum twist angle."),
+                   fld("maxTwist", "number", "0", "Maximum twist angle.")
+               }},
+               { "slider", true, "Prismatic 1-DOF linear slider constraint.", {
+                   fld("body1", "string", "", "Constrained child body name.", true),
+                   fld("body2", "string", "", "Parent reference body name.", true),
+                   fld("friction", "number", "0.5", "Linear slide friction."),
+                   fld("syncConstraint", "bool", "false", "Active during synced animations.")
+               }},
+               { "spring", true, "Damped spring constraint.", {
+                   fld("body1", "string", "", "First connected body name.", true),
+                   fld("body2", "string", "", "Second connected body name.", true),
+                   fld("anchor1", "string", "", "Attachment anchor on body1.", false, "joint"),
+                   fld("anchor2", "string", "", "Attachment anchor on body2.", false, "joint"),
+                   fld("friction", "number", "0.1", "Spring internal friction."),
+                   fld("stretch", "number", "50.0", "Extension spring stiffness."),
+                   fld("compress", "number", "50.0", "Compression spring stiffness."),
+                   fld("damping", "number", "2.0", "Velocity damping coefficient."),
+                   fld("restLength", "number", "16.0", "Equilibrium rest length."),
+                   fld("minLength", "number", "4.0", "Hard minimum compression length."),
+                   fld("maxLength", "number", "32.0", "Hard maximum extension length."),
+                   fld("syncConstraint", "bool", "false", "Active during synced animations.")
+               }},
+               { "constraint", true, "Legacy ragdoll constraint block.", {
                    fld("type", "enum", "ballAndSocketJoint", "Constraint kind.", false, "",
-                       {"ballAndSocketJoint", "universalJoint", "hinge", "slider", "spring"}),
+                       {"fixed", "ballAndSocketJoint", "universalJoint", "hinge", "slider", "spring"}),
                    fld("body1", "string", "", "First AF body name."),
                    fld("body2", "string", "", "Second AF body name."),
-                   fld("anchor", "string", "", "Anchor skeleton joint.", false, "joint"),
-                   fld("shaft", "vec3", "0 0 1", "Primary constraint axis."),
-                   fld("limit", "string", "cone", "Angular limit cone or pyramid.")
+                   fld("anchor", "string", "", "Anchor skeleton joint.", false, "joint")
                }}
            });
 
@@ -631,837 +747,295 @@ static void populate_custom_grammars(GlobalSchema &gs)
                fld("glyphs", "block", "", "Per-codepoint UV & advance metrics."),
                fld("kerning", "block", "", "Kerning pair adjustments.")
            });
+
+    /* 13. cloth (idDeclCloth) */
+    add_cg(CI_CG_CLOTH, "cloth", "decls/cloth/",
+           "DOOM 2016 idDeclCloth Verlet cape/tatter cloth simulation declaration (.cloth).",
+           {
+               fld("model", "asset", "", "Target md6Def skeletal rig.", true, "meshes/"),
+               fld("gravity", "vec3", "0 0 -380", "World gravity acceleration vector."),
+               fld("wind", "vec3", "0 0 0", "Ambient wind force vector."),
+               fld("damping", "number", "0.08", "Verlet velocity damping (0..1)."),
+               fld("iterations", "int", "4", "Distance/collision solver iterations per step."),
+               fld("selfCollision", "bool", "false", "Enable cloth particle self-collision."),
+               fld("collideWorld", "bool", "true", "Collide against world geometry."),
+               fld("chain", "block", "", "Simulated joint chain strand."),
+               fld("collisionSphere", "block", "", "Bone-attached collision sphere."),
+               fld("collisionCapsule", "block", "", "Bone-attached collision capsule."),
+               fld("edit", "block", "", "Reflected idDeclCloth edit block.")
+           },
+           {
+               { "chain", true, "Cloth Verlet bone chain.", {
+                   fld("anchorJoint", "string", "", "Pinned root skeleton joint.", true, "joint"),
+                   fld("joint", "string", "", "Simulated child joint.", false, "joint"),
+                   fld("radius", "number", "2.5", "Particle collision radius."),
+                   fld("stiffness", "number", "0.95", "Stretch constraint stiffness (0..1).")
+               }}
+           });
+
+    /* 14. particle (idDeclParticle) */
+    add_cg(CI_CG_PARTICLE, "particle", "decls/particle/",
+           "DOOM 2016 idDeclParticle multi-stage GPU/CPU particle declaration (.prt).",
+           {
+               fld("depthHack", "number", "0", "View-space depth sort offset."),
+               fld("boundsExpansion", "number", "32", "Culling AABB padding in DOOM units."),
+               fld("stage", "block", "", "Particle emitter stage block."),
+               fld("edit", "block", "", "Reflected idDeclParticle edit block.")
+           },
+           {
+               { "stage", false, "idParticleStage emitter block.", {
+                   fld("count", "int", "24", "Total particles emitted per cycle."),
+                   fld("material", "asset", "", "Particle sprite/flipbook material.", true, "materials/"),
+                   fld("time", "number", "1.5", "Particle lifetime in seconds."),
+                   fld("cycles", "number", "0", "Emission cycles (0 = infinite loop)."),
+                   fld("bunching", "number", "1.0", "Spawn bunching (0 = burst, 1 = even stream)."),
+                   fld("distribution", "enum", "sphere", "Spawn volume shape.", false, "", {"rect", "cylinder", "sphere", "model"}),
+                   fld("direction", "enum", "cone", "Initial velocity cone/outward mode.", false, "", {"cone", "outward", "up"}),
+                   fld("orientation", "enum", "view", "Quad billboard alignment.", false, "", {"view", "aimed", "x", "y", "z"}),
+                   fld("speed", "string", "60 to 140", "Speed envelope."),
+                   fld("size", "string", "8 to 24", "Quad size envelope."),
+                   fld("color", "vec4", "1 0.5 0.15 1", "Birth RGBA color."),
+                   fld("fadeColor", "vec4", "0 0 0 0", "Death RGBA color."),
+                   fld("fadeIn", "number", "0.1", "Fade-in fraction (0..1)."),
+                   fld("fadeOut", "number", "0.6", "Fade-out fraction (0..1)."),
+                   fld("gravity", "number", "0", "World/local gravity acceleration."),
+                   fld("vectorField", "asset", "", "3D ASCII .fga fluid turbulence vector field.", false, "fga/")
+               }}
+           });
+
+    /* 15. fx (idDeclFX) */
+    add_cg(CI_CG_FX, "fx", "decls/fx/",
+           "DOOM 2016 idDeclFX multi-event visual/audio/renderParm effect declaration (.fx).",
+           {
+               fld("bindToJoint", "string", "", "Default attachment skeleton joint.", false, "joint"),
+               fld("event", "block", "", "Native custom-lexer FX event stage."),
+               fld("editEvents", "block", "", "Indexed FX event list."),
+               fld("edit", "block", "", "Reflected idDeclFX edit block.")
+           },
+           {
+               { "event", false, "idFXSingleAction event stage.", {
+                   fld("name", "string", "", "Event identifier."),
+                   fld("type", "enum", "FX_PARTICLE", "FX action kind.", false, "",
+                       {"FX_PARTICLE", "FX_SOUND", "FX_LIGHT", "FX_DECAL", "FX_MODEL", "FX_FLARE", "FX_RIBBON", "FX_VIEWSHAKE", "FX_RENDERPARM", "FX_ENV_CHANGE"}),
+                   fld("delay", "number", "0", "Start delay in seconds."),
+                   fld("duration", "number", "1.0", "Active duration in seconds."),
+                   fld("looping", "bool", "false", "Loop while startCondition holds."),
+                   fld("fadeInTime", "number", "0", "Ramp-in seconds."),
+                   fld("fadeOutTime", "number", "0.25", "Ramp-out seconds."),
+                   fld("particle", "asset", "", "Particle decl path.", false, "decls/particle/"),
+                   fld("sound", "asset", "", "Sound shader path.", false, "sounds/"),
+                   fld("tag", "string", "", "Attachment tag/joint.", false, "joint")
+               }}
+           });
+
+    /* 16. env (idDeclEnv) */
+    add_cg(CI_CG_ENV, "env", "decls/env/",
+           "DOOM 2016 idDeclEnv atmosphere, fog, exposure, bloom, and grading renderParm table (.env).",
+           {
+               fld("inherit", "block", "", "Parent environment decl block (`inherit { default }`)."),
+               fld("renderParms", "block", "", "Environment renderParm overrides."),
+               fld("envBlendTime", "number", "1.2", "Zone cross-fade duration in seconds."),
+               fld("fogColor", "vec3", "0.1 0.1 0.12", "Atmosphere fog linear RGB."),
+               fld("fogDensity", "number", "0.0005", "Exponential fog density."),
+               fld("fogStart", "number", "128", "Fog start distance."),
+               fld("fogEnd", "number", "4096", "Fog end distance."),
+               fld("autoExposureMin", "number", "1.0", "Minimum eye adaptation stop."),
+               fld("autoExposureMax", "number", "8.0", "Maximum eye adaptation stop."),
+               fld("colorCorrectionMasterSaturation", "number", "1.0", "Master color saturation."),
+               fld("colorCorrectionMasterColor", "vec3", "1 1 1", "Master color grading tint."),
+               fld("colorCorrectionMasterGain", "number", "1.0", "Master brightness gain."),
+               fld("vignetteScale", "number", "0.2", "Screen-edge vignette intensity."),
+               fld("filmGrain", "number", "0.05", "Film grain strength."),
+               fld("chromaticAberrationScale", "number", "0.02", "Fringe scale."),
+               fld("edit", "block", "", "Reflected idDeclEnv edit block.")
+           },
+           { rp_sub });
+}
+
+static std::string normalize_gen_asset_ns(const char *raw_ns)
+{
+    if (!raw_ns || !raw_ns[0]) return std::string();
+    std::string ns = raw_ns;
+    if (ns == "joint" || ns == "clip" || ns.back() == '/') return ns;
+    if (ns == "material")      return "materials/";
+    if (ns == "image")         return "textures/";
+    if (ns == "md6" || ns == "model" || ns == "cm") return "meshes/";
+    if (ns == "anim")          return "animations/";
+    if (ns == "sound")         return "sounds/";
+    if (ns == "fx")            return "effects/";
+    if (ns == "env")           return "environments/";
+    if (ns == "entitydef")     return "entities/";
+    if (ns == "lua")           return "scripts/";
+    if (ns == "swf")           return "swf/";
+    if (ns == "decl")          return "decls/";
+    return "decls/" + ns + "/";
+}
+
+static void split_semicolon_csv(const char *csv, std::vector<std::string> &out)
+{
+    out.clear();
+    if (!csv || !csv[0]) return;
+    const char *p = csv;
+    while (*p) {
+        const char *semi = std::strchr(p, ';');
+        size_t n = semi ? (size_t)(semi - p) : std::strlen(p);
+        if (n > 0) out.emplace_back(p, n);
+        if (!semi) break;
+        p = semi + 1;
+    }
 }
 
 static void populate_archetypes(GlobalSchema &gs)
 {
-    auto add_arch = [&](const char *name, const char *tier, const char *folder, const char *cls,
-                        const char *tone, const char *icon, const char *doc, const char *snippet,
-                        std::vector<CiArchetypeField> fields,
-                        std::vector<CiArchetypeSubBlock> subs = {}) {
-        /* Every entity/Rule-46 archetype also permits an `edit { ... }` C++ escape-hatch block */
-        bool has_edit = false;
-        for (const auto &f : fields) if (f.name == "edit") has_edit = true;
-        if (!has_edit && std::string(tier) != "graphics") {
-            fields.push_back(fld("edit", "block", "", "Raw DOOM 2016 C++ RTTI edit { ... } override block."));
-        }
+    /* 1. Hydrate all 287 constructible DOOM 2016 SuperScript (idSSObject) classes */
+    gs.superscript_classes.reserve(DF_CI_SUPERSCRIPT_CLASS_COUNT);
+    for (size_t i = 0; i < DF_CI_SUPERSCRIPT_CLASS_COUNT; i++) {
+        const CiRawSuperScriptRow &sr = k_ci_superscript_classes[i];
+        CiSuperScriptClass sc;
+        sc.name = sr.name;
+        sc.size_bytes = sr.size_bytes;
+        sc.has_fields = sr.has_fields != 0;
+        sc.has_events = sr.has_events != 0;
+        sc.category = sr.category;
+        sc.doc = sr.doc;
+        size_t idx = gs.superscript_classes.size();
+        gs.superscript_classes.push_back(std::move(sc));
+        gs.superscript_by_low[ci_lower(sr.name)] = idx;
+    }
+
+    /* 2. Hydrate all 12 exact enemy stand-in specs from modenemy.c */
+    gs.enemy_standins.reserve(DF_GEN_ENEMY_STANDIN_COUNT);
+    for (size_t i = 0; i < DF_GEN_ENEMY_STANDIN_COUNT; i++) {
+        const df_gen_enemy_standin_t & row = DF_GEN_ENEMY_STANDINS[i];
+        CiEnemyStandinInfo st;
+        st.key = row.key;
+        st.inherit_def = row.inherit_def;
+        st.behavior = row.behavior;
+        st.threat = row.threat;
+        st.mappings = row.mappings;
+        st.chainsaw_overheat_ms = row.chainsaw_overheat_ms;
+        st.default_height = row.default_height;
+        st.default_fov = row.default_fov;
+        size_t idx = gs.enemy_standins.size();
+        gs.enemy_standins.push_back(std::move(st));
+        gs.enemy_standin_by_low[ci_lower(row.key)] = idx;
+    }
+
+    /* 3. Hydrate all 47+ Format-2 / Rule-46 / Graphics SDK / Frontier archetypes from generated C tables */
+    gs.archetypes.reserve(DF_GEN_DECL_ARCHETYPE_COUNT);
+    for (size_t i = 0; i < DF_GEN_DECL_ARCHETYPE_COUNT; i++) {
+        const df_gen_decl_archetype_t &ar = DF_GEN_DECL_ARCHETYPES[i];
         CiArchetype a;
-        a.name = name;
-        a.tier = tier;
-        a.folder_hint = folder;
-        a.lowered_class = cls;
-        a.tone = tone;
-        a.icon = icon;
-        a.doc = doc;
-        a.snippet = snippet;
-        a.fields = std::move(fields);
-        a.sub_blocks = std::move(subs);
+        a.name = ar.name;
+        a.tier = (ar.tier == 1) ? "level1" :
+                 (ar.tier == 2) ? "level2" :
+                 (ar.tier == 3) ? "graphics" : "frontier";
+        a.folder_hint = ar.folder_hint ? ar.folder_hint : "";
+        a.lowered_class = ar.lowered_class ? ar.lowered_class : "";
+        a.base_decl = ar.base_decl ? ar.base_decl : "";
+        a.tone = ar.tone ? ar.tone : "blue";
+        a.icon = ar.icon ? ar.icon : "cube";
+        a.doc = ar.doc ? ar.doc : "";
+        a.snippet = ar.snippet ? ar.snippet : "";
         size_t idx = gs.archetypes.size();
         gs.archetypes.push_back(std::move(a));
-        gs.archetype_by_low[ci_lower(name)] = idx;
-    };
+        gs.archetype_by_low[ci_lower(ar.name)] = idx;
+    }
 
-    auto meta_fields = []() -> std::vector<CiArchetypeField> {
-        return {
-            fld("name", "string", "", "Display title in SnapMap Toybox."),
-            fld("title", "string", "", "Display title in SnapMap Toybox."),
-            fld("description", "string", "", "In-world SnapMap Toybox description."),
-            fld("category", "string", "", "Toybox category heading."),
-            fld("icon", "asset", "", "Toybox icon material or texture.", false, "materials/"),
-            fld("toybox", "bool", "true", "Expose as a placeable SnapMap Toybox tile.")
-        };
-    };
+    for (size_t i = 0; i < DF_GEN_DECL_SUBBLOCK_COUNT; i++) {
+        const df_gen_decl_subblock_t &sr = DF_GEN_DECL_SUBBLOCKS[i];
+        auto ait = gs.archetype_by_low.find(ci_lower(sr.archetype));
+        if (ait == gs.archetype_by_low.end()) continue;
+        CiArchetypeSubBlock sb;
+        sb.name = sr.name;
+        sb.takes_name_arg = sr.takes_name_arg != 0;
+        sb.doc = sr.doc ? sr.doc : "";
+        gs.archetypes[ait->second].sub_blocks.push_back(std::move(sb));
+    }
 
-    auto with_meta = [&](std::vector<CiArchetypeField> own) {
-        auto m = meta_fields();
-        std::unordered_set<std::string> seen;
-        for (const auto &f : own) seen.insert(f.name);
-        for (auto &mf : m) if (!seen.count(mf.name)) own.push_back(std::move(mf));
-        return own;
-    };
+    for (size_t i = 0; i < DF_GEN_DECL_FIELD_COUNT; i++) {
+        const df_gen_decl_field_t &fr = DF_GEN_DECL_FIELDS[i];
+        auto ait = gs.archetype_by_low.find(ci_lower(fr.archetype));
+        if (ait == gs.archetype_by_low.end()) continue;
+        CiArchetype &a = gs.archetypes[ait->second];
 
-    /* ---- Level 1 Placeables (9) ---- */
-    add_arch("prop", "level1", "entities/", "idProp_Coop", "gold", "box",
-             "Placeable 3D world prop with optional collision, health, FX, and sound.",
-             "type prop\nname \"Custom Prop\"\nmodel \"meshes/props/custom.bmodel\"\ncollision true\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/props/new/barrel01", "Parent entityDef to inherit.", false, "entities/"),
-                 fld("model", "asset", "", "Static .bmodel/.lwo or skeletal .md6.decl.", true, "meshes/"),
-                 fld("material", "asset", "", "Custom material override.", false, "materials/"),
-                 fld("scale", "vec3", "1 1 1", "XYZ render scale."),
-                 fld("collision", "bool", "true", "Solid collision enabled."),
-                 fld("physics", "enum", "CLIPMODEL_AUTO", "Clip model type.", false, "",
-                     {"CLIPMODEL_AUTO", "CLIPMODEL_BOX", "CLIPMODEL_CYLINDER", "CLIPMODEL_NONE"}),
-                 fld("health", "number", "0", "Destructible hit points (0 = indestructible)."),
-                 fld("fx", "asset", "", "Attached FX decl.", false, "effects/"),
-                 fld("sound", "asset", "", "Looping or impact sound shader.", false, "sounds/")
-             }));
+        CiArchetypeField f;
+        f.name = fr.name;
+        f.val_type = fr.val_type ? fr.val_type : "string";
+        f.asset_ns = normalize_gen_asset_ns(fr.asset_ns);
+        f.default_val = fr.default_val ? fr.default_val : "";
+        f.lowered_decl_path = fr.lowered_decl_path ? fr.lowered_decl_path : "";
+        f.doc = fr.doc ? fr.doc : "";
+        f.required = fr.required != 0;
+        split_semicolon_csv(fr.enum_csv, f.enum_values);
 
-    add_arch("light", "level1", "entities/", "idSnapMapGameEntity_Light", "gold", "sun",
-             "Dynamic SnapMap point or projected light tile.",
-             "type light\nname \"Argent Lamp\"\ncolor { 1.0, 0.4, 0.2, 1.0 }\nintensity 2.5\nradius { 256, 256, 256 }\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/light/user_dynamic_point", "Base light entityDef.", false, "entities/"),
-                 fld("color", "color", "1 1 1 1", "RGBA light color."),
-                 fld("colour", "color", "1 1 1 1", "RGBA light colour."),
-                 fld("intensity", "number", "1.0", "Light brightness multiplier."),
-                 fld("radius", "vec3", "256 256 256", "XYZ light volume extents."),
-                 fld("cast_shadows", "bool", "false", "Enable shadow atlas casting."),
-                 fld("shadows", "bool", "false", "Enable shadow atlas casting."),
-                 fld("material", "asset", "", "Projected light gobo/falloff material.", false, "materials/"),
-                 fld("light_type", "string", "", "Point or projected light mode."),
-                 fld("start_on", "bool", "true", "Lit when map starts.")
-             }));
-
-    add_arch("trigger", "level1", "entities/", "idVolume_Trigger_Editable", "teal", "scan",
-             "Editable box trigger volume firing enter/exit/use logic events.",
-             "type trigger\nname \"Zone Trigger\"\nbounds { 128, 128, 128 }\nsync true\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/triggers/box/box", "Base trigger entityDef.", false, "entities/"),
-                 fld("bounds", "vec3", "128 128 128", "Trigger box dimensions."),
-                 fld("filter", "string", "", "Activator team/actor filter."),
-                 fld("visible", "bool", "true", "Visible in editor/game."),
-                 fld("message", "string", "", "On-screen interaction prompt."),
-                 fld("model", "asset", "", "Optional visual proxy model.", false, "meshes/"),
-                 fld("material", "asset", "", "Optional surface material.", false, "materials/"),
-                 fld("sync", "bool", "true", "Synchronize co-op activation.")
-             }));
-
-    add_arch("volume", "level1", "entities/", "idVolume_Blocking", "teal", "box-select",
-             "Blocking, gravity, water, or navmesh modifier volume.",
-             "type volume\nname \"Gravity Volume\"\nbounds { 256, 256, 192 }\ngravity 0.35\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/volume/blocking", "Base volume entityDef.", false, "entities/"),
-                 fld("bounds", "vec3", "128 128 128", "Volume XYZ dimensions."),
-                 fld("filter", "string", "", "Entity filter."),
-                 fld("gravity", "number", "1.0", "Gravity scale inside volume."),
-                 fld("water", "bool", "false", "Enable swimming/water physics."),
-                 fld("material", "asset", "", "Volume boundary material.", false, "materials/"),
-                 fld("visible", "bool", "true", "Draw volume mesh."),
-                 fld("solid", "bool", "true", "Block physics entities."),
-                 fld("navmesh", "bool", "false", "Cut AAS AI navmesh.")
-             }));
-
-    add_arch("pickup", "level1", "entities/", "idSnapMapGameEntity_Spawner", "green", "package",
-             "Respawning item, health, armor, or custom pickup spawner.",
-             "type pickup\nname \"Argent Shard\"\nitem \"prop/coop/health_medium\"\nrespawn_time 15\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/pickups/coop_pickup_spawner_ammo_box", "Base spawner.", false, "entities/"),
-                 fld("item", "decl", "", "Static pickup entityDef.", true, "entities/"),
-                 fld("drop_item", "decl", "", "Pinata drop entityDef.", false, "entities/"),
-                 fld("model", "asset", "", "Preview model.", false, "meshes/"),
-                 fld("spawn_on_start", "bool", "true", "Spawn item on map start."),
-                 fld("respawn_time", "number", "15", "Seconds before respawn."),
-                 fld("fx", "asset", "", "Idle aura FX.", false, "effects/"),
-                 fld("sound", "asset", "", "Pickup sound shader.", false, "sounds/")
-             }));
-
-    add_arch("fx_emitter", "level1", "entities/", "idEntityFx", "violet", "sparkles",
-             "World FX emitter tile playing an effects/*.decl loop or burst.",
-             "type fx_emitter\nname \"Hell Embers\"\nfx \"effects/hell/embers\"\nstart_on true\n",
-             with_meta({
-                 fld("base", "decl", "func/fx", "Base FX entityDef.", false, "entities/"),
-                 fld("fx", "asset", "", "FX decl path.", true, "effects/"),
-                 fld("start_on", "bool", "true", "Begin emitting on spawn."),
-                 fld("color", "color", "1 1 1 1", "Tint color."),
-                 fld("colour", "color", "1 1 1 1", "Tint colour."),
-                 fld("scale", "vec3", "1 1 1", "Emitter scale."),
-                 fld("sound", "asset", "", "Companion ambient sound.", false, "sounds/")
-             }));
-
-    add_arch("door", "level1", "entities/", "idInteractable_Obstacle_SnapDoor", "module", "door-open",
-             "Animated interactable SnapMap door obstacle with lock state.",
-             "type door\nname \"Blast Door\"\nmodel \"meshes/doors/blast.md6\"\nlocked false\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/doors/hell_door_hell_basic", "Base door entityDef.", false, "entities/"),
-                 fld("model", "asset", "", "Door MD6 or static model.", true, "meshes/"),
-                 fld("animweb", "asset", "", "Door open/close animWeb.", false, "decls/animweb/"),
-                 fld("initial_state", "string", "closed", "Initial animWeb state."),
-                 fld("locked", "bool", "false", "Start locked."),
-                 fld("sound", "asset", "", "Open/close sound shader.", false, "sounds/"),
-                 fld("scale", "vec3", "1 1 1", "Door scale.")
-             }));
-
-    add_arch("hazard", "level1", "entities/", "idVolume_ToggleableDamageOverTime", "rust", "flame",
-             "Toggleable damage-over-time hazard volume (lava, acid, radiation, electricity).",
-             "type hazard\nname \"Argent Plasma Pool\"\nbounds { 192, 192, 48 }\ndamage_scale 15\ninterval 500\n",
-             with_meta({
-                 fld("base", "decl", "snapmaps/hazards/invisible_hazard", "Base hazard entityDef.", false, "entities/"),
-                 fld("bounds", "vec3", "128 128 128", "Hazard AABB dimensions."),
-                 fld("damage", "asset", "", "Damage decl.", false, "decls/damage/"),
-                 fld("damage_scale", "number", "10", "Damage multiplier."),
-                 fld("interval", "int", "960", "Milliseconds between damage ticks."),
-                 fld("fx", "asset", "", "Hazard surface FX.", false, "effects/"),
-                 fld("sound", "asset", "", "Hazard loop sound.", false, "sounds/"),
-                 fld("start_on", "bool", "true", "Active on map start.")
-             }));
-
-    add_arch("entity", "level1", "entities/", "idEntity", "blue", "cube",
-             "Generic Rule-46 entityDef wrapper lowering directly to DOOM 2016 entityDef.",
-             "type entity\nbase \"prop/static\"\nmodel \"meshes/props/pillar.bmodel\"\n",
-             with_meta({
-                 fld("base", "decl", "prop/static", "Parent entityDef.", false, "entities/"),
-                 fld("model", "asset", "", "Render model.", false, "meshes/"),
-                 fld("material", "asset", "", "Custom material.", false, "materials/"),
-                 fld("health", "number", "0", "Hit points."),
-                 fld("fx", "asset", "", "FX decl.", false, "effects/"),
-                 fld("sound", "asset", "", "Sound shader.", false, "sounds/"),
-                 fld("scale", "vec3", "1 1 1", "XYZ scale.")
-             }));
-
-    /* ---- Level 2 Domain Archetypes (9) ---- */
-    add_arch("enemy", "level2", "entities/", "idAI2", "rust", "skull",
-             "Custom or ported idAI2 demon actor with animWeb, gore, stagger, and Toybox encounter tile.",
-             "type enemy\nname \"Custom Demon\"\nstandin \"ai/heavy/hellknight\"\nmodel \"meshes/characters/demon.md6\"\nhealth 850\n",
-             with_meta({
-                 fld("standin", "decl", "ai/fodder/imp", "Donor stock AI entityDef stand-in.", true, "entities/"),
-                 fld("base", "decl", "", "Base actor entityDef.", false, "entities/"),
-                 fld("model", "asset", "", "Actor .md6.decl rig.", true, "meshes/"),
-                 fld("animweb", "asset", "", "Actor animWeb state graph.", false, "decls/animweb/"),
-                 fld("health", "number", "500", "Base hit points."),
-                 fld("stagger", "number", "0.25", "Glory-kill stagger health threshold."),
-                 fld("chainsaw_fuel", "int", "3", "Chainsaw pip cost (1=fodder, 3=heavy, 5=superheavy, 0=immune)."),
-                 fld("fov", "number", "160", "Perception field-of-view in degrees."),
-                 fld("height", "number", "96", "Collision capsule height in game units."),
-                 fld("scale", "vec3", "1 1 1", "Render & hitbox scale."),
-                 fld("gore", "asset", "", "Gore container / wound decl.", false, "decls/gorewounds/"),
-                 fld("damage", "asset", "", "EntityDamage hit-group decl.", false, "decls/entitydamage/"),
-                 fld("behavior", "asset", "", "AI behavior decl.", false, "decls/aibehavior/"),
-                 fld("targeting", "asset", "", "AI targeting decl.", false, "decls/targeting/"),
-                 fld("fx", "asset", "", "Actor FX table decl.", false, "effects/"),
-                 fld("drops", "asset", "", "LootDrop decl.", false, "decls/lootdrop/"),
-                 fld("burnaway", "bool", "true", "Enable corpse burn-away shader."),
-                 fld("teleport_in", "bool", "true", "Play hell-portal spawn FX."),
-                 fld("scripted_combat", "bool", "true", "Drive combat brain from Enemy SDK Lua.")
-             }));
-
-    add_arch("weapon", "level2", "weapons/", "idDeclWeapon", "rust", "crosshair",
-             "Custom 1P/3P DOOM 2016 weapon family with viewmodel rig, fire feel, mods, and Toybox pickup.",
-             "type weapon\nname \"Argent Caster\"\nbase \"weapon/player/coop/loadout/plasma_rifle_base\"\nviewmodel {\n    model \"meshes/weapons/caster_1p.md6\"\n}\n",
-             with_meta({
-                 fld("base", "decl", "weapon/player/coop/loadout/pistol_mp_base", "Donor stock weapon decl.", false, "decls/weapon/"),
-                 fld("worldmodel", "asset", "", "3P pickup/co-op model.", false, "meshes/"),
-                 fld("ammo", "decl", "", "Ammo decl.", false, "decls/ammo/"),
-                 fld("slot", "string", "primary", "Loadout slot."),
-                 fld("damage", "asset", "", "Primary damage decl.", false, "decls/damage/"),
-                 fld("projectile", "asset", "", "Fired projectile decl.", false, "decls/projectile/"),
-                 fld("fx", "asset", "", "Muzzle & impact FX decl.", false, "effects/"),
-                 fld("sound", "asset", "", "Fire sound shader.", false, "sounds/"),
-                 fld("rate", "number", "6.0", "Rounds per second."),
-                 fld("spread", "number", "1.5", "Cone spread in degrees."),
-                 fld("clip_size", "int", "30", "Magazine capacity."),
-                 fld("viewmodel", "block", "", "1P hands/weapon MD6 rig and clip bindings."),
-                 fld("mod", "block", "", "Weapon mod variant block (`mod <id> { ... }`).")
-             }),
-             {
-                 { "viewmodel", false, "1P viewmodel rig and clip bindings.", {
-                     fld("model", "asset", "", "1P weapon .md6.decl.", true, "meshes/"),
-                     fld("hands", "asset", "", "1P hands subweb override.", false, "decls/animweb/"),
-                     fld("muzzle", "string", "tag_muzzle", "Muzzle socket tag.", false, "joint"),
-                     fld("clip", "string", "", "Clip binding (`clip fire \"...\"`).", false, "clip"),
-                     fld("fov", "number", "80", "Viewmodel FOV.")
-                 }},
-                 { "mod", true, "Weapon mod variant (`mod <id> { ... }`).", {
-                     fld("name", "string", "", "Mod display title."),
-                     fld("description", "string", "", "Mod Toybox description."),
-                     fld("projectile", "asset", "", "Mod projectile override.", false, "decls/projectile/"),
-                     fld("damage", "asset", "", "Mod damage override.", false, "decls/damage/"),
-                     fld("rate", "number", "4.0", "Mod fire rate."),
-                     fld("edit", "block", "", "Raw idDeclWeapon edit overrides.")
-                 }}
-             });
-
-    add_arch("logic_node", "level2", "entities/logic/", "idSnapMapLogicEntity", "teal", "git-branch",
-             "Custom SnapMap Toybox logic node with typed input pins, output pins, and inspector properties.",
-             "type logic_node\nname \"Custom Logic Relay\"\ninputs {\n    Trigger \"Fire the relay\"\n}\noutputs {\n    OnTriggered \"Fired when triggered\"\n}\n",
-             with_meta({
-                 fld("node_type", "string", "", "Unique runtime logic node identifier for `on.node_input`."),
-                 fld("model", "asset", "", "Editor 3D tile badge model.", false, "meshes/"),
-                 fld("inputs", "block", "", "Input pins callable by SnapMap conductors."),
-                 fld("outputs", "block", "", "Output pins fired via `node:fire_output(...)`."),
-                 fld("properties", "block", "", "Author-editable SnapMap property inspector fields.")
-             }),
-             {
-                 { "inputs", false, "SnapMap logic input pins.", {} },
-                 { "outputs", false, "SnapMap logic output pins.", {} },
-                 { "properties", false, "SnapMap inspector properties.", {
-                     fld("type", "enum", "float", "Property value type.", false, "",
-                         {"float", "int", "bool", "string", "enum", "vec3", "color", "decl"}),
-                     fld("default", "string", "", "Default property value."),
-                     fld("min", "number", "0", "Minimum numeric value."),
-                     fld("max", "number", "100", "Maximum numeric value."),
-                     fld("options", "block", "", "Enum choice strings.")
-                 }}
-             });
-
-    add_arch("module", "level2", "map-modules/", "idDeclSnapModule", "module", "layers",
-             "Custom SnapMap 3D room/arena module with BCM8 collision, 8-hull AAS2 navmesh, and portals.",
-             "type module\nname \"Argent Chamber\"\nsource room\n",
-             with_meta({
-                 fld("source", "enum", "room", "Module geometry source.", true, "", {"room", "scene", "stock"}),
-                 fld("model", "asset", "", "Visual room .bmodel.", false, "meshes/"),
-                 fld("collision", "asset", "", "Cooked .bcm collision model.", false, "meshes/"),
-                 fld("bounds", "vec3", "1024 1024 512", "Module extents."),
-                 fld("portals", "block", "", "Doorway connection portals."),
-                 fld("environment", "asset", "", "Default module atmosphere decl.", false, "environments/")
-             }));
-
-    add_arch("player_skin", "level2", "player/skins/", "idPlayer", "gold", "user",
-             "Custom 1P hands + 3P 91-joint Slayer/Marine skin selectable in SnapMap.",
-             "type player_skin\nname \" Praetor Sentinel\"\nfirst_person \"meshes/player/fp_hands.md6\"\nthird_person \"meshes/player/tp_body.md6\"\n",
-             {
-                 fld("name", "string", "", "Player skin picker title.", true),
-                 fld("description", "string", "", "Skin description."),
-                 fld("first_person", "asset", "", "1P arms/hands MD6 decl.", false, "meshes/"),
-                 fld("third_person", "asset", "", "3P 91-joint body MD6 decl.", true, "meshes/"),
-                 fld("fallback", "string", "default", "Stock fallback armor set.")
-             });
-
-    add_arch("hud", "level2", "player/huds/", "idPlayerHud", "blue", "layout-dashboard",
-             "Custom player visor HUD theme driven by client `on.hud_paint` Lua.",
-             "type hud\nname \"Sentinel Visor\"\nscript \"scripts/sentinel_hud.lua\"\n",
-             {
-                 fld("name", "string", "", "HUD theme picker title.", true),
-                 fld("description", "string", "", "HUD theme description."),
-                 fld("script", "asset", "", "Client HUD Lua script path.", true, "scripts/")
-             });
-
-    add_arch("crosshair", "level2", "player/crosshairs/", "idPlayerHud", "blue", "crosshair",
-             "Custom procedural Lua or material crosshair reticle.",
-             "type crosshair\nname \"Argent Chevron\"\nmaterial \"materials/ui/reticle_chevron\"\nsize 48\n",
-             {
-                 fld("name", "string", "", "Crosshair picker title.", true),
-                 fld("description", "string", "", "Crosshair description."),
-                 fld("script", "asset", "", "Procedural reticle Lua script.", false, "scripts/"),
-                 fld("material", "asset", "", "Reticle GUI material.", false, "materials/"),
-                 fld("size", "int", "48", "Pixel size (1..65535).")
-             });
-
-    add_arch("speech", "level2", "sounds/", "idSoundShader", "teal", "mic",
-             "Deterministic offline SAPI/PCM voice synthesis declaration baked at Refresh/build time.",
-             "type speech\ntext \"Warning: Argent containment breach detected.\"\npitch -2\nrate 0\nvolume 100\n",
-             {
-                 fld("text", "string", "", "Spoken dialogue line to bake into 16-bit PCM WAV.", true),
-                 fld("voice", "string", "", "Voice profile name."),
-                 fld("rate", "int", "0", "Speech rate (-10 to 10)."),
-                 fld("pitch", "int", "0", "Pitch shift (-10 to 10)."),
-                 fld("volume", "int", "100", "Output gain percentage (0 to 100)."),
-                 fld("sample_rate", "int", "24000", "PCM sample rate in Hz (8000 to 48000).")
-             });
-
-    add_arch("episode", "level2", "gameplay/", "idDeclSnapMapList", "gold", "map",
-             "Multi-map campaign episode manifest with checkpoint slots and validated loadout handoff.",
-             "type episode\nname \"Shadows of Argent D'Nur\"\nchapters {\n    \"ch01_breach\"\n}\n",
-             with_meta({
-                 fld("author", "string", "", "Episode author."),
-                 fld("chapters", "block", "", "Ordered chapter map list."),
-                 fld("progression", "block", "", "Allowed carryover weapons and perks.")
-             }));
-
-    /* ---- Graphics SDK Looks & Decls (10) ---- */
-    std::vector<CiArchetypeField> layered_fields = {
-        fld("wounds", "enum", "yes", "Support gore wound clipping on skinned characters.", false, "", {"yes", "no"}),
-        fld("layermask", "asset", "", "RGBA mask blending layers 1..4.", false, "textures/"),
-        fld("baseheight", "asset", "0.5", "Base height image or scalar 0..1.", false, "textures/"),
-        fld("baseheightblend", "number", "1.0", "Base height blend contrast."),
-        fld("basetiling", "vec2", "{ 2, 2 }", "Base UV tiling."),
-        fld("basescroll", "vec2", "{ 0, 0 }", "Base UV scroll speed."),
-        fld("baseglow", "vec3", "{ 0, 0, 0 }", "Base RGB emissive glow."),
-        fld("burn", "asset", "", "Corpse burn-away mask texture.", false, "textures/"),
-        fld("burnglow", "asset", "", "Burn-away edge glow texture.", false, "textures/"),
-        fld("burnblood", "asset", "", "Burn-away blood reveal texture.", false, "textures/"),
-        fld("burntiling", "vec2", "{ 4, 4 }", "Burn mask UV tiling."),
-        fld("burnnoise", "vec4", "{ 1, 4, 0.7, 0.4 }", "Burn noise parameters."),
-        fld("burnheat", "vec3", "{ 1, 0.07, 0 }", "Burn ember RGB color.")
-    };
-    const char *layer_sufs[] = { "", "normal", "smoothness", "height", "specular", "glow", "repeat", "tiling", "scroll", "coverage", "heightblend", "softness", "weights" };
-    for (int li = 1; li <= 4; li++) {
-        for (const char *sf : layer_sufs) {
-            std::string kn = "layer" + std::to_string(li) + sf;
-            bool is_img = (std::strcmp(sf, "") == 0 || std::strcmp(sf, "normal") == 0 || std::strcmp(sf, "smoothness") == 0 ||
-                           std::strcmp(sf, "height") == 0 || std::strcmp(sf, "specular") == 0 || std::strcmp(sf, "glow") == 0);
-            layered_fields.push_back(fld(kn.c_str(), is_img ? "asset" : "number", "",
-                                         ("Layer " + std::to_string(li) + " " + (*sf ? sf : "albedo") + " input.").c_str(),
-                                         false, is_img ? "textures/" : ""));
+        if (!fr.subblock || !fr.subblock[0]) {
+            a.fields.push_back(std::move(f));
+        } else {
+            for (auto &sb : a.sub_blocks) {
+                if (_stricmp(sb.name.c_str(), fr.subblock) == 0) {
+                    sb.fields.push_back(std::move(f));
+                    break;
+                }
+            }
         }
     }
-    add_arch("layered", "graphics", "materials/", "idMaterial2", "violet", "layers",
-             "4-layer height-blended PBR surface look with optional wound clip and corpse burn-away.",
-             "type layered\nwounds yes\nlayermask \"textures/custom/mask.tga\"\nlayer1 { 0.45, 0.12, 0.08 }\nlayer1smoothness 0.65\n",
-             std::move(layered_fields));
 
-    add_arch("particle", "graphics", "materials/", "idMaterial2", "violet", "sparkles",
-             "Lit, unlit, or explosion uberparticle shader look with soft depth fade, erosion, and colour ramp.",
-             "type particle\nlighting unlit\nglow 4.0\nsoftdistance 8.0\n",
-             {
-                 fld("lighting", "enum", "unlit", "Particle lighting mode.", false, "", {"unlit", "lit", "explosion"}),
-                 fld("glow", "number", "1.0", "Emissive brightness multiplier."),
-                 fld("glowmask", "asset", "", "Emissive mask sheet.", false, "textures/"),
-                 fld("glowmaskcolour", "vec3", "{ 1, 0.4, 0.1 }", "Primary glow mask RGB."),
-                 fld("glowmaskcolour2", "vec3", "{ 1, 0.8, 0.3 }", "Secondary lit glow mask RGB."),
-                 fld("glowmaskstrength", "number", "1.0", "Glow mask strength."),
-                 fld("gradient", "vec4", "{ 1, 0.5, 0, 1, 0.1, 0 }", "6-float explosion heat gradient."),
-                 fld("nearfade", "vec2", "{ 40, 8 }", "Camera near-plane fade start/end."),
-                 fld("farfade", "vec2", "{ 128, 256 }", "Distance fade start/end."),
-                 fld("softdistance", "number", "5.0", "Soft depth intersection fade in units."),
-                 fld("depthoffset", "number", "0.0", "View-space depth bias."),
-                 fld("litscale", "number", "1.0", "Scene light contribution scale."),
-                 fld("erosion", "enum", "no", "Alpha erosion dissolve.", false, "", {"yes", "no"}),
-                 fld("colourramp", "asset", "", "1D colour ramp LUT texture.", false, "textures/"),
-                 fld("colourrampspace", "enum", "srgb", "Colour ramp decoding space.", false, "", {"srgb", "linear"}),
-                 fld("coverage", "vec2", "{ 1, 1 }", "Alpha coverage scale."),
-                 fld("viewanglefade", "number", "0.0", "Grazing angle fade threshold 0..1.")
-             });
-
-    add_arch("distortion", "graphics", "materials/", "idMaterial2", "violet", "waves",
-             "Screen-space heat-haze / shockwave refraction material look.",
-             "type distortion\nstrength 0.35\n",
-             { fld("strength", "number", "1.0", "Refraction UV offset gain (>= 0).") });
-
-    add_arch("ribbon", "graphics", "materials/", "idMaterial2", "violet", "activity",
-             "Trail / arc ribbon material look with length fade, age fade, colour, and flipbook atlas.",
-             "type ribbon\nlengthfade { 0.1, 0.85 }\ncolour { 1.0, 0.25, 0.1, 1.0 }\nsoftdistance 6.0\n",
-             {
-                 fld("lengthfade", "vec2", "{ 0.1, 0.9 }", "Head/tail fade fractions 0..1."),
-                 fld("lifefade", "vec2", "{ 0.0, 0.8 }", "Birth/death fade fractions 0..1."),
-                 fld("colour", "vec4", "{ 1, 1, 1, 1 }", "Birth RGBA colour."),
-                 fld("deathcolour", "vec4", "{ 1, 0.2, 0, 0 }", "Death RGBA colour."),
-                 fld("softdistance", "number", "4.0", "Soft depth intersection distance."),
-                 fld("flipbook", "vec2", "{ 4, 4 }", "Atlas columns and rows."),
-                 fld("colourramp", "asset", "", "Flipbook colour ramp.", false, "textures/"),
-                 fld("motionmap", "asset", "", "Optical-flow motion vector atlas.", false, "textures/"),
-                 fld("motionscale", "vec2", "{ 0.02, 0.02 }", "Optical-flow UV blend scale.")
-             });
-
-    add_arch("softsurface", "graphics", "materials/", "idMaterial2", "violet", "cloud",
-             "Two-sided depth-softened mesh card / energy shield surface look with optional flipbook.",
-             "type softsurface\nsoftdistance 12.0\n",
-             {
-                 fld("softdistance", "number", "10.0", "Soft depth intersection fade in game units."),
-                 fld("flipbook", "vec2", "{ 4, 4 }", "Optional flipbook grid columns and rows."),
-                 fld("colourramp", "asset", "", "Optional flipbook colour ramp.", false, "textures/"),
-                 fld("motionmap", "asset", "", "Optional optical-flow motion map.", false, "textures/"),
-                 fld("motionscale", "vec2", "{ 0.02, 0.02 }", "Motion vector UV offset.")
-             });
-
-    add_arch("recolourable", "graphics", "materials/", "idMaterial2", "violet", "palette",
-             "5-channel RGBA mask-driven armor/weapon tinting, camo pattern, battle scratches, dirt, and glow look.",
-             "type recolourable\nregions \"textures/armor/mask.tga\"\nprimary { 0.24, 0.34, 0.22 }\nsecondary { 0.78, 0.52, 0.14 }\nshine 0.65\n",
-             {
-                 fld("regions", "asset", "", "5-channel RGBA recolour mask texture.", true, "textures/"),
-                 fld("primary", "vec3", "{ 0.3, 0.35, 0.3 }", "Primary armor tint RGB (R > 130)."),
-                 fld("secondary", "vec3", "{ 0.7, 0.5, 0.15 }", "Secondary accent tint RGB (B > 130)."),
-                 fld("pattern", "asset", "", "Tiling camo/carbon pattern texture (B < 125).", false, "textures/"),
-                 fld("patterncolours", "vec4", "{ 0.2, 0.2, 0.2, 0.4, 0.4, 0.4 }", "Two RGB pattern colours in braces."),
-                 fld("scratches", "vec3", "{ 0.75, 0.75, 0.78 }", "Edge metal scratch reveal RGB (G channel)."),
-                 fld("dirt", "vec3", "{ 0.12, 0.10, 0.08 }", "Cavity grime/dirt RGB."),
-                 fld("glow", "vec3", "{ 1.0, 0.25, 0.05 }", "Emissive glow RGB (R < 125)."),
-                 fld("detail", "asset", "", "Micro-detail tiling normal map.", false, "textures/"),
-                 fld("shine", "number", "0.5", "Specular smoothness 0..1.")
-             });
-
-    add_arch("sky", "graphics", "materials/", "idMaterial2", "teal", "cloud-sun",
-             "Linear-RGBA8 (srgb=0 DeGamma) cubemap skybox portal material look.",
-             "type sky\nimage \"textures/sky/argent_nebula.tga\"\n",
-             { fld("image", "asset", "", "Linear RGBA8 (srgb=0) cubemap image path.", true, "textures/") });
-
-    std::vector<CiArchetypeField> fx_item_common = {
-        fld("starts", "number", "0", "Start delay in seconds."),
-        fld("lasts", "number", "0.5", "Active duration in seconds."),
-        fld("fadein", "number", "0.05", "Fade-in seconds."),
-        fld("fadeout", "number", "0.15", "Fade-out seconds."),
-        fld("repeats", "number", "0", "Repeat interval in seconds."),
-        fld("offset", "vec3", "0 0 0", "Local XYZ offset."),
-        fld("at", "string", "", "Socket tag or bone attachment.", false, "joint"),
-        fld("when", "string", "", "FX condition event name."),
-        fld("follows", "enum", "parent", "Attachment follow mode.", false, "", {"fixed", "parent"}),
-        fld("colour", "vec3", "{ 1, 0.5, 0.2 }", "RGB colour."),
-        fld("brightness", "number", "2.0", "Intensity / brightness."),
-        fld("size", "number", "32", "Radius or billboard size."),
-        fld("reach", "number", "192", "Light/shake attenuation radius."),
-        fld("material", "asset", "", "Stage material.", false, "materials/"),
-        fld("image", "asset", "", "Texture image.", false, "textures/"),
-        fld("model", "asset", "", "Mesh model.", false, "meshes/"),
-        fld("sound", "asset", "", "Sound shader.", false, "sounds/"),
-        fld("count", "int", "24", "Particle count."),
-        fld("burst", "enum", "yes", "Single burst vs continuous.", false, "", {"yes", "no"}),
-        fld("life", "number", "0.8", "Particle lifetime (s)."),
-        fld("from", "enum", "point", "Emitter shape.", false, "", {"point", "sphere", "ring", "box", "disc", "surface"}),
-        fld("direction", "enum", "outward", "Emission direction.", false, "", {"up", "outward", "camera", "motion", "free"}),
-        fld("speed", "number", "180", "Initial particle speed (u/s)."),
-        fld("spread", "number", "35", "Cone spread (deg)."),
-        fld("fall", "number", "0.5", "Gravity fall factor."),
-        fld("drag", "number", "0.2", "Air drag."),
-        fld("lighting", "enum", "unlit", "Lighting mode.", false, "", {"unlit", "lit"}),
-        fld("bounce", "number", "0.3", "Surface restitution.")
-    };
-    const char *fx_items_15[] = {
-        "light", "decal", "shake", "flash", "screen", "blur", "focus", "flare",
-        "trail", "model", "sound", "glow", "environment", "wind", "particles"
-    };
-    std::vector<CiArchetypeField> fx_root_fields = {
-        fld("lasts", "number", "1.5", "Total effect duration in seconds.")
-    };
-    std::vector<CiArchetypeSubBlock> fx_subs;
-    for (const char *it_name : fx_items_15) {
-        fx_root_fields.push_back(fld(it_name, "block", "", ("Effect " + std::string(it_name) + " stage block.").c_str()));
-        fx_subs.push_back({ it_name, true, ("Effect " + std::string(it_name) + " item.").c_str(), fx_item_common });
+    /* 4. Cross-link Level-1 archetypes directly against sh_sdk_archetype_at(i) compiler tables */
+    size_t lvl1_cnt = sh_sdk_archetype_count();
+    for (size_t i = 0; i < lvl1_cnt; i++) {
+        const sh_sdk_archetype *sa = sh_sdk_archetype_at(i);
+        if (!sa || !sa->name) continue;
+        auto ait = gs.archetype_by_low.find(ci_lower(sa->name));
+        if (ait == gs.archetype_by_low.end()) continue;
+        CiArchetype &a = gs.archetypes[ait->second];
+        if (sa->base_decl && sa->base_decl[0]) a.base_decl = sa->base_decl;
+        if (sa->class_name && sa->class_name[0]) a.lowered_class = sa->class_name;
+        for (size_t fi = 0; fi < sa->field_count; fi++) {
+            const sh_sdk_archetype_field &sf = sa->fields[fi];
+            if (!sf.name) continue;
+            bool matched = false;
+            for (auto &ef : a.fields) {
+                if (_stricmp(ef.name.c_str(), sf.name) == 0) {
+                    if (sf.decl_path && sf.decl_path[0]) ef.lowered_decl_path = sf.decl_path;
+                    if (ef.default_val.empty() && sf.default_val && sf.default_val[0]) ef.default_val = sf.default_val;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                CiArchetypeField nf;
+                nf.name = sf.name;
+                nf.val_type = (sf.type == SH_ARCH_FT_BOOL) ? "bool" :
+                              (sf.type == SH_ARCH_FT_NUMBER) ? "number" :
+                              (sf.type == SH_ARCH_FT_INT) ? "int" :
+                              (sf.type == SH_ARCH_FT_VEC3) ? "vec3" :
+                              (sf.type == SH_ARCH_FT_COLOR) ? "color" :
+                              (sf.type == SH_ARCH_FT_DECL) ? "asset" : "string";
+                if (sf.need_type && sf.need_type[0]) {
+                    nf.asset_ns = normalize_gen_asset_ns(sf.need_type);
+                }
+                if (sf.default_val && sf.default_val[0]) nf.default_val = sf.default_val;
+                if (sf.decl_path && sf.decl_path[0]) nf.lowered_decl_path = sf.decl_path;
+                nf.doc = std::string("Format-2 ") + a.name + " field '" + nf.name + "'.";
+                a.fields.push_back(std::move(nf));
+            }
+        }
     }
-    add_arch("effect", "graphics", "effects/", "idDeclFX", "violet", "zap",
-             "Multi-stage Graphics SDK FX declaration (15 item kinds + pulse/flicker/fade/curve evaluators).",
-             "type effect\nlasts 1.2\nlight muzzle {\n    colour { 1.0, 0.45, 0.15 }\n    brightness 4.0\n    reach 220\n    lasts 0.12\n}\nparticles sparks {\n    material \"materials/fx/spark\"\n    count 18\n    speed 320\n}\n",
-             std::move(fx_root_fields), std::move(fx_subs));
 
-    add_arch("environment", "graphics", "environments/", "idDeclEnv", "teal", "sun-snow",
-             "Post-process color grading, exposure, bloom, vignette, film grain, and distance/height fog decl.",
-             "type environment\nfog { 0.18, 0.06, 0.04 }\nfogdensity 0.0005\nbloom 0.35\nexposure 0.1\n",
-             {
-                 fld("fog", "vec3", "{ 0.15, 0.08, 0.06 }", "Fog RGB color."),
-                 fld("fogdensity", "number", "0.0004", "Exponential fog density."),
-                 fld("fogstart", "number", "128", "Fog start distance (u)."),
-                 fld("fogend", "number", "4096", "Fog full-opacity distance (u)."),
-                 fld("bloom", "number", "0.35", "Bloom intensity."),
-                 fld("exposure", "number", "0.0", "Exposure compensation (EV)."),
-                 fld("saturation", "number", "1.0", "Color saturation multiplier."),
-                 fld("tint", "vec3", "{ 1, 1, 1 }", "Linear RGB color grade tint."),
-                 fld("vignette", "number", "0.2", "Screen edge vignette strength."),
-                 fld("vignettecolour", "vec3", "{ 0, 0, 0 }", "Vignette RGB tint."),
-                 fld("grain", "number", "0.05", "Film grain intensity."),
-                 fld("fringe", "number", "0.02", "Chromatic aberration fringe."),
-                 fld("blend", "number", "0.5", "Zone transition blend time (s).")
-             });
-
-    add_arch("wound", "graphics", "wounds/", "idDeclGoreWound", "rust", "scissors",
-             "Declarative gore wound sphere, dismemberment submesh swap, gib throw, and blood spray decl.",
-             "type wound\nkind limb\nparts { \"arm_left\" }\nblood spray\n",
-             {
-                 fld("kind", "enum", "limb", "Wound severity class.", true, "", {"small", "big", "headshot", "limb"}),
-                 fld("parts", "block", "", "Skeleton bones / hit-groups covered by this wound."),
-                 fld("opens", "string", "", "Wound mask channel or radius."),
-                 fld("inonehit", "number", "120", "Single-hit damage threshold."),
-                 fld("shows", "block", "", "Gore cap submeshes revealed on open."),
-                 fld("cuts", "block", "", "Intact limb submeshes hidden on open."),
-                 fld("blood", "enum", "spray", "Blood FX preset.", false, "", {"spray", "pool", "both", "none"}),
-                 fld("throws", "asset", "", "Severed gib projectile/breakable.", false, "entities/"),
-                 fld("whilealive", "enum", "yes", "Allow triggering before death.", false, "", {"yes", "no"}),
-                 fld("ragdoll", "string", "", "AF body separation target.")
-             });
-
-    /* ---- Phase 8 Frontier Archetypes (17 + aliases = 18) ---- */
-    add_arch("playable_demon", "frontier", "entities/playable/", "idProp_Coop", "rust", "flame",
-             "Phase 8 Frontier 1: Co-op replicated playable custom MD6 demon transformation rune (`playable.lua` 11-point lossless Marine revert).",
-             "type playable_demon\ntitle \"Demon Rune: Marauder\"\navatar \"ai/demon/marauder\"\nhealth 600\narmor 200\nduration 45.0\nspeed_scale 1.22\ncamera_distance 145\ncamera_right 26\ncamera_up 74\nfov 96\nhud_theme \"playable_marauder\"\n",
-             with_meta({
-                 fld("model", "asset", "meshes/props/hell/demon_rune_01.lwo", "World Demon Rune pad model.", false, "meshes/"),
-                 fld("avatar", "decl", "", " Networked idAI2 / MD6 + animWeb puppet actor decl.", true, "entities/"),
-                 fld("health", "number", "600", "Demon health pool."),
-                 fld("armor", "number", "200", "Demon armor pool."),
-                 fld("duration", "number", "45.0", "Transform duration in seconds (0 = until revert/death)."),
-                 fld("speed_scale", "number", "1.2", "Ground movement speed multiplier."),
-                 fld("gravity_scale", "number", "1.0", "Physics gravity multiplier."),
-                 fld("flight", "bool", "false", "Enable 3D airborne noclip flight locomotion."),
-                 fld("camera_distance", "number", "145", "3P spring-arm camera distance (u)."),
-                 fld("camera_right", "number", "26", "3P over-shoulder horizontal offset (u)."),
-                 fld("camera_up", "number", "74", "3P vertical pivot height (u)."),
-                 fld("fov", "number", "96", "Transformed camera field of view (deg)."),
-                 fld("hud_theme", "string", "", "Registered client `hud.register_theme` id."),
-                 fld("abilities", "block", "", "Declarative ability cooldown & anim bindings."),
-                 fld("sound_enter", "asset", "", "Sound shader played on transformation.", false, "sounds/"),
-                 fld("sound_exit", "asset", "", "Sound shader played on revert.", false, "sounds/"),
-                 fld("fx_enter", "asset", "", "FX spawned on transformation.", false, "effects/"),
-                 fld("fx_exit", "asset", "", "FX spawned on revert.", false, "effects/")
-             }));
-
-    add_arch("vehicle", "frontier", "entities/vehicles/", "idProp_Coop", "gold", "car",
-             "Phase 8 Frontier 1: Pilotable ground or flying vehicle chassis with 3P/cockpit camera and mounted weapons.",
-             "type vehicle\ntitle \"UAC Hover Tank\"\nmodel \"meshes/vehicles/hover_tank.md6\"\nhealth 1200\nflight false\ncamera_distance 220\nprojectile \"projectile/player/gauss_siege\"\nmuzzle_tag \"tag_cannon\"\n",
-             with_meta({
-                 fld("model", "asset", "", "Vehicle chassis MD6 or static model.", true, "meshes/"),
-                 fld("avatar", "decl", "", "Optional animated chassis actor decl.", false, "entities/"),
-                 fld("seat_offset", "vec3", "0 0 24", "Pilot carrier offset."),
-                 fld("health", "number", "1000", "Vehicle hull hit points."),
-                 fld("armor", "number", "300", "Vehicle shield hit points."),
-                 fld("duration", "number", "0", "Max pilot duration (0 = unlimited)."),
-                 fld("speed_scale", "number", "1.45", "Movement speed scale."),
-                 fld("gravity_scale", "number", "1.0", "Gravity scale."),
-                 fld("flight", "bool", "false", "Full 6-DOF hover/drone flight."),
-                 fld("camera_distance", "number", "210", "3P chase camera boom distance."),
-                 fld("camera_right", "number", "0", "3P camera right offset."),
-                 fld("camera_up", "number", "88", "3P camera vertical offset."),
-                 fld("fov", "number", "98", "Pilot camera FOV."),
-                 fld("projectile", "asset", "", "Primary cannon projectile decl.", false, "decls/projectile/"),
-                 fld("muzzle_tag", "string", "tag_muzzle", "Weapon muzzle socket tag.", false, "joint"),
-                 fld("hud_theme", "string", "", "Vehicle cockpit HUD theme."),
-                 fld("abilities", "block", "", "Vehicle weapon/boost ability slots."),
-                 fld("sound_enter", "asset", "", "Mount engine start sound.", false, "sounds/"),
-                 fld("sound_exit", "asset", "", "Dismount engine shutdown sound.", false, "sounds/")
-             }));
-
-    add_arch("turret", "frontier", "entities/turrets/", "idProp_Coop", "rust", "locate-fixed",
-             "Phase 8 Frontier 1: Mountable, autonomous AI, or hybrid stationary weapon emplacement with clamped yaw/pitch cone and heat meter.",
-             "type turret\ntitle \"Sentinel Autocannon\"\nmode \"hybrid\"\nmodel \"meshes/turrets/autocannon.md6\"\nyaw_limit 75\npitch_limit 45\nmuzzle_tag \"tag_muzzle\"\nprojectile \"projectile/player/heavy_assault_rifle\"\n",
-             with_meta({
-                 fld("mode", "enum", "hybrid", "Turret control mode.", false, "", {"mountable", "autonomous", "hybrid"}),
-                 fld("model", "asset", "", "Turret MD6 or static model.", true, "meshes/"),
-                 fld("avatar", "decl", "", "Autonomous AI actor base.", false, "entities/"),
-                 fld("team", "enum", "TEAM_ONE", "Default autonomous allegiance.", false, "", {"TEAM_ONE", "TEAM_DEMON", "TEAM_TWO", "TEAM_NEUTRAL"}),
-                 fld("yaw_limit", "number", "75", "Half-angle horizontal traverse limit (deg)."),
-                 fld("pitch_limit", "number", "45", "Vertical elevation clamp (deg)."),
-                 fld("turn_rate", "number", "140", "Slew rate in deg/sec."),
-                 fld("muzzle_tag", "string", "tag_muzzle", "Barrel muzzle joint/tag.", false, "joint"),
-                 fld("camera_tag", "string", "tag_camera", "Gunner optic joint/tag.", false, "joint"),
-                 fld("seat_offset", "vec3", "-56 0 0", "Gunner seat offset."),
-                 fld("cockpit", "bool", "false", "Hide gunner body inside enclosed cupola."),
-                 fld("projectile", "asset", "", "Fired projectile decl.", true, "decls/projectile/"),
-                 fld("cooldown", "number", "0.12", "Seconds between shots."),
-                 fld("heat_per_shot", "number", "0.04", "Heat added per shot (0..1)."),
-                 fld("overheat_cooldown", "number", "2.5", "Vent lockout duration on overheat (s)."),
-                 fld("health", "number", "500", "Turret hit points.")
-             }));
-
-    add_arch("equipment", "frontier", "entities/equipment/", "idThrowableItem", "rust", "bomb",
-             "Phase 8 Frontier 2: Custom inventory throwable grenade OR zero-conflict Eternal-style shoulder launcher.",
-             "type equipment\ntitle \"Flame Belch\"\nslot \"shoulder\"\nprojectile \"projectile/equipment/flame_stream\"\ncooldown 12.0\n",
-             with_meta({
-                 fld("slot", "enum", "shoulder", "Inventory throwable or instant shoulder ability.", false, "", {"throwable", "shoulder", "aux"}),
-                 fld("model", "asset", "", "Pickup or grenade mesh.", false, "meshes/"),
-                 fld("projectile", "asset", "", "Launched projectile decl.", true, "decls/projectile/"),
-                 fld("damage", "asset", "", "Explosion/spray damage decl (nonInventoryDamage=true).", false, "decls/damage/"),
-                 fld("cooldown", "number", "14.0", "Recharge time in seconds."),
-                 fld("charges", "int", "1", "Maximum stored charges."),
-                 fld("speed", "number", "980", "Launch speed in u/s."),
-                 fld("fuse", "number", "2.2", "Fuse time in seconds."),
-                 fld("fx", "asset", "", "Cast / detonation FX.", false, "effects/"),
-                 fld("sound", "asset", "", "Throw / fire sound shader.", false, "sounds/")
-             }));
-
-    add_arch("powerup", "frontier", "entities/powerups/", "idProp_Coop", "gold", "zap",
-             "Phase 8 Frontier 2: Placeable powerup orb granting one of DOOM 2016's 18 idStatusEffect classes with explicit mutual-exclusion rules.",
-             "type powerup\ntitle \"Onslaught Orb\"\neffect_class \"idStatusEffect_BonusDamage\"\nduration 20.0\nrestrict { \"idStatusEffect_Berzerk\" }\n",
-             with_meta({
-                 fld("model", "asset", "", "Powerup orb model.", false, "meshes/"),
-                 fld("status_effect", "asset", "", "Target statusEffect decl.", false, "decls/statuseffect/"),
-                 fld("effect_class", "enum", "idStatusEffect_BonusDamage", "C++ idStatusEffect class (18 verified classes).",
-                     false, "", status_effect_18_classes()),
-                 fld("duration", "number", "20.0", "Buff duration in seconds."),
-                 fld("restrict", "block", "", "Mutually-excluded statusEffect list (`restrictedStatusEffects`)."),
-                 fld("respawn_time", "number", "60.0", "Orb respawn delay in seconds."),
-                 fld("fx", "asset", "", "Orb idle/pickup FX.", false, "effects/"),
-                 fld("sound", "asset", "", "Pickup sting sound shader.", false, "sounds/")
-             }));
-
-    add_arch("status_effect", "frontier", "decls/statuseffect/", "idDeclStatusEffect", "violet", "shield-plus",
-             "Phase 8 Frontier 2: Custom buff/debuff binding any of the 18 C++ idStatusEffect classes with screen FX and Lua callbacks.",
-             "type status_effect\neffect_class \"idStatusEffect_Haste\"\nduration 15.0\nspeed_scale 1.35\ndamage_scale 1.25\n",
-             {
-                 fld("effect_class", "enum", "idStatusEffect", "C++ idStatusEffect runtime class.", true, "", status_effect_18_classes()),
-                 fld("duration", "number", "15.0", "Effect duration in seconds."),
-                 fld("damage_scale", "number", "1.0", "Outgoing damage multiplier."),
-                 fld("speed_scale", "number", "1.0", "Movement/fire rate multiplier."),
-                 fld("armor_scale", "number", "1.0", "Incoming damage mitigation factor."),
-                 fld("regen_rate", "number", "0.0", "Health/armor regenerated per second."),
-                 fld("restrict", "block", "", "Explicit `restrictedStatusEffects` mutual-exclusion list."),
-                 fld("screen_fx", "asset", "", "Visor screen FX decl.", false, "effects/"),
-                 fld("env_override", "asset", "", "Temporary post-process color grade.", false, "environments/"),
-                 fld("sound_start", "asset", "", "Apply sound shader.", false, "sounds/"),
-                 fld("sound_loop", "asset", "", "Active loop sound shader.", false, "sounds/"),
-                 fld("sound_end", "asset", "", "Expire warning/end sound shader.", false, "sounds/")
-             });
-
-    add_arch("perk", "frontier", "decls/perk/", "idDeclPerk", "gold", "award",
-             "Phase 8 Frontier 2: Slayer rune, suit perk, or idDeclJumpBoots double/triple-jump mobility upgrade.",
-             "type perk\ntitle \"Air Control Rune\"\nslot \"rune\"\nair_control 1.75\ndouble_jump 185\n",
-             with_meta({
-                 fld("slot", "enum", "rune", "Upgrade slot category.", false, "", {"rune", "suit_upgrade", "jumpboots"}),
-                 fld("double_jump", "number", "180", "Double/multi-jump Z impulse."),
-                 fld("air_control", "number", "1.65", "Airborne lateral acceleration multiplier."),
-                 fld("speed_scale", "number", "1.0", "Base movement speed scale."),
-                 fld("cooldown_scale", "number", "0.8", "Equipment recharge multiplier."),
-                 fld("glory_kill_range", "number", "1.35", "Glory-kill lunge range multiplier."),
-                 fld("jumpboots", "asset", "", "Companion jumpBoots decl.", false, "decls/jumpboots/"),
-                 fld("script", "asset", "", "Optional passive Lua listener script.", false, "scripts/")
-             }));
-
-    auto loot_fields = std::vector<CiArchetypeField>{
-        fld("trigger", "enum", "glory_kill", "Drop trigger condition.", false, "", {"glory_kill", "chainsaw", "normal_kill", "burning", "frozen"}),
-        fld("min_drops", "int", "4", "Minimum pinata items ejected."),
-        fld("max_drops", "int", "8", "Maximum pinata items ejected."),
-        fld("cone_angle", "number", "38", "Fountain ejection cone angle (deg)."),
-        fld("speed", "number", "360", "Ejection impulse speed (u/s)."),
-        fld("items", "block", "", "Weighted droppable item entries."),
-        fld("when_burning", "decl", "", "Bonus drop item when victim is burning (Flame Belch).", false, "entities/"),
-        fld("when_chainsaw", "decl", "", "Bonus ammo drop on chainsaw kill.", false, "entities/"),
-        fld("when_glory_kill", "decl", "", "Bonus health drop on glory kill.", false, "entities/"),
-        fld("when_frozen", "decl", "", "Bonus drop when frozen.", false, "entities/")
-    };
-    add_arch("loot_drop", "frontier", "decls/lootdrop/", "idDeclLootDrop", "green", "sparkles",
-             "Phase 8 Frontier 2: Conditional pinata fountain loot table (`decls/lootdrop/` + `on.before_loot_drop`).",
-             "type loot_drop\ntrigger \"glory_kill\"\nmin_drops 4\nmax_drops 8\n",
-             loot_fields);
-    add_arch("loot_pool", "frontier", "decls/lootdrop/", "idDeclLootPool", "green", "sparkles",
-             "Phase 8 Frontier 2: Weighted loot pool alias lowering to lootDrop / lootPool.",
-             "type loot_pool\ntrigger \"glory_kill\"\nmin_drops 4\nmax_drops 8\n",
-             loot_fields);
-
-    add_arch("gui_terminal", "frontier", "entities/terminals/", "idProp_Coop", "blue", "monitor",
-             "Phase 8 Frontier 3: Diegetic 3D interactive touchscreen, Zero-Flash cursor kiosk, BSWF idSnapGuiEntity, or Bink2 video monitor.",
-             "type gui_terminal\ntitle \"Sentinel Upgrade Kiosk\"\nbackend \"zero_flash_lua\"\nmodel \"meshes/props/uac_kiosk.bmodel\"\nscreen_anchor { 42, 0, 62 }\nfov 55\noutputs {\n    OnPurchased \"Upgrade purchased\"\n}\n",
-             with_meta({
-                 fld("backend", "enum", "zero_flash_lua", "Interactive display backend.", false, "",
-                     {"zero_flash_lua", "bswf_v23", "bink2_video"}),
-                 fld("model", "asset", "", "Terminal prop mesh (non-zero renderModelInfo bounds enforced).", true, "meshes/"),
-                 fld("material", "asset", "", "Screen surface material.", false, "materials/"),
-                 fld("screen_anchor", "vec3", "44 0 62", "Camera lock anchor offset relative to terminal."),
-                 fld("fov", "number", "55", "Locked inspection camera FOV."),
-                 fld("video", "asset", "", "Bink2 .bk2 movie path for videoMap screen.", false, "movies/"),
-                 fld("swf", "asset", "", "Compiled .bswf movie for idSnapGuiEntity.", false, "swf/"),
-                 fld("cursor_theme", "enum", "uac_amber", "Zero-flash cursor palette.", false, "",
-                     {"uac_amber", "argent_red", "sentinel_teal"}),
-                 fld("pages", "block", "", "Interactive kiosk page & hotspot button definitions."),
-                 fld("inputs", "block", "", "SnapMap Toybox input pins."),
-                 fld("outputs", "block", "", "SnapMap Toybox output pins (OnPurchase, OnUnlock, ...)."),
-                 fld("properties", "block", "", "Author-configurable kiosk costs & labels.")
-             }));
-
-    add_arch("prefab_kit", "frontier", "prefabs/", "idProp_Coop", "module", "package-check",
-             "Phase 8 Frontier 3: Self-contained multi-entity gameplay station packaged into a SHA-256 pinned `.sh_prefab.zip` bundle.",
-             "type prefab_kit\ntitle \"Argent Weapon Vendor\"\nkit_id \"argent_vendor_mk1\"\nentities {\n}\n",
-             with_meta({
-                 fld("kit_id", "string", "", "Unique prefab kit slug.", true),
-                 fld("entities", "block", "", "Relative entity placements and roles."),
-                 fld("wiring", "block", "", "Internal output-to-input conductor links."),
-                 fld("properties", "block", "", "Exposed top-level kit properties."),
-                 fld("requires", "block", "", "Required mod unit root paths.")
-             }));
-
-    add_arch("music_pack", "frontier", "sounds/music/", "idSoundShader", "teal", "music",
-             "Phase 8 Frontier 4: Threat-driven multi-stem Wwise `.bnk` or 16-bit PCM `.wav` combat music crossfader.",
-             "type music_pack\ntitle \"Argent Arena Suite\"\nbpm 136\ncrossfade 650\nstems {\n    ambient \"sounds/music/amb.wav\"\n    heavy_combat \"sounds/music/heavy.wav\"\n}\n",
-             with_meta({
-                 fld("bpm", "number", "136", "Tempo in beats per minute for bar/beat quantization."),
-                 fld("crossfade", "int", "650", "Stem crossfade duration in milliseconds."),
-                 fld("reverb_bus", "string", "", "Optional companion soundEnv reverb bus."),
-                 fld("override_stock", "bool", "true", "Intercept stock SnapMap Play Music actions."),
-                 fld("stems", "block", "", "Multi-stem audio tracks (ambient, light_combat, heavy_combat, boss, victory).")
-             }),
-             {
-                 { "stems", false, "Music stem audio paths.", {
-                     fld("ambient", "asset", "", "Exploration / idle stem.", false, "sounds/"),
-                     fld("suspense", "asset", "", "Pre-combat tension stem.", false, "sounds/"),
-                     fld("light_combat", "asset", "", "Fodder skirmish stem.", false, "sounds/"),
-                     fld("heavy_combat", "asset", "", "Heavy demon arena stem.", false, "sounds/"),
-                     fld("boss", "asset", "", "Boss encounter stem.", false, "sounds/"),
-                     fld("victory", "asset", "", "Arena clear outro sting.", false, "sounds/")
-                 }}
-             });
-
-    add_arch("audiolog", "frontier", "entities/narrative/", "idProp_Coop", "teal", "disc",
-             "Phase 8 Frontier 4: Collectable 3D audio log prop with persistent player unlock, voiceover/speech bake, 11-lang subtitles, and Codex link.",
-             "type audiolog\ntitle \"Log 04: The Night Sentinels\"\nmodel \"meshes/props/datapad.bmodel\"\nspeaker \"Dr. Samuel Hayden\"\nsubtitle \"The Argent accumulator is unstable.\"\n",
-             with_meta({
-                 fld("model", "asset", "", "Collectable datapad/holotape prop.", false, "meshes/"),
-                 fld("speaker", "string", "", "Lower-third speaker header."),
-                 fld("sound", "asset", "", "Voiceover sound shader or WAV.", false, "sounds/"),
-                 fld("speech_text", "string", "", "Inline text for deterministic `type speech` WAV bake."),
-                 fld("voice", "string", "", "TTS voice profile."),
-                 fld("subtitle", "string", "", "Default subtitle caption or `#str_*` localization key."),
-                 fld("codex", "decl", "", "Companion `codex_entry` unlocked on pickup.", false, "entities/"),
-                 fld("duration", "number", "5.0", "Playback caption duration (s).")
-             }));
-
-    add_arch("dialogue", "frontier", "sounds/dialogue/", "idDeclVoiceOver", "teal", "message-square",
-             "Phase 8 Frontier 4: Co-op synchronized transmission dialogue line with live amplitude portrait envelope and 11-language subtitles.",
-             "type dialogue\nspeaker \"VEGA\"\nsound \"sounds/vo/vega_alert\"\nsubtitle \"Demonic presence at unsafe levels.\"\n",
-             with_meta({
-                 fld("speaker", "string", "VEGA", "Transmission speaker name.", true),
-                 fld("portrait", "asset", "", "Speaker HUD portrait image/material.", false, "materials/"),
-                 fld("style", "enum", "comms_lower_third", "HUD presentation layout.", false, "",
-                     {"vega_top_right", "comms_lower_third", "world_3d_audiolog"}),
-                 fld("sound", "asset", "", "Voiceover sound shader.", false, "sounds/"),
-                 fld("subtitle", "string", "", "Primary subtitle string."),
-                 fld("languages", "block", "", "11-language localized caption strings.")
-             }));
-
-    add_arch("subtitle_pack", "frontier", "strings/", "idDeclVoiceOver", "teal", "languages",
-             "Phase 8 Frontier 4: 11-language DOOM 2016 localization & timed subtitle table (`english`..`tchinese`).",
-             "type subtitle_pack\ntitle \"Episode Subtitles\"\n",
-             with_meta({
-                 fld("english", "string", "", "English (`en`) caption."),
-                 fld("french", "string", "", "French (`fr`) caption."),
-                 fld("italian", "string", "", "Italian (`it`) caption."),
-                 fld("german", "string", "", "German (`de`) caption."),
-                 fld("spanish", "string", "", "Spanish (`es`) caption."),
-                 fld("latam", "string", "", "Latin American Spanish (`es-419`) caption."),
-                 fld("portuguese", "string", "", "Portuguese (`pt`) caption."),
-                 fld("polish", "string", "", "Polish (`pl`) caption."),
-                 fld("russian", "string", "", "Russian (`ru`) caption."),
-                 fld("japanese", "string", "", "Japanese (`ja`) caption."),
-                 fld("tchinese", "string", "", "Traditional Chinese (`zh-Hant`) caption.")
-             }));
-
-    add_arch("codex_entry", "frontier", "entities/codex/", "idSnapMapGameEntity_CodexMessage", "gold", "book-open",
-             "Phase 8 Frontier 4: Native GUI-26 6-page modal Datapad Codex entry (`net.send_codex` 0x7F reliable replication, max 6 pages).",
-             "type codex_entry\ntitle \"Watchers of Argent D'Nur\"\npages {\n    \"Page 1 lore text...\"\n}\n",
-             with_meta({
-                 fld("model", "asset", "", "Optional world pickup tablet model.", false, "meshes/"),
-                 fld("header_image", "asset", "", "Datapad banner image.", false, "materials/"),
-                 fld("pages", "block", "", "1..6 Datapad lore pages (hard engine ceiling: 6 pages).")
-             }));
-
-    add_arch("atmosphere_theme", "frontier", "environments/", "idDeclEnv", "teal", "cloud-fog",
-             "Phase 8 Frontier 5: Unified color grade, height/distance fog, `srgb=0` skybox, weather particles, and reversible `soundEnv` acoustic reverb.",
-             "type atmosphere_theme\ntitle \"Blood Keep Storm\"\nfog { 0.22, 0.06, 0.04 }\nfogdensity 0.00055\nbloom 0.4\nreverb_bus \"hell_cavern\"\nweather_fx \"effects/weather/hell_embers\"\n",
-             with_meta({
-                 fld("fog", "vec3", "{ 0.18, 0.07, 0.05 }", "Distance fog RGB."),
-                 fld("fogdensity", "number", "0.00045", "Distance fog density."),
-                 fld("fogstart", "number", "128", "Fog start distance."),
-                 fld("fogend", "number", "4096", "Fog end distance."),
-                 fld("bloom", "number", "0.35", "Bloom strength."),
-                 fld("exposure", "number", "0.1", "Exposure EV offset."),
-                 fld("saturation", "number", "1.05", "Color saturation."),
-                 fld("tint", "vec3", "{ 1, 0.96, 0.92 }", "Color-grading RGB tint."),
-                 fld("vignette", "number", "0.22", "Vignette intensity."),
-                 fld("vignettecolour", "vec3", "{ 0, 0, 0 }", "Vignette RGB."),
-                 fld("grain", "number", "0.06", "Film grain."),
-                 fld("fringe", "number", "0.03", "Chromatic aberration."),
-                 fld("blend", "number", "0.75", "Spatial zone blend time (s)."),
-                 fld("reverb_bus", "string", "hell_cavern", "Acoustic `soundEnv` reverb preset."),
-                 fld("gun_environment", "string", "", "Weapon reflection tail environment."),
-                 fld("skybox", "asset", "", "Linear RGBA8 (`srgb=0`) skybox material.", false, "materials/"),
-                 fld("weather_fx", "asset", "", "Room-bounded ambient weather particle FX.", false, "effects/")
-             }));
-
-    add_arch("squadmate", "frontier", "entities/allies/", "idAI2", "gold", "users",
-             "Phase 8 Frontier 6: Friendly `TEAM_ONE` AI companion (`idAI2` universal solo+co-op baseline with optional MP `botDef` mode).",
-             "type squadmate\ntitle \"Sentinel Vanguard\"\navatar \"ai/heavy/sentinel_guard\"\nteam \"TEAM_ONE\"\nhealth 750\nfollow_radius 220\n",
-             with_meta({
-                 fld("kind", "enum", "actor", "Universal idAI2 actor or multi-slot MP bot.", false, "", {"actor", "player_bot"}),
-                 fld("avatar", "decl", "", "Allied actor entityDef.", true, "entities/"),
-                 fld("bot_def", "asset", "", "Optional MP botDef decl.", false, "decls/botdef/"),
-                 fld("team", "enum", "TEAM_ONE", "Squad allegiance team.", false, "", {"TEAM_ONE", "TEAM_TWO", "TEAM_DEMON"}),
-                 fld("health", "number", "650", "Companion hit points."),
-                 fld("weapon", "asset", "", "Equipped weapon decl.", false, "decls/weapon/"),
-                 fld("follow_radius", "number", "220", "Leader formation leash radius (u)."),
-                 fld("revive_cover", "bool", "true", "Rush to cover downed co-op teammates."),
-                 fld("primary", "vec3", "{ 0.22, 0.34, 0.24 }", "Recolourable armor primary RGB."),
-                 fld("secondary", "vec3", "{ 0.78, 0.52, 0.14 }", "Recolourable armor secondary RGB."),
-                 fld("scratches", "number", "0.35", "Battle wear intensity 0..1.")
-             }));
-
-    add_arch("wave_director", "frontier", "entities/logic/", "idSnapMapLogicEntity", "rust", "swords",
-             "Phase 8 Frontier 6: Roguelike / Horde encounter wave director enforcing SnapMap's 12-concurrent-AI cap, elite status mutators, and shop drafts.",
-             "type wave_director\ntitle \"Horde Arena Director\"\nmode \"roguelike_run\"\nmax_alive 11\nwaves {\n}\n",
-             with_meta({
-                 fld("mode", "enum", "roguelike_run", "Director pacing mode.", false, "",
-                     {"endless_horde", "roguelike_run", "fixed_campaign_waves"}),
-                 fld("max_alive", "int", "11", "Active concurrent AI cap (<= 12 SnapMap limit)."),
-                 fld("waves", "block", "", "Wave budget, tier weights, and boss guarantees."),
-                 fld("mutators", "block", "", "Elite wave statusEffect mutators (Haste, BonusDamage, ...)."),
-                 fld("shop_terminal", "decl", "", "Intermission `gui_terminal` vendor.", false, "entities/"),
-                 fld("inputs", "block", "", "Director control pins (Start, Pause, NextWave, Reset)."),
-                 fld("outputs", "block", "", "Director event pins (OnWaveStart, OnWaveCleared, OnAllWavesComplete)."),
-                 fld("properties", "block", "", "SnapMap inspector tuning properties.")
-             }));
+    /* 5. Ensure every sub-block (and `edit` escape-hatch on non-graphics archetypes) is addressable as a top-level block field */
+    for (auto &a : gs.archetypes) {
+        std::unordered_set<std::string> seen;
+        for (const auto &f : a.fields) seen.insert(ci_lower(f.name));
+        for (const auto &sb : a.sub_blocks) {
+            if (seen.insert(ci_lower(sb.name)).second) {
+                a.fields.push_back(fld(sb.name.c_str(), "block", "", sb.doc.c_str()));
+            }
+        }
+        if (a.tier != "graphics" && seen.insert("edit").second) {
+            a.fields.push_back(fld("edit", "block", "", "Escape-hatch DOOM 2016 C++ RTTI edit { ... } override block."));
+        }
+    }
 }
 
 /* =========================================================================
@@ -1603,6 +1177,74 @@ static void populate_fgd_and_json_schemas(GlobalSchema &gs)
         };
         gs.json_schemas.push_back(std::move(s));
     }
+    {
+        CiJsonSchema s;
+        s.name = "md6rig";
+        s.doc = "DOOM 2016 idMD6Rig secondary bone jiggle / spring dynamics rig JSON (.md6rig).";
+        s.root_keys = {
+            fld("groups", "block", "", "Ordered secondary bone dynamics solver groups.", true),
+            fld("name", "string", "Default", "Rig or dynamics group name."),
+            fld("layer", "int", "0", "Evaluation layer index."),
+            fld("components", "block", "", "Dynamic spring/jiggle/pendulum joint components.")
+        };
+        s.nested_keys["groups"] = {
+            fld("name", "string", "Default", "Dynamics group name.", true),
+            fld("layer", "int", "0", "Solver layer order."),
+            fld("components", "block", "", "Bone dynamics component list.", true)
+        };
+        s.nested_keys["components"] = {
+            fld("type", "string", "spring", "Dynamics solver component type."),
+            fld("name", "string", "", "Component label."),
+            fld("joint", "string", "", "Driven MD6 skeleton joint.", true, "joint"),
+            fld("parentJoint", "string", "", "Parent anchor MD6 skeleton joint.", false, "joint"),
+            fld("stiffness", "number", "0.65", "Spring return stiffness (0..1)."),
+            fld("damping", "number", "0.18", "Velocity damping coefficient (0..1)."),
+            fld("gravity", "number", "1.0", "Gravity influence multiplier."),
+            fld("limitAngle", "number", "35.0", "Maximum angular deflection cone in degrees."),
+            fld("radius", "number", "3.0", "Collision sphere radius in DOOM units.")
+        };
+        gs.json_schemas.push_back(std::move(s));
+    }
+    {
+        CiJsonSchema s;
+        s.name = "font.json";
+        s.doc = "Doomforge / Snapmap+ baked SDF & bitmap font metrics sidecar (fonts/*.json).";
+        s.root_keys = {
+            fld("id", "string", "", "Font catalog identifier."),
+            fld("name", "string", "", "Human-readable font family title."),
+            fld("texture", "asset", "", "Baked SDF/bitmap font atlas image path.", true, "textures/"),
+            fld("material", "asset", "", "Font atlas material override.", false, "materials/"),
+            fld("line_height", "number", "48", "Baseline-to-baseline line advance in px.", true),
+            fld("base", "number", "38", "Baseline offset from top of line in px.", true),
+            fld("scale_w", "int", "512", "Atlas width in pixels.", true),
+            fld("scale_h", "int", "512", "Atlas height in pixels.", true),
+            fld("glyphs", "block", "", "Per-codepoint UV rect, bearing, and xadvance table.", true),
+            fld("kerning", "block", "", "Optional codepoint pair kerning table.")
+        };
+        gs.json_schemas.push_back(std::move(s));
+    }
+    {
+        CiJsonSchema s;
+        s.name = "episode.json";
+        s.doc = "Multi-map SnapMap campaign episode manifest, chapter graph, and carry-over progression schema.";
+        s.root_keys = {
+            fld("format", "int", "1", "Episode manifest schema format version."),
+            fld("id", "string", "my-episode", "Episode slug identifier.", true),
+            fld("episode_id", "string", "my-episode", "Canonical episode slug identifier."),
+            fld("title", "string", "My Episode", "Campaign display title.", true),
+            fld("version", "string", "1.0.0", "Semantic version."),
+            fld("entry_chapter", "string", "ch01", "Initial chapter ID on new campaign start."),
+            fld("save_slots", "int", "3", "Persistent save slot count (1..3)."),
+            fld("shared_mods", "block", "", "Shared Format-2 mod directories/IDs across chapters."),
+            fld("maps", "block", "", "Ordered chapter map entries."),
+            fld("chapters", "block", "", "Chapter definitions (id, title, map_rel, spawns, par_time_s)."),
+            fld("transitions", "block", "", "Chapter exit -> destination chapter spawn edges."),
+            fld("carriers", "block", "", "Shared episode carrier definitions."),
+            fld("progression", "block", "", "Carry-over weapons, ammo, armor, perks, and persistent flags."),
+            fld("progression_schema", "block", "", "Typed progression continuity contract.")
+        };
+        gs.json_schemas.push_back(std::move(s));
+    }
 
     /* Built-in stock DOOM 2016 anchor paths so [STOCK] completion & stock_asset resolution
      * work deterministically even on CI / machines without the 70 GB Steam archives mounted. */
@@ -1660,8 +1302,61 @@ static void populate_fgd_and_json_schemas(GlobalSchema &gs)
         "decls/statuseffect/quad_damage.decl",
         "decls/statuseffect/regen/coop_regen.decl",
         "decls/damage/damage/ai/imp/fireball.decl",
-        "decls/projectile/projectile/player/plasma_rifle.decl"
+        "decls/projectile/projectile/player/plasma_rifle.decl",
+        "ai/demon/imp_coop",
+        "ai/demon/hellknight_coop",
+        "ai/demon/pinky_coop",
+        "ai/demon/revenant_coop",
+        "ai/demon/cacodemon_coop",
+        "ai/demon/lostsoul_coop",
+        "ai/demon/mancubus_coop",
+        "ai/demon/mancubus_cyber_coop",
+        "ai/demon/baron_coop",
+        "ai/demon/pinky_spectre_coop",
+        "ai/demon/archvile_coop",
+        "ai/zombie/scientist_coop",
+        "func/fx",
+        "snapmaps/message/codex_message"
     };
+    for (const std::string &bp : gs.builtin_stock_paths) {
+        gs.builtin_stock_by_low.insert(ci_lower(bp));
+    }
+
+    static const std::pair<const char *, const char *> k_snap_strings[] = {
+        { "#str_snapentity_metacategory_toybox",    "Toybox (Placeable Gameplay Objects & Props)" },
+        { "#str_snapentity_metacategory_mechanics", "Mechanics (Logic, Volumes, Conductors & Rules)" },
+        { "#str_snapentity_metacategory_ai",        "AI (Demons, Encounters & Spawners)" },
+        { "#str_snapentity_metacategory_objects",   "Objects (World Architecture & Hazards)" },
+        { "#str_snapentity_category_props",         "Props & Decorative World Objects" },
+        { "#str_snapentity_category_weapons",       "Weapons & Loadout Pickups" },
+        { "#str_snapentity_category_fx",            "Visual Effects & Dynamic Lights" },
+        { "#str_snapentity_category_volumes",       "Triggers & Physics Volumes" },
+        { "#str_snapentity_category_pickups",       "Health, Armor, Ammo & Powerup Pickups" },
+        { "#str_snapentity_category_ai",            "Demons & AI Actors" },
+        { "#str_snapentity_category_doors",         "Doors & Airlocks" },
+        { "#str_snapentity_category_hazards",       "Environmental Hazards" },
+        { "#str_snapentity_category_lights",        "Point & Spot Lights" },
+        { "#str_snapentity_category_logic",         "Logic Nodes & Relays" },
+        { "#str_snapentity_category_spawners",      "Spawners & Encounters" },
+        { "#str_snapentity_category_terminals",     "Interactive Terminals & Panels" },
+        { "#str_snap_module_theme_industrial",      "UAC Industrial Facility Theme" },
+        { "#str_snap_module_theme_hell",            "Hell / Blood Keep Theme" },
+        { "#str_snap_module_theme_tech",            "Lazarus / Advanced Tech Theme" },
+        { "#str_snap_module_category_function_arena",     "Arena Combat Modules" },
+        { "#str_snap_module_category_function_hallway",   "Connecting Hallways & Corridors" },
+        { "#str_snap_module_category_function_room",      "Standard Chambers & Rooms" },
+        { "#str_snap_module_category_function_start_end", "Start & Exit Rooms" }
+    };
+    for (const auto &ss : k_snap_strings) {
+        CiLangStringEntry e;
+        e.key = ss.first;
+        e.value = ss.second;
+        e.rel_path = "builtin";
+        e.line = 1;
+        size_t idx = gs.builtin_snap_strings.size();
+        gs.builtin_snap_strings.push_back(std::move(e));
+        gs.builtin_snap_string_by_low[ci_lower(ss.first)] = idx;
+    }
 }
 
 /* =========================================================================
@@ -2700,6 +2395,10 @@ static void init_global_schema()
         dt.in_runtime_254 = dr.in_runtime_254 != 0;
         if (dt.in_shipped_263) gs->shipped_263_count++;
         if (dt.in_runtime_254) gs->runtime_254_count++;
+        if (dt.key == "cloth")         dt.custom_grammar = CI_CG_CLOTH;
+        else if (dt.key == "particle") dt.custom_grammar = CI_CG_PARTICLE;
+        else if (dt.key == "fx")       dt.custom_grammar = CI_CG_FX;
+        else if (dt.key == "env")      dt.custom_grammar = CI_CG_ENV;
         size_t idx = gs->decl_types.size();
         gs->decl_types.push_back(dt);
         gs->decl_type_by_key[dt.key] = idx;
@@ -2801,19 +2500,27 @@ const CiDeclType *resolve_decl_type_for_path(const std::string &rel_path)
 {
     std::string p = ci_lower(ci_to_forward(rel_path));
     if (ci_starts_with(p, "generated/")) p.erase(0, 10);
-    if (ci_ends_with_ci(p, ".md6.decl")) return find_decl_type("md6def");
+    if (ci_ends_with_ci(p, ".md6.decl") || ci_ends_with_ci(p, ".md6def")) return find_decl_type("md6def");
     if (ci_starts_with(p, "decls/")) {
         std::string rest = p.substr(6);
         size_t sl = rest.find('/');
         if (sl != std::string::npos) {
-            return find_decl_type(rest.substr(0, sl));
+            const CiDeclType *by_sub = find_decl_type(rest.substr(0, sl));
+            if (by_sub) return by_sub;
         }
     }
     size_t sl = p.find('/');
     if (sl != std::string::npos) {
         std::string top = p.substr(0, sl);
         if (top == "player" || top == "map-modules") return nullptr;
-        return find_decl_type(top);
+        const CiDeclType *by_top = find_decl_type(top);
+        if (by_top) return by_top;
+    }
+    std::string ext = ci_file_ext_low(p);
+    const char *native_dt = ci_native_decl_type_for_ext(ext);
+    if (native_dt) {
+        if (native_dt[0] != '\0') return find_decl_type(native_dt);
+        return find_decl_type("entitydef");
     }
     return nullptr;
 }
@@ -2830,6 +2537,20 @@ const CiCustomGrammar *find_custom_grammar(uint8_t id)
     const GlobalSchema &gs = global_schema();
     auto it = gs.custom_grammar_by_id.find(id);
     return it != gs.custom_grammar_by_id.end() ? &gs.custom_grammars[it->second] : nullptr;
+}
+
+const CiSuperScriptClass *find_superscript_class(const std::string &name)
+{
+    const GlobalSchema &gs = global_schema();
+    auto it = gs.superscript_by_low.find(ci_lower(ci_trim(name)));
+    return it != gs.superscript_by_low.end() ? &gs.superscript_classes[it->second] : nullptr;
+}
+
+const CiEnemyStandinInfo *find_enemy_standin(const std::string &key)
+{
+    const GlobalSchema &gs = global_schema();
+    auto it = gs.enemy_standin_by_low.find(ci_lower(ci_trim(key)));
+    return it != gs.enemy_standin_by_low.end() ? &gs.enemy_standins[it->second] : nullptr;
 }
 
 /* =========================================================================
@@ -3194,12 +2915,13 @@ static void add_logical_asset_aliases(const std::string &rel_fwd,
                                       std::vector<std::pair<std::string, std::string>> &out_assets)
 {
     out_assets.push_back({ rel_fwd, rel_fwd });
+    std::string ext = ci_file_ext_low(rel_fwd);
     if (ci_ends_with_ci(rel_fwd, ".md6.decl")) {
         std::string no_decl = rel_fwd.substr(0, rel_fwd.size() - 5);
         out_assets.push_back({ no_decl, rel_fwd });
         out_assets.push_back({ rel_fwd.substr(0, rel_fwd.size() - 9), rel_fwd });
-    } else if (ci_ends_with_ci(rel_fwd, ".decl")) {
-        std::string stem_rel = rel_fwd.substr(0, rel_fwd.size() - 5);
+    } else if (ci_is_decl_like_ext(ext)) {
+        std::string stem_rel = ci_strip_ext(rel_fwd);
         out_assets.push_back({ stem_rel, rel_fwd });
         if (ci_starts_with_ci(stem_rel, "entities/")) {
             out_assets.push_back({ stem_rel.substr(9), rel_fwd });
@@ -3211,6 +2933,396 @@ static void add_logical_asset_aliases(const std::string &rel_fwd,
             }
         }
     }
+}
+
+static void record_mod_lang_string(df_code_intel_ctx_t *ctx,
+                                   const std::string &raw_key,
+                                   const std::string &val,
+                                   const std::string &rel_path,
+                                   int line_no)
+{
+    if (!ctx || raw_key.empty()) return;
+    std::string k = raw_key;
+    if (!ci_starts_with_ci(k, "#str_")) k = "#str_" + k;
+    std::string kl = ci_lower(k);
+    auto it = ctx->mod_string_by_low.find(kl);
+    if (it != ctx->mod_string_by_low.end()) {
+        if (ci_ends_with_ci(rel_path, "english.lang") || ctx->mod_strings[it->second].value.empty()) {
+            ctx->mod_strings[it->second].value = val;
+            ctx->mod_strings[it->second].rel_path = rel_path;
+            ctx->mod_strings[it->second].line = line_no;
+        }
+        return;
+    }
+    CiLangStringEntry e;
+    e.key = k;
+    e.value = val;
+    e.rel_path = rel_path;
+    e.line = line_no;
+    size_t idx = ctx->mod_strings.size();
+    ctx->mod_strings.push_back(std::move(e));
+    ctx->mod_string_by_low[kl] = idx;
+}
+
+static void index_lang_file(const std::string &mod_dir, const std::string &rel_path,
+                            df_code_intel_ctx_t *ctx)
+{
+    std::string txt;
+    if (!ci_read_file_text(ci_path_join(mod_dir, rel_path), txt)) return;
+    size_t i = 0, n = txt.size();
+    int line_no = 1;
+    auto skip_ws = [&]() {
+        while (i < n) {
+            char c = txt[i];
+            if (c == '\n') { line_no++; i++; continue; }
+            if (c == ' ' || c == '\t' || c == '\r' || c == '{' || c == '}') { i++; continue; }
+            if (c == '/' && i + 1 < n && txt[i + 1] == '/') {
+                while (i < n && txt[i] != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && txt[i + 1] == '*') {
+                i += 2;
+                while (i + 1 < n && !(txt[i] == '*' && txt[i + 1] == '/')) {
+                    if (txt[i] == '\n') line_no++;
+                    i++;
+                }
+                i = (i + 2 <= n) ? (i + 2) : n;
+                continue;
+            }
+            break;
+        }
+    };
+    auto read_q = [&](std::string &out) -> bool {
+        out.clear();
+        if (i >= n || txt[i] != '"') return false;
+        i++;
+        while (i < n && txt[i] != '"') {
+            if (txt[i] == '\n') line_no++;
+            if (txt[i] == '\\' && i + 1 < n) {
+                i++;
+                char esc = txt[i++];
+                if (esc == 'n') out.push_back('\n');
+                else if (esc == 't') out.push_back('\t');
+                else out.push_back(esc);
+            } else {
+                out.push_back(txt[i++]);
+            }
+        }
+        if (i >= n || txt[i] != '"') return false;
+        i++;
+        return true;
+    };
+    while (i < n) {
+        skip_ws();
+        if (i >= n) break;
+        int kline = line_no;
+        std::string k, v;
+        if (!read_q(k)) { i++; continue; }
+        skip_ws();
+        if (!read_q(v)) continue;
+        record_mod_lang_string(ctx, k, v, rel_path, kline);
+    }
+}
+
+static void index_mod_json_strings(const std::string &mod_dir, const std::string &rel_path,
+                                   df_code_intel_ctx_t *ctx)
+{
+    std::string txt;
+    if (!ci_read_file_text(ci_path_join(mod_dir, rel_path), txt)) return;
+    char err[256] = {0};
+    df_jval_t *root = df_json_parse(txt.c_str(), txt.size(), err, sizeof(err));
+    if (!root) return;
+    const df_jval_t *strs = df_json_get(root, "strings");
+    if (strs && strs->type == DF_JSON_OBJECT) {
+        for (size_t i = 0; i < strs->count; i++) {
+            const char *k = strs->pairs[i].key;
+            const df_jval_t *v = strs->pairs[i].val;
+            if (k && k[0] && v && v->type == DF_JSON_STRING && v->sval) {
+                record_mod_lang_string(ctx, k, v->sval, rel_path, 1);
+            }
+        }
+    }
+    df_json_free(root);
+}
+
+static void extract_decl_class_and_inherit_text(const std::string &txt,
+                                                std::string &out_cls,
+                                                std::string &out_inh)
+{
+    out_cls.clear();
+    out_inh.clear();
+    size_t cap = std::min<size_t>(txt.size(), 8192);
+    size_t p = 0;
+    std::string top_arch, standin, base_d;
+    while (p < cap) {
+        size_t nl = txt.find('\n', p);
+        size_t e = (nl == std::string::npos || nl > cap) ? cap : nl;
+        std::string ln = ci_trim(txt.substr(p, e - p));
+        size_t cmt = ln.find("//");
+        if (cmt != std::string::npos) ln = ci_trim(ln.substr(0, cmt));
+        if (!ln.empty()) {
+            auto pull_val = [&](size_t kl) -> std::string {
+                std::string rest = ci_trim(ln.substr(kl));
+                if (!rest.empty() && rest.front() == '=') rest = ci_trim(rest.substr(1));
+                if (!rest.empty() && rest.front() == '"') {
+                    size_t q2 = rest.find('"', 1);
+                    return q2 != std::string::npos ? rest.substr(1, q2 - 1) : std::string();
+                }
+                size_t sp = rest.find_first_of(" \t;{");
+                return sp == std::string::npos ? rest : rest.substr(0, sp);
+            };
+            if (top_arch.empty() && ci_starts_with_ci(ln, "type") && ln.size() > 4 && std::isspace((unsigned char)ln[4])) {
+                top_arch = ci_lower(pull_val(4));
+            } else if (out_cls.empty() && ci_starts_with_ci(ln, "class") && ln.size() > 5 &&
+                       (std::isspace((unsigned char)ln[5]) || ln[5] == '=')) {
+                out_cls = pull_val(5);
+            } else if (out_inh.empty() && ci_starts_with_ci(ln, "inherit") && ln.size() > 7 &&
+                       (std::isspace((unsigned char)ln[7]) || ln[7] == '=')) {
+                out_inh = pull_val(7);
+            } else if (standin.empty() && ci_starts_with_ci(ln, "standin") && ln.size() > 7 &&
+                       (std::isspace((unsigned char)ln[7]) || ln[7] == '=')) {
+                standin = pull_val(7);
+            } else if (base_d.empty() && ci_starts_with_ci(ln, "base") && ln.size() > 4 &&
+                       (std::isspace((unsigned char)ln[4]) || ln[4] == '=')) {
+                base_d = pull_val(4);
+            }
+        }
+        if (e >= cap) break;
+        p = e + 1;
+    }
+    if (out_cls.empty() && !top_arch.empty()) {
+        if (top_arch == "enemy") {
+            out_cls = "idAI2";
+            const CiEnemyStandinInfo *st = find_enemy_standin(standin);
+            if (st) out_inh = st->inherit_def;
+            else if (!standin.empty() && standin.find('/') != std::string::npos) out_inh = standin;
+        } else {
+            const CiArchetype *ar = find_archetype(top_arch);
+            if (ar) {
+                out_cls = ar->lowered_class;
+                out_inh = !base_d.empty() ? base_d : ar->base_decl;
+            }
+        }
+    } else if (out_inh.empty() && !base_d.empty()) {
+        out_inh = base_d;
+    }
+}
+
+static void index_decl_entity_inheritance(const std::string &mod_dir, const std::string &rel_path,
+                                          df_code_intel_ctx_t *ctx)
+{
+    const CiDeclType *dt = resolve_decl_type_for_path(rel_path);
+    if (dt && dt->key != "entitydef") return;
+    std::string txt;
+    if (!ci_read_file_text(ci_path_join(mod_dir, rel_path), txt)) return;
+    std::string cls, inh;
+    extract_decl_class_and_inherit_text(txt, cls, inh);
+    if (cls.empty() && inh.empty()) return;
+
+    std::string stem = ci_lower(ci_strip_ext(ci_to_forward(rel_path)));
+    std::vector<std::string> keys = { stem, ci_lower(ci_to_forward(rel_path)) };
+    if (ci_starts_with(stem, "entities/")) keys.push_back(stem.substr(9));
+    else if (ci_starts_with(stem, "decls/entitydef/")) keys.push_back(stem.substr(16));
+    for (const std::string &k : keys) {
+        if (!cls.empty()) ctx->mod_entity_class_by_id[k] = cls;
+        if (!inh.empty()) ctx->mod_entity_inherit_by_id[k] = inh;
+    }
+}
+
+int ci_resolve_inherited_entity_struct(const df_code_intel_ctx_t *ctx_opt,
+                                       const std::string &inherit_path,
+                                       int depth)
+{
+    if (depth > 8 || inherit_path.empty()) return -1;
+    const GlobalSchema &gs = global_schema();
+    std::string key = ci_lower(ci_to_forward(ci_trim(inherit_path)));
+    if (ci_starts_with(key, "generated/")) key.erase(0, 10);
+    if (ci_starts_with(key, "decls/entitydef/")) key.erase(0, 16);
+    if (ci_ends_with_ci(key, ".decl") || ci_ends_with_ci(key, ".def")) key = ci_strip_ext(key);
+
+    auto struct_for_cls = [&](const std::string &cls) -> int {
+        if (cls.empty()) return -1;
+        auto it = gs.struct_by_lower.find(ci_lower(cls));
+        return it != gs.struct_by_lower.end() ? it->second : -1;
+    };
+
+    /* 1. Check standin short-name ("imp", "hellknight", ...) */
+    if (const CiEnemyStandinInfo *st = find_enemy_standin(key)) {
+        int sid = struct_for_cls("idAI2");
+        if (sid >= 0) return sid;
+        key = ci_lower(st->inherit_def);
+    }
+
+    /* 2. Check mod workspace entityDefs */
+    if (ctx_opt) {
+        auto cit = ctx_opt->mod_entity_class_by_id.find(key);
+        if (cit != ctx_opt->mod_entity_class_by_id.end()) {
+            int sid = struct_for_cls(cit->second);
+            if (sid >= 0) return sid;
+        }
+        auto iit = ctx_opt->mod_entity_inherit_by_id.find(key);
+        if (iit != ctx_opt->mod_entity_inherit_by_id.end() && ci_lower(iit->second) != key) {
+            int sid = ci_resolve_inherited_entity_struct(ctx_opt, iit->second, depth + 1);
+            if (sid >= 0) return sid;
+        }
+    }
+
+    /* 3. Check mounted stock DOOM 2016 archives if available */
+    if (ctx_opt && ctx_opt->core && ctx_opt->core->initialized && ctx_opt->core->has_doom_install) {
+        std::string req = "generated/decls/entitydef/" + key + ".decl";
+        uint8_t *raw = nullptr;
+        size_t rlen = 0;
+        if (df_core_stock_read(ctx_opt->core, req.c_str(), &raw, &rlen) && raw && rlen > 0) {
+            std::string stxt(reinterpret_cast<const char *>(raw), rlen);
+            std::free(raw);
+            std::string cls, inh;
+            extract_decl_class_and_inherit_text(stxt, cls, inh);
+            int sid = struct_for_cls(cls);
+            if (sid >= 0) return sid;
+            if (!inh.empty() && ci_lower(inh) != key) {
+                sid = ci_resolve_inherited_entity_struct(ctx_opt, inh, depth + 1);
+                if (sid >= 0) return sid;
+            }
+        } else if (raw) {
+            std::free(raw);
+        }
+    }
+
+    /* 4. Built-in DOOM 2016 stock entityDef prefix -> C++ RTTI class heuristics */
+    if (ci_starts_with(key, "ai/") || ci_starts_with(key, "snapmaps/ai/")) {
+        int sid = struct_for_cls("idAI2");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "weapon/") || ci_starts_with(key, "weapons/")) {
+        int sid = struct_for_cls("idWeapon");
+        if (sid >= 0) return sid;
+        sid = struct_for_cls("idSnapMapGameEntity_Spawner");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/light/")) {
+        int sid = struct_for_cls("idSnapMapGameEntity_Light");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "light/")) {
+        int sid = struct_for_cls("idLight");
+        if (sid >= 0) return sid;
+    }
+    if (key == "func/fx" || ci_starts_with(key, "func/fx/") || ci_starts_with(key, "zion/ai/spawnfx/")) {
+        int sid = struct_for_cls("idEntityFx");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/triggers/")) {
+        int sid = struct_for_cls("idVolume_Trigger_Editable");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "trigger/")) {
+        int sid = struct_for_cls("idTrigger");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/volume/") || ci_starts_with(key, "volume/")) {
+        int sid = struct_for_cls("idVolume_Blocking");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/doors/") || ci_starts_with(key, "door/")) {
+        int sid = struct_for_cls("idInteractable_Obstacle_SnapDoor");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/hazards/")) {
+        int sid = struct_for_cls("idVolume_ToggleableDamageOverTime");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/pickups/")) {
+        int sid = struct_for_cls("idSnapMapGameEntity_Spawner");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/logic/")) {
+        int sid = struct_for_cls("idSnapMapLogic_Relay");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "snapmaps/message/codex")) {
+        int sid = struct_for_cls("idSnapMapGameEntity_CodexMessage");
+        if (sid >= 0) return sid;
+    }
+    if (ci_starts_with(key, "prop/") || ci_starts_with(key, "snapmaps/props/")) {
+        int sid = struct_for_cls("idProp_Coop");
+        if (sid >= 0) return sid;
+    }
+    return -1;
+}
+
+bool ci_is_known_stock_or_mod_asset(const df_code_intel_ctx_t *ctx_opt,
+                                    const std::string &asset_ref,
+                                    std::string *out_nearest_mod)
+{
+    if (out_nearest_mod) out_nearest_mod->clear();
+    std::string ref = ci_to_forward(ci_trim(asset_ref));
+    if (ref.empty()) return true;
+    if (ci_starts_with_ci(ref, "native:")) return true;
+    if (ref == "player" || ref == "*" || ref == "world" || ref == "self") return true;
+
+    std::string low = ci_lower(ref);
+    const GlobalSchema &gs = global_schema();
+
+    /* 1. Check active mod files & logical asset aliases */
+    int best_dist = 4;
+    std::string best_cand;
+    if (ctx_opt) {
+        if (ctx_opt->mod_file_by_low.count(low)) return true;
+        for (const auto &kv : ctx_opt->mod_logical_assets) {
+            std::string al = ci_lower(kv.first);
+            if (al == low) return true;
+            int d = ci_levenshtein(low, al, 3);
+            if (d < best_dist) {
+                best_dist = d;
+                best_cand = kv.first;
+            }
+        }
+    }
+    if (out_nearest_mod && best_dist <= 3) {
+        *out_nearest_mod = best_cand;
+    }
+
+    /* 2. Check built-in stock anchor table */
+    if (gs.builtin_stock_by_low.count(low)) return true;
+    if (find_enemy_standin(low) != nullptr) return true;
+
+    /* 3. If a live DOOM 2016 archive is mounted, check df_core_stock_exists across common prefixes */
+    if (ctx_opt && ctx_opt->core && ctx_opt->core->initialized && ctx_opt->core->has_doom_install) {
+        std::vector<std::string> probes = {
+            ref,
+            "generated/" + ref,
+            "generated/decls/entitydef/" + ref + ".decl",
+            "generated/decls/fx/" + ref + ".decl",
+            "generated/decls/env/" + ref + ".decl",
+            "generated/decls/sound/" + ref + ".decl",
+            "generated/decls/weapon/" + ref + ".decl",
+            "generated/decls/projectile/" + ref + ".decl",
+            "generated/decls/damage/" + ref + ".decl",
+            "generated/decls/statuseffect/" + ref + ".decl",
+            "generated/decls/material2/" + ref + ".decl"
+        };
+        for (const std::string &pr : probes) {
+            if (df_core_stock_exists(ctx_opt->core, pr.c_str())) return true;
+        }
+    } else {
+        /* Offline / CI mode without 70 GB Steam archive: recognize canonical stock DOOM 2016 prefixes
+         * unless the path closely typos an existing mod-local asset (best_dist <= 2). */
+        if (best_dist > 2) {
+            static const char *const k_stock_prefixes[] = {
+                "ai/", "weapon/", "prop/", "snapmaps/", "throwable/", "func/", "zion/",
+                "light/", "trigger/", "volume/", "door/", "info/", "target/", "env/",
+                "fx/", "effects/", "damage/", "projectile/", "statuseffect/", "perks/",
+                "lootdrop/", "wounds/", "outlines/", "behaviors/", "threat/",
+                "textures/", "materials/", "models/", "md6/", "meshes/props/hell/",
+                "sounds/", "play_", "stop_", "generated/", "cooked/", "decls/", "maps/", "video/"
+            };
+            for (const char *pfx : k_stock_prefixes) {
+                if (ci_starts_with(low, pfx)) return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 static void scan_mod_tree_rec(const std::string &root_dir, const std::string &abs_dir,
@@ -3246,6 +3358,12 @@ static void scan_mod_tree_rec(const std::string &root_dir, const std::string &ab
                 index_lua_script_exports(root_dir, child_rel, ctx);
             } else if (ci_ends_with_ci(child_rel, ".bmd6anim")) {
                 index_bmd6anim_frames(root_dir, child_rel, ctx);
+            } else if (ci_ends_with_ci(child_rel, ".lang")) {
+                index_lang_file(root_dir, child_rel, ctx);
+            } else if (_stricmp(child_rel.c_str(), "mod.json") == 0) {
+                index_mod_json_strings(root_dir, child_rel, ctx);
+            } else if (ci_is_decl_like_ext(ci_file_ext_low(child_rel))) {
+                index_decl_entity_inheritance(root_dir, child_rel, ctx);
             }
         }
     } while (FindNextFileA(h, &fd));
@@ -3261,6 +3379,10 @@ static void rebuild_mod_workspace_locked(df_code_intel_ctx_t *ctx)
     ctx->sourcemaps.clear();
     ctx->rig_cache.clear();
     ctx->anim_frames_by_key.clear();
+    ctx->mod_strings.clear();
+    ctx->mod_string_by_low.clear();
+    ctx->mod_entity_class_by_id.clear();
+    ctx->mod_entity_inherit_by_id.clear();
 
     if (ctx->mod_dir.empty() || !df_cli_dir_exists(ctx->mod_dir.c_str())) return;
     scan_mod_tree_rec(ctx->mod_dir, ctx->mod_dir, std::string(), 0, ctx);
@@ -3376,6 +3498,10 @@ extern "C" int df_code_intel_notify_file_changed(df_code_intel_ctx_t *ctx, const
                 dfci::index_lua_script_exports(ctx->mod_dir, rel, ctx);
             } else if (dfci::ci_ends_with_ci(rel, ".bmd6anim")) {
                 dfci::index_bmd6anim_frames(ctx->mod_dir, rel, ctx);
+            } else if (dfci::ci_ends_with_ci(rel, ".lang") || _stricmp(rel.c_str(), "mod.json") == 0) {
+                dfci::rebuild_mod_workspace_locked(ctx);
+            } else if (dfci::ci_is_decl_like_ext(dfci::ci_file_ext_low(rel))) {
+                dfci::index_decl_entity_inheritance(ctx->mod_dir, rel, ctx);
             } else if (dfci::ci_ends_with_ci(rel, ".sourcemap.json")) {
                 ctx->sourcemaps.clear();
                 dfci::rebuild_mod_workspace_locked(ctx);

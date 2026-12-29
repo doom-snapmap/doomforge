@@ -475,20 +475,42 @@ static bool inspect_stock_resource(DfUiApp *app, const std::string &raw_query, S
             classify_stock_override_policy(c, out.can_override, out.policy, out.override_rel_path);
 
             if (rd_ok && bytes && len > 0) {
-                bool binary = false;
-                size_t check_n = std::min<size_t>(len, 512);
-                for (size_t i = 0; i < check_n; i++) {
-                    if (bytes[i] == 0) { binary = true; break; }
+                bool binary = (c.find(".baas_") != std::string::npos ||
+                               ends_with_ci(c, ".bmd6skl") || ends_with_ci(c, ".bmd6model") ||
+                               ends_with_ci(c, ".bmd6anim") || ends_with_ci(c, ".bmodel") ||
+                               ends_with_ci(c, ".dmodel") || ends_with_ci(c, ".pmodel") ||
+                               ends_with_ci(c, ".bimage") || ends_with_ci(c, ".mega2") ||
+                               ends_with_ci(c, ".bcm") || ends_with_ci(c, ".sbsp") ||
+                               ends_with_ci(c, ".ambientsh") || ends_with_ci(c, ".bswf") ||
+                               ends_with_ci(c, ".bnk") || ends_with_ci(c, ".wem") ||
+                               ends_with_ci(c, ".wav") || ends_with_ci(c, ".dat") ||
+                               ends_with_ci(c, ".idf"));
+                if (!binary) {
+                    size_t check_n = std::min<size_t>(len, 512);
+                    for (size_t i = 0; i < check_n; i++) {
+                        if (bytes[i] == 0) { binary = true; break; }
+                    }
                 }
                 if (!binary) {
                     out.preview.assign(reinterpret_cast<const char *>(bytes), std::min<size_t>(len, 65536));
                 } else {
-                    char hdr[192];
-                    std::snprintf(hdr, sizeof(hdr),
-                                  "// Stock binary resource: %s (%llu bytes, archive: %s)\n",
-                                  c.c_str(), static_cast<unsigned long long>(out.byte_size),
-                                  out.container.c_str());
-                    out.preview = hdr;
+                    char fmt_buf[64] = {0};
+                    char *decomp_c = nullptr;
+                    char *hex_c = nullptr;
+                    if (df_code_intel_decompile_binary(c.c_str(), bytes, len,
+                                                       fmt_buf, sizeof(fmt_buf),
+                                                       &decomp_c, &hex_c) && decomp_c) {
+                        out.preview = decomp_c;
+                    } else {
+                        char hdr[192];
+                        std::snprintf(hdr, sizeof(hdr),
+                                      "// Stock binary resource: %s (%llu bytes, archive: %s)\n",
+                                      c.c_str(), static_cast<unsigned long long>(out.byte_size),
+                                      out.container.c_str());
+                        out.preview = hdr;
+                    }
+                    std::free(decomp_c);
+                    std::free(hex_c);
                     out.can_override = false;
                     out.policy = "read";
                 }
@@ -799,6 +821,15 @@ static bool apply_fix_fallback(const std::string &rel_path, const std::string &t
         int line1 = fx.integer("line", 0);
         int col1 = fx.integer("startCol", fx.integer("col", 1));
         int col2 = fx.integer("endCol", col1);
+        if (line1 <= 0 && !sel.empty()) {
+            size_t c1 = sel.find(':');
+            size_t c2 = (c1 != std::string::npos) ? sel.find(':', c1 + 1) : std::string::npos;
+            if (c1 != std::string::npos && c2 != std::string::npos) {
+                line1 = std::atoi(sel.substr(0, c1).c_str());
+                col1 = std::atoi(sel.substr(c1 + 1, c2 - c1 - 1).c_str());
+                col2 = std::atoi(sel.substr(c2 + 1).c_str());
+            }
+        }
         if (line1 >= 1 && col2 >= col1) {
             std::vector<std::pair<size_t, size_t>> spans;
             split_lines_view(txt, spans);
@@ -907,8 +938,8 @@ bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
     if (!app) return false;
 
     /* Observe file mutations without intercepting ui_bridge.cpp's transactional writers. */
-    if (cmd == "saveFile" || cmd == "createFile" || cmd == "cstSetKey" ||
-        cmd == "applyQuickFix" || cmd == "undo" || cmd == "redo") {
+    if (cmd == "saveFile" || cmd == "saveSecondaryFile" || cmd == "createFile" ||
+        cmd == "cstSetKey" || cmd == "applyQuickFix" || cmd == "undo" || cmd == "redo") {
         ensure_code_intel_synced(app);
         if (app->code_intel) {
             std::string rel = msg.str("relPath", app->open_rel_path.c_str());
@@ -1268,6 +1299,7 @@ bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
         DfJWriter jw;
         jw.raw("{\"kind\":\"codeIntelCompilePreviewResult\",\"ok\":"); jw.boolean(ok);
         jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"targetPane\":"); jw.str(msg.str("targetPane", ""));
         jw.raw(",\"engineRequestPath\":"); jw.str(req);
         jw.raw(",\"changed\":"); jw.boolean(changed);
         jw.raw(",\"compiledText\":"); jw.str(compiled_txt);
@@ -1275,6 +1307,122 @@ bool df_ui_handle_phase8_message(DfUiApp *app, const std::string &cmd,
         jw.raw(",\"needs\":"); jw.str(needs_str);
         jw.raw(",\"error\":"); jw.str(err_str);
         jw.ch('}');
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelSymbols") {
+        ensure_code_intel_synced(app);
+        int req_id = msg.integer("reqId", 0);
+        std::string rel = msg.str("relPath", msg.str("file", app->open_rel_path.c_str()).c_str());
+        std::string target_pane = msg.str("targetPane", "");
+        std::string txt = msg.str("text", msg.str("bufferText", msg.str("content", "").c_str()).c_str());
+        if (!msg.get("text") && !msg.get("bufferText") && !msg.get("content") &&
+            !app->active_mod_dir.empty() && !rel.empty()) {
+            std::string norm_rel;
+            if (df_ui_normalize_rel_path(rel, norm_rel)) {
+                df_ui_read_text_file(df_ui_join_path(app->active_mod_dir, norm_rel), txt);
+            }
+        }
+        char *js = df_code_intel_document_symbols_json(app->code_intel, rel.c_str(), txt.c_str());
+        const char *safe = (js && js[0] == '{') ? js : "{\"ok\":true,\"symbols\":[]}";
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelSymbolsResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"targetPane\":"); jw.str(target_pane);
+        jw.raw(",\"result\":"); jw.raw(safe);
+        if (safe[0] == '{' && safe[1] != '}') { jw.ch(','); jw.raw(safe + 1); }
+        else { jw.ch('}'); }
+        std::free(js);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelSearchMod") {
+        ensure_code_intel_synced(app);
+        int req_id = msg.integer("reqId", 0);
+        std::string q = msg.str("query", msg.str("q", "").c_str());
+        std::string rep = msg.str("replace", msg.str("replacement", "").c_str());
+        bool cs = msg.boolean("caseSensitive", msg.boolean("case_sensitive", false));
+        bool ww = msg.boolean("wholeWord", msg.boolean("whole_word", false));
+        bool rx = msg.boolean("useRegex", msg.boolean("regex", msg.boolean("use_regex", false)));
+        std::string fg = msg.str("fileGlob", msg.str("glob", msg.str("file_glob", "").c_str()).c_str());
+        bool apply = msg.boolean("applyReplace", msg.boolean("apply", msg.boolean("replaceAll", msg.boolean("apply_replace", false))));
+        char *js = df_code_intel_search_mod_json(app->code_intel, q.c_str(), rep.c_str(),
+                                                 cs ? 1 : 0, ww ? 1 : 0, rx ? 1 : 0,
+                                                 fg.c_str(), apply ? 1 : 0);
+        const char *safe = (js && js[0] == '{') ? js : "{\"ok\":false,\"matches\":[]}";
+        size_t undo_cnt = 0;
+        if (!app->active_mod_dir.empty()) df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelSearchModResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+        jw.raw(",\"result\":"); jw.raw(safe);
+        if (safe[0] == '{' && safe[1] != '}') { jw.ch(','); jw.raw(safe + 1); }
+        else { jw.ch('}'); }
+        std::free(js);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelReferences") {
+        ensure_code_intel_synced(app);
+        int req_id = msg.integer("reqId", 0);
+        std::string rel = msg.str("relPath", msg.str("file", app->open_rel_path.c_str()).c_str());
+        std::string txt = msg.str("text", msg.str("bufferText", "").c_str());
+        int line = msg.integer("line", 1);
+        int col = msg.integer("col", 1);
+        char *js = df_code_intel_find_references_json(app->code_intel, rel.c_str(), txt.c_str(), line, col);
+        const char *safe = (js && js[0] == '{') ? js : "{\"ok\":false,\"references\":[]}";
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelReferencesResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"result\":"); jw.raw(safe);
+        if (safe[0] == '{' && safe[1] != '}') { jw.ch(','); jw.raw(safe + 1); }
+        else { jw.ch('}'); }
+        std::free(js);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelRename") {
+        ensure_code_intel_synced(app);
+        int req_id = msg.integer("reqId", 0);
+        std::string rel = msg.str("relPath", msg.str("file", app->open_rel_path.c_str()).c_str());
+        std::string txt = msg.str("text", msg.str("bufferText", "").c_str());
+        int line = msg.integer("line", 1);
+        int col = msg.integer("col", 1);
+        std::string new_nm = msg.str("newName", msg.str("new_name", "").c_str());
+        bool prev_only = msg.boolean("previewOnly", msg.boolean("preview", msg.boolean("preview_only", false)));
+        char *js = df_code_intel_rename_symbol_json(app->code_intel, rel.c_str(), txt.c_str(),
+                                                    line, col, new_nm.c_str(), prev_only ? 1 : 0);
+        const char *safe = (js && js[0] == '{') ? js : "{\"ok\":false}";
+        size_t undo_cnt = 0;
+        if (!app->active_mod_dir.empty()) df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+        if (!prev_only) app->pending_bus_events.clear();
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelRenameResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+        jw.raw(",\"result\":"); jw.raw(safe);
+        if (safe[0] == '{' && safe[1] != '}') { jw.ch(','); jw.raw(safe + 1); }
+        else { jw.ch('}'); }
+        std::free(js);
+        post_phase8_json(app, jw.buf);
+        return true;
+    }
+    if (cmd == "codeIntelFormat") {
+        ensure_code_intel_synced(app);
+        int req_id = msg.integer("reqId", 0);
+        std::string rel = msg.str("relPath", msg.str("file", app->open_rel_path.c_str()).c_str());
+        std::string target_pane = msg.str("targetPane", "");
+        std::string txt = msg.str("text", msg.str("bufferText", msg.str("content", "").c_str()).c_str());
+        char *js = df_code_intel_format_document_json(app->code_intel, rel.c_str(), txt.c_str());
+        const char *safe = (js && js[0] == '{') ? js : "{\"ok\":false,\"changed\":false}";
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"codeIntelFormatResult\",\"reqId\":"); jw.i64(req_id);
+        jw.raw(",\"relPath\":"); jw.str(rel);
+        jw.raw(",\"targetPane\":"); jw.str(target_pane);
+        jw.raw(",\"result\":"); jw.raw(safe);
+        if (safe[0] == '{' && safe[1] != '}') { jw.ch(','); jw.raw(safe + 1); }
+        else { jw.ch('}'); }
+        std::free(js);
         post_phase8_json(app, jw.buf);
         return true;
     }

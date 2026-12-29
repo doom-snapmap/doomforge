@@ -2011,6 +2011,96 @@ int df_cli_do_code_intel(df_core_ctx_t *core_opt, df_code_intel_ctx_t *ci_opt,
         free(loaded_bytes);
         if (owns_ci) df_code_intel_shutdown(ci);
         return ok;
+    } else if (_stricmp(act, "symbols") == 0 || _stricmp(act, "document_symbols") == 0 ||
+               _stricmp(act, "document-symbols") == 0) {
+        res_str = df_code_intel_document_symbols_json(ci, rpath, eff_text);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "search_mod") == 0 || _stricmp(act, "search-mod") == 0) {
+        df_jval_t *opts = (fix_json_opt && fix_json_opt[0] == '{')
+                              ? df_json_parse(fix_json_opt, strlen(fix_json_opt), NULL, 0)
+                              : NULL;
+        const char *q_str = opts ? df_json_str(opts, "query", "") : (fix_json_opt ? fix_json_opt : "");
+        const char *rep_str = opts ? df_json_str(opts, "replace", "") : "";
+        int cs = opts ? df_json_bool(opts, "case_sensitive", df_json_bool(opts, "caseSensitive", 0)) : 0;
+        int ww = opts ? df_json_bool(opts, "whole_word", df_json_bool(opts, "wholeWord", 0)) : 0;
+        int rx = opts ? df_json_bool(opts, "use_regex", df_json_bool(opts, "useRegex", 0)) : 0;
+        const char *fg = opts ? df_json_str(opts, "file_glob", df_json_str(opts, "fileGlob", "")) : "";
+        int do_rep = opts ? df_json_bool(opts, "apply_replace", df_json_bool(opts, "applyReplace", apply_fixes))
+                          : apply_fixes;
+        df_jval_t *parsed_res = NULL;
+        res_str = df_code_intel_search_mod_json(ci, q_str, rep_str, cs, ww, rx, fg, do_rep);
+        parsed_res = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+        ok = (res_str != NULL) && (!parsed_res || df_json_bool(parsed_res, "ok", 1));
+        df_json_free(parsed_res);
+        df_json_free(opts);
+    } else if (_stricmp(act, "references") == 0 || _stricmp(act, "find_references") == 0 ||
+               _stricmp(act, "find-references") == 0) {
+        res_str = df_code_intel_find_references_json(ci, rpath, eff_text,
+                                                     line_1based > 0 ? line_1based : 1,
+                                                     col_1based > 0 ? col_1based : 1);
+        ok = (res_str != NULL);
+    } else if (_stricmp(act, "rename") == 0 || _stricmp(act, "rename_symbol") == 0 ||
+               _stricmp(act, "rename-symbol") == 0) {
+        df_jval_t *opts = (fix_json_opt && fix_json_opt[0] == '{')
+                              ? df_json_parse(fix_json_opt, strlen(fix_json_opt), NULL, 0)
+                              : NULL;
+        const char *new_nm = opts ? df_json_str(opts, "new_name", df_json_str(opts, "newName", ""))
+                                  : (fix_json_opt ? fix_json_opt : "");
+        int prev_only = opts ? df_json_bool(opts, "preview_only", df_json_bool(opts, "previewOnly", 0)) : 0;
+        df_jval_t *parsed_res = NULL;
+        res_str = df_code_intel_rename_symbol_json(ci, rpath, eff_text,
+                                                   line_1based > 0 ? line_1based : 1,
+                                                   col_1based > 0 ? col_1based : 1,
+                                                   new_nm, prev_only);
+        parsed_res = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+        ok = (res_str != NULL) && (!parsed_res || df_json_bool(parsed_res, "ok", 1));
+        df_json_free(parsed_res);
+        df_json_free(opts);
+    } else if (_stricmp(act, "format") == 0 || _stricmp(act, "format_document") == 0 ||
+               _stricmp(act, "format-document") == 0) {
+        df_jval_t *parsed_res = NULL;
+        res_str = df_code_intel_format_document_json(ci, rpath, eff_text);
+        parsed_res = res_str ? df_json_parse(res_str, strlen(res_str), NULL, 0) : NULL;
+        ok = (res_str != NULL) && (!parsed_res || df_json_bool(parsed_res, "ok", 1));
+        df_json_free(parsed_res);
+    } else if (_stricmp(act, "decompile_binary") == 0 || _stricmp(act, "decompile-binary") == 0) {
+        const unsigned char *bin_ptr = loaded_bytes;
+        size_t bin_len = loaded_len;
+        unsigned char *stock_bytes = NULL;
+        size_t stock_len = 0;
+        char fmt_buf[64] = "";
+        char *decomp_str = NULL;
+        char *hex_str = NULL;
+        df_jbuf_t djb;
+        if (!bin_ptr && rpath[0] && core_opt && core_opt->initialized && core_opt->has_doom_install) {
+            if (df_core_stock_read(core_opt, rpath, &stock_bytes, &stock_len) && stock_bytes) {
+                bin_ptr = stock_bytes;
+                bin_len = stock_len;
+            }
+        }
+        if (bin_ptr) {
+            ok = df_code_intel_decompile_binary(rpath, bin_ptr, bin_len,
+                                                fmt_buf, sizeof(fmt_buf),
+                                                &decomp_str, &hex_str);
+            df_jbuf_init(&djb);
+            df_jbuf_raw(&djb, "{\"ok\":"); df_jbuf_bool(&djb, ok);
+            df_jbuf_raw(&djb, ",\"format\":"); df_jbuf_str(&djb, fmt_buf);
+            df_jbuf_printf(&djb, ",\"byteLength\":%zu,\"decompiled\":", bin_len);
+            df_jbuf_str(&djb, decomp_str ? decomp_str : "");
+            df_jbuf_raw(&djb, ",\"hex\":");
+            df_jbuf_str(&djb, hex_str ? hex_str : "");
+            df_jbuf_raw(&djb, "}");
+            res_str = djb.p;
+            djb.p = NULL;
+            df_jbuf_free(&djb);
+            free(decomp_str);
+            free(hex_str);
+        } else {
+            df_diag_add(diags, 0, DF_SEV_ERROR, "DF_CODE_INTEL_NO_BINARY", rpath, 0,
+                        "Could not read binary target from mod workspace or stock archives.");
+            ok = 0;
+        }
+        free(stock_bytes);
     } else if (_stricmp(act, "apply_fix") == 0 || _stricmp(act, "apply-fix") == 0) {
         char *fixed = df_code_intel_apply_fix_json(ci, rpath, eff_text,
                                                    fix_json_opt ? fix_json_opt : "{}", diags);
@@ -2031,7 +2121,7 @@ int df_cli_do_code_intel(df_core_ctx_t *core_opt, df_code_intel_ctx_t *ci_opt,
         return ok;
     } else {
         df_diag_add(diags, 0, DF_SEV_ERROR, "DF_CODE_INTEL_BAD_ACTION", act, 0,
-                    "Unknown code-intel action (expected complete, hover, signature, resolve-def, rig-symbols, lint, or apply_fix).");
+                    "Unknown code-intel action (expected complete, hover, signature, resolve-def, rig-symbols, lint, apply_fix, bootstrap, symbols, search_mod, references, rename, format, or decompile_binary).");
     }
 
     if (out_json) {
@@ -3712,16 +3802,28 @@ int df_cli_run(int argc, char **argv)
         const char *rig_rel = "";
         const char *buf_txt = NULL;
         const char *fix_txt = NULL;
+        const char *query_arg = NULL;
+        const char *replace_arg = NULL;
+        const char *new_name_arg = NULL;
+        const char *glob_arg = NULL;
+        int case_sens = 0;
+        int whole_w = 0;
+        int use_rx = 0;
+        int preview_only = 0;
         int line_no = 1;
         int col_no = 1;
         int apply_fixes = 0;
         df_core_ctx_t core;
+        df_jbuf_t opts_jb;
         df_jbuf_t jb;
         int ok;
 
         if (argc < 3 || strcmp(argv[2], "--help") == 0 || strcmp(argv[2], "-h") == 0) {
-            printf("Usage: doomforge code-intel <complete|hover|signature|resolve-def|rig-symbols|lint> "
-                   "<mod_dir> [--file <rel_path>] [--line <L>] [--col <C>] [--rig <rel>] [--apply-fixes] [--json]\n");
+            printf("Usage: doomforge code-intel <complete|hover|signature|resolve-def|rig-symbols|lint|"
+                   "symbols|search_mod|references|rename|format|decompile_binary> "
+                   "<mod_dir> [--file <rel_path>] [--line <L>] [--col <C>] [--rig <rel>] "
+                   "[--query <Q>] [--replace <R>] [--new-name <N>] [--glob <G>] "
+                   "[--case-sensitive] [--whole-word] [--regex] [--preview] [--apply-fixes] [--json]\n");
             return argc < 3 ? 2 : 0;
         }
         for (i = 2; i < argc; i++) {
@@ -3731,6 +3833,14 @@ int df_cli_run(int argc, char **argv)
             else if (strcmp(argv[i], "--rig") == 0 && i + 1 < argc) rig_rel = argv[++i];
             else if (strcmp(argv[i], "--text") == 0 && i + 1 < argc) buf_txt = argv[++i];
             else if (strcmp(argv[i], "--fix") == 0 && i + 1 < argc) fix_txt = argv[++i];
+            else if (strcmp(argv[i], "--query") == 0 && i + 1 < argc) query_arg = argv[++i];
+            else if (strcmp(argv[i], "--replace") == 0 && i + 1 < argc) { replace_arg = argv[++i]; apply_fixes = 1; }
+            else if (strcmp(argv[i], "--new-name") == 0 && i + 1 < argc) new_name_arg = argv[++i];
+            else if (strcmp(argv[i], "--glob") == 0 && i + 1 < argc) glob_arg = argv[++i];
+            else if (strcmp(argv[i], "--case-sensitive") == 0) case_sens = 1;
+            else if (strcmp(argv[i], "--whole-word") == 0) whole_w = 1;
+            else if (strcmp(argv[i], "--regex") == 0) use_rx = 1;
+            else if (strcmp(argv[i], "--preview") == 0) preview_only = 1;
             else if (strcmp(argv[i], "--line") == 0 && i + 1 < argc) line_no = atoi(argv[++i]);
             else if (strcmp(argv[i], "--col") == 0 && i + 1 < argc) col_no = atoi(argv[++i]);
             else if (strcmp(argv[i], "--apply-fixes") == 0) apply_fixes = 1;
@@ -3739,6 +3849,21 @@ int df_cli_run(int argc, char **argv)
                 else if (!mod_dir_arg[0]) mod_dir_arg = argv[i];
                 else if (!rel_file[0]) rel_file = argv[i];
             }
+        }
+        df_jbuf_init(&opts_jb);
+        if (!fix_txt && (query_arg || replace_arg || new_name_arg || glob_arg || case_sens || whole_w || use_rx || preview_only)) {
+            df_jbuf_raw(&opts_jb, "{");
+            df_jbuf_raw(&opts_jb, "\"query\":"); df_jbuf_str(&opts_jb, query_arg ? query_arg : "");
+            df_jbuf_raw(&opts_jb, ",\"replace\":"); df_jbuf_str(&opts_jb, replace_arg ? replace_arg : "");
+            df_jbuf_raw(&opts_jb, ",\"new_name\":"); df_jbuf_str(&opts_jb, new_name_arg ? new_name_arg : "");
+            df_jbuf_raw(&opts_jb, ",\"file_glob\":"); df_jbuf_str(&opts_jb, glob_arg ? glob_arg : "");
+            df_jbuf_raw(&opts_jb, ",\"case_sensitive\":"); df_jbuf_bool(&opts_jb, case_sens);
+            df_jbuf_raw(&opts_jb, ",\"whole_word\":"); df_jbuf_bool(&opts_jb, whole_w);
+            df_jbuf_raw(&opts_jb, ",\"use_regex\":"); df_jbuf_bool(&opts_jb, use_rx);
+            df_jbuf_raw(&opts_jb, ",\"apply_replace\":"); df_jbuf_bool(&opts_jb, (replace_arg != NULL && !preview_only) ? 1 : apply_fixes);
+            df_jbuf_raw(&opts_jb, ",\"preview_only\":"); df_jbuf_bool(&opts_jb, preview_only);
+            df_jbuf_raw(&opts_jb, "}");
+            fix_txt = opts_jb.p;
         }
         df_diag_list_init(&diags);
         df_core_init(&core, doom_root, mods_root, &diags);
@@ -3753,6 +3878,7 @@ int df_cli_run(int argc, char **argv)
         } else {
             fprintf(stderr, "code-intel %s failed\n", sub_act);
         }
+        df_jbuf_free(&opts_jb);
         df_jbuf_free(&jb);
         df_diag_list_free(&diags);
         return ok ? 0 : 1;

@@ -114,7 +114,9 @@ foreach ($s in ($coreList + $coreExtra)) {
 
 $dfScanDirs = @((Join-Path $repo "src"), (Join-Path $repo "tests"))
 foreach ($scanDir in $dfScanDirs) {
-    Get-ChildItem -LiteralPath $scanDir -Recurse -File -Include *.c,*.cpp,*.h,*.hpp | ForEach-Object {
+    Get-ChildItem -LiteralPath $scanDir -Recurse -File |
+        Where-Object { $_.FullName -notmatch '[\\/]obj[\\/]' -and $_.Extension -in @('.c', '.cpp', '.h', '.hpp') } |
+        ForEach-Object {
         $txt = [IO.File]::ReadAllText($_.FullName)
         foreach ($m in [regex]::Matches($txt, '(?m)^\s*#\s*include\s*"([^"]+)"')) {
             $inc = $m.Groups[1].Value
@@ -253,4 +255,9 @@ $genCat = Join-Path $here "gen_snapmap_lua_catalog.ps1"
 if (Test-Path -LiteralPath $genCat) {
     & $genCat
     if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_lua_catalog.ps1 failed" }
+}
+$genDeclCat = Join-Path $here "gen_snapmap_decl_catalog.ps1"
+if (Test-Path -LiteralPath $genDeclCat) {
+    & $genDeclCat
+    if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_decl_catalog.ps1 failed" }
 }

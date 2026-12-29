@@ -56,7 +56,11 @@ enum CiCustomGrammarId : uint8_t {
     CI_CG_VISEMESET          = 9,
     CI_CG_RENDERPARM         = 10,
     CI_CG_RENDERPROG         = 11,
-    CI_CG_FONT               = 12
+    CI_CG_FONT               = 12,
+    CI_CG_CLOTH              = 13,
+    CI_CG_PARTICLE           = 14,
+    CI_CG_FX                 = 15,
+    CI_CG_ENV                = 16
 };
 
 /* ---------------- Decl / RTTI / Archetype Schema ---------------- */
@@ -96,9 +100,10 @@ struct CiRenderParm {
 
 struct CiArchetypeField {
     std::string name;
-    std::string val_type;       /* string, number, int, bool, vec2, vec3, vec4, color, asset, decl, enum, block */
+    std::string val_type;       /* string, number, int, bool, yes_no, vec2, vec3, vec4, color, asset, decl, enum, block */
     std::string asset_ns;       /* materials/, meshes/, sounds/, effects/, entities/, joint, clip, etc. */
     std::string default_val;
+    std::string lowered_decl_path; /* DOOM 2016 edit.<path> or renderParm target */
     std::string doc;
     bool required = false;
     std::vector<std::string> enum_values;
@@ -116,12 +121,40 @@ struct CiArchetype {
     std::string tier;           /* level1, level2, graphics, frontier */
     std::string folder_hint;    /* entities/, materials/, weapons/, sounds/, environments/, decls/... */
     std::string lowered_class;  /* C++ entity/decl class */
+    std::string base_decl;      /* Default inherited DOOM 2016 stock decl */
     std::string tone;           /* rust, violet, teal, gold, blue, green, module */
     std::string icon;           /* Lucide icon id */
     std::string doc;
     std::string snippet;
     std::vector<CiArchetypeField> fields;
     std::vector<CiArchetypeSubBlock> sub_blocks;
+};
+
+struct CiEnemyStandinInfo {
+    std::string key;
+    std::string inherit_def;
+    std::string behavior;
+    std::string threat;
+    int mappings = 0;
+    int chainsaw_overheat_ms = 1000;
+    double default_height = 76.0;
+    double default_fov = 120.0;
+};
+
+struct CiSuperScriptClass {
+    std::string name;
+    uint16_t size_bytes = 0;
+    bool has_fields = false;
+    bool has_events = false;
+    std::string category;
+    std::string doc;
+};
+
+struct CiLangStringEntry {
+    std::string key;            /* full "#str_..." key */
+    std::string value;          /* English / primary localized text */
+    std::string rel_path;       /* "builtin" or mod-relative file */
+    int line = 1;
 };
 
 struct CiCustomGrammar {
@@ -236,9 +269,13 @@ struct GlobalSchema {
     std::vector<CiRenderParm> render_parms;
     std::unordered_map<std::string, size_t> render_parm_by_low;
 
-    /* 46+ Rule-46, Graphics SDK & Phase 8 Frontier archetypes */
+    /* 47+ Rule-46, Graphics SDK & Phase 8 Frontier archetypes + 12 enemy standins + 287 SuperScript classes */
     std::vector<CiArchetype> archetypes;
     std::unordered_map<std::string, size_t> archetype_by_low;
+    std::vector<CiEnemyStandinInfo> enemy_standins;
+    std::unordered_map<std::string, size_t> enemy_standin_by_low;
+    std::vector<CiSuperScriptClass> superscript_classes;
+    std::unordered_map<std::string, size_t> superscript_by_low;
 
     /* Lua Engine API (49 files -> ~860 concrete callables) + 27 handle kinds + 18 SDK kits */
     std::string lua_source;     /* "third_party" or "embedded" */
@@ -267,6 +304,11 @@ struct GlobalSchema {
 
     /* Curated built-in stock DOOM 2016 paths (always available even without 70 GB game mounted) */
     std::vector<std::string> builtin_stock_paths;
+    std::unordered_set<std::string> builtin_stock_by_low;
+
+    /* Built-in SnapMap #str_snap* category / theme / metacategory localization keys */
+    std::vector<CiLangStringEntry> builtin_snap_strings;
+    std::unordered_map<std::string, size_t> builtin_snap_string_by_low;
 };
 
 const GlobalSchema &global_schema();
@@ -294,6 +336,8 @@ const CiDeclType *resolve_decl_type_for_path(const std::string &rel_path);
 const CiDeclType *find_decl_type(const std::string &type_or_folder);
 const CiArchetype *find_archetype(const std::string &name);
 const CiCustomGrammar *find_custom_grammar(uint8_t id);
+const CiSuperScriptClass *find_superscript_class(const std::string &name);
+const CiEnemyStandinInfo *find_enemy_standin(const std::string &key);
 
 /* ---------------- Per-Context Workspace & Rig Index ---------------- */
 
@@ -375,6 +419,14 @@ struct df_code_intel_ctx_s {
     std::unordered_map<std::string, int> anim_frames_by_key;  /* stem or normalized subpath -> num_frames */
 
     mutable std::unordered_map<std::string, std::vector<std::string>> stock_prefix_cache;
+
+    /* Mod-defined #str_* localized strings (strings/*.lang + mod.json) */
+    std::vector<dfci::CiLangStringEntry> mod_strings;
+    std::unordered_map<std::string, size_t> mod_string_by_low;
+
+    /* Workspace entityDef class / inherit index for multi-hop inherit -> C++ RTTI struct rollup */
+    std::unordered_map<std::string, std::string> mod_entity_class_by_id;
+    std::unordered_map<std::string, std::string> mod_entity_inherit_by_id;
 };
 
 namespace dfci {
@@ -394,6 +446,14 @@ bool ci_starts_with(const std::string &s, const std::string &prefix);
 bool ci_starts_with_ci(const std::string &s, const std::string &prefix);
 bool ci_ends_with_ci(const std::string &s, const std::string &suffix);
 bool ci_is_lua_ident_ch(char c);
+bool ci_is_decl_like_ext(const std::string &ext_low);
+const char *ci_native_decl_type_for_ext(const std::string &ext_low);
+int ci_resolve_inherited_entity_struct(const df_code_intel_ctx_t *ctx_opt,
+                                       const std::string &inherit_path,
+                                       int depth = 0);
+bool ci_is_known_stock_or_mod_asset(const df_code_intel_ctx_t *ctx_opt,
+                                    const std::string &asset_ref,
+                                    std::string *out_nearest_mod = nullptr);
 void ci_tone_icon_for_module(const std::string &mod, std::string &tone, std::string &icon);
 bool ci_read_file_bytes(const std::string &abs_path, std::vector<uint8_t> &out);
 bool ci_read_file_text(const std::string &abs_path, std::string &out);

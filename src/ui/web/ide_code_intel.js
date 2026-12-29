@@ -114,68 +114,39 @@ window.DoomforgeCodeIntel = (function () {
   }
 
   /* -------------------------------------------------------------------------
-   * Built-in Schema, 45 Rule-46/Graphics/Frontier Archetypes & Lua SDK Catalog
+   * Dynamic Schema Store (Hydrated from C++ codeIntelBootstrapResult)
    * ------------------------------------------------------------------------- */
-  var ARCHETYPES = [
-    /* Level 1 Placeables (9) */
-    { id: 'prop',             tone: 'blue',   icon: 'package',     group: 'Placeable', doc: 'Static or physics-enabled Toybox world prop.', keys: ['name', 'model', 'mesh', 'material', 'collision', 'toybox', 'icon', 'scale', 'health'] },
-    { id: 'light',            tone: 'gold',   icon: 'sun',         group: 'Placeable', doc: 'Dynamic point or spot light placeable.', keys: ['name', 'color', 'intensity', 'radius', 'shadows', 'coneAngle', 'toybox'] },
-    { id: 'trigger',          tone: 'teal',   icon: 'focus',       group: 'Placeable', doc: 'Spatial AABB trigger volume.', keys: ['name', 'bounds', 'filter', 'cooldown', 'script', 'toybox'] },
-    { id: 'volume',           tone: 'teal',   icon: 'box',         group: 'Placeable', doc: 'Gameplay, clip, fog, or hazard spatial volume.', keys: ['name', 'bounds', 'mask', 'envDecl', 'soundEnv', 'toybox'] },
-    { id: 'pickup',           tone: 'gold',   icon: 'gift',        group: 'Placeable', doc: 'Placeable item, armor, health, or custom pickup.', keys: ['name', 'model', 'respawnSec', 'pickupSound', 'script', 'toybox'] },
-    { id: 'fx_emitter',       tone: 'violet', icon: 'sparkles',    group: 'Placeable', doc: 'Placeable particle / FX emitter tile.', keys: ['name', 'fxDecl', 'looping', 'startActive', 'scale', 'toybox'] },
-    { id: 'door',             tone: 'module', icon: 'door-open',   group: 'Placeable', doc: 'Animated or sliding SnapMap doorway controller.', keys: ['name', 'model', 'openSound', 'closeSound', 'locked', 'speed', 'toybox'] },
-    { id: 'hazard',           tone: 'rust',   icon: 'flame',       group: 'Placeable', doc: 'Environmental damage hazard emitter or surface.', keys: ['name', 'damageDecl', 'tickMs', 'fxDecl', 'bounds', 'toybox'] },
-    { id: 'entity',           tone: 'violet', icon: 'braces',      group: 'Placeable', doc: 'General C++ idEntityDef Rule-46 wrapper.', keys: ['name', 'inherit', 'class', 'edit', 'script', 'toybox'] },
-
-    /* Level 2 Domain Archetypes (9) */
-    { id: 'enemy',            tone: 'rust',   icon: 'skull',       group: 'Domain',    doc: 'Custom skeletal AI demon with Enemy SDK brain and Toybox spawner.', keys: ['name', 'standin', 'mesh', 'skeleton', 'health', 'monsterType', 'script', 'projectileDecl', 'damageDecl', 'woundDecl', 'toybox', 'icon'] },
-    { id: 'weapon',           tone: 'rust',   icon: 'crosshair',   group: 'Domain',    doc: 'Custom 1P/3P weapon with viewmodel clips, ballistics, and weapon mods.', keys: ['name', 'slot', 'handsModelMD6', 'thirdPersonMD6', 'ammo', 'clipSize', 'fireRate', 'pelletCount', 'spreadDeg', 'damageDecl', 'projectileDecl', 'viewmodel', 'mod', 'script'] },
-    { id: 'logic_node',       tone: 'gold',   icon: 'workflow',    group: 'Domain',    doc: 'Custom SnapMap Toybox logic hexagon with typed inputs, outputs, and properties.', keys: ['name', 'description', 'icon', 'inputs', 'outputs', 'properties', 'script', 'toybox'] },
-    { id: 'module',           tone: 'module', icon: 'layers',      group: 'Domain',    doc: 'Custom SnapMap 3D room module with AAS2 navmesh, portals, and lightmaps.', keys: ['name', 'source', 'mapFile', 'envDecl', 'soundEnv', 'navHulls', 'toybox', 'icon'] },
-    { id: 'player_skin',      tone: 'violet', icon: 'shirt',       group: 'Domain',    doc: 'Custom 1P fp_hands and 3P 91-joint co-op player armor skin.', keys: ['name', 'fp_hands', 'tp_body', 'recolourMask', 'primaryTint', 'secondaryTint', 'wear'] },
-    { id: 'hud',              tone: 'violet', icon: 'film',        group: 'Domain',    doc: 'Custom player visor HUD overlay and reactive Lua telemetry binding.', keys: ['name', 'aspect', 'movie', 'layoutJson', 'script'] },
-    { id: 'crosshair',        tone: 'rust',   icon: 'target',      group: 'Domain',    doc: 'Custom weapon reticle sprite or vector crosshair.', keys: ['name', 'image', 'size', 'spreadScale', 'tint'] },
-    { id: 'speech',           tone: 'teal',   icon: 'megaphone',   group: 'Domain',    doc: 'Voiceover bank, speaker portrait, and localized transmission cues.', keys: ['name', 'speaker', 'portrait', 'bank', 'subtitles', 'style'] },
-    { id: 'episode',          tone: 'module', icon: 'map',         group: 'Domain',    doc: 'Multi-map campaign episode manifest and progression chain.', keys: ['name', 'maps', 'carryOverLoadout', 'codexUnlock'] },
-
-    /* Graphics SDK Looks & Decls (10) */
-    { id: 'layered',          tone: 'violet', icon: 'swatch-book', group: 'Graphics',  doc: 'Up to 4-layer height-blended PBR surface material (max 2 loose aux slots).', keys: ['albedo', 'normal', 'specular', 'smoothness', 'alphatest', 'twosided', 'layer1', 'layer2', 'layer3', 'tiling', 'heightContrast', 'color2'] },
-    { id: 'particle',         tone: 'rust',   icon: 'flame',       group: 'Graphics',  doc: 'GPU/CPU particle stage material or sprite sheet look.', keys: ['albedo', 'emissive', 'softness', 'additive', 'frames', 'fps', 'color2'] },
-    { id: 'distortion',       tone: 'blue',   icon: 'droplet',     group: 'Graphics',  doc: 'Screen-space heat haze, shockwave, or glass refraction look.', keys: ['normal', 'strength', 'fresnel', 'tint'] },
-    { id: 'ribbon',           tone: 'violet', icon: 'spline',      group: 'Graphics',  doc: 'Beam, tracer, or motion-trail ribbon2 material look.', keys: ['albedo', 'width', 'scrollSpeed', 'emissiveGain', 'fadeTail'] },
-    { id: 'softsurface',      tone: 'teal',   icon: 'cloud-fog',   group: 'Graphics',  doc: 'Subsurface / translucent organic or energy membrane look.', keys: ['albedo', 'normal', 'scatterColor', 'roughness', 'opacity'] },
-    { id: 'recolourable',     tone: 'violet', icon: 'swatch-book', group: 'Graphics',  doc: '5-channel packed RGBA armor/weapon tint, glow, pattern, and wear shader.', keys: ['albedo', 'normal', 'specular', 'smoothness', 'mask', 'primaryTint', 'secondaryTint', 'emissiveGain', 'wearAmount'] },
-    { id: 'sky',              tone: 'gold',   icon: 'sun',         group: 'Graphics',  doc: 'DeGamma-exact linear RGBA8 (srgb=0) sky dome shader.', keys: ['cubemap', 'equirect', 'linearRgba8', 'rotationDeg', 'sunDir', 'sunColor', 'sunIntensity'] },
-    { id: 'effect',           tone: 'violet', icon: 'sparkles',    group: 'Graphics',  doc: 'Multi-stage composite FX declaration (15 stage kinds + temporal evaluators).', keys: ['light', 'decal', 'shake', 'flash', 'screen', 'blur', 'focus', 'flare', 'trail', 'model', 'sound', 'glow', 'environment', 'wind', 'particles', 'pulse', 'flicker', 'fade', 'curve'] },
-    { id: 'environment',      tone: 'teal',   icon: 'cloud-fog',   group: 'Graphics',  doc: 'Post-process exposure, bloom, filmic color grade, and distance/height fog.', keys: ['exposureEv', 'bloomStrength', 'bloomThreshold', 'vignette', 'distFogDensity', 'distFogColor', 'heightFogDensity', 'saturation', 'contrast'] },
-    { id: 'wound',            tone: 'rust',   icon: 'heart-crack', group: 'Graphics',  doc: 'Locational gore wound sphere, blood FX, and submesh Swap/Hide rules.', keys: ['joint', 'radius', 'offset', 'hideSubmesh', 'showSubmesh', 'fxDecl', 'usewoundclip'] },
-
-    /* Phase 8 Frontier Archetypes (17) */
-    { id: 'playable_demon',   tone: 'rust',   icon: 'skull',       group: 'Frontier',  doc: 'Studio 1: Playable demon or custom 3P avatar with spring-arm camera and ability bar.', keys: ['name', 'stockClass', 'md6Decl', 'hullSize', 'eyeHeight', 'thirdPersonCam', 'controls', 'possession', 'script', 'toybox'] },
-    { id: 'vehicle',          tone: 'blue',   icon: 'navigation',  group: 'Frontier',  doc: 'Studio 1: Rideable vehicle rig with 1P cockpit / 3P boom cam and safe dismount hulls.', keys: ['name', 'md6Decl', 'hullSize', 'thirdPersonCam', 'cockpit1pCam', 'controls', 'dismountOffsets', 'script', 'toybox'] },
-    { id: 'turret',           tone: 'rust',   icon: 'crosshair',   group: 'Frontier',  doc: 'Studio 1: Player-mountable or autonomous AI turret with yaw/pitch sector clamps.', keys: ['name', 'md6Decl', 'mountable', 'autonomousAI', 'faction', 'yawLimitDeg', 'pitchLimitDeg', 'barrelJoints', 'overheatShots', 'dismountOffsets', 'script'] },
-    { id: 'equipment',        tone: 'rust',   icon: 'bomb',        group: 'Frontier',  doc: 'Studio 2: 1P tactical throwable grenade, siphon, mine, or deployable gadget.', keys: ['name', 'tossAnim', 'throwSpeed', 'upwardBias', 'maxBounces', 'restitution', 'fuseMs', 'cooldownSec', 'payloadEffect', 'payloadDamage'] },
-    { id: 'powerup',          tone: 'gold',   icon: 'zap',         group: 'Frontier',  doc: 'Studio 2: Placeable status-effect powerup orb/artifact with screen FX and audio.', keys: ['name', 'statusEffectDecl', 'durationMs', 'respawnSec', 'model', 'pickupSound', 'toybox'] },
-    { id: 'status_effect',    tone: 'gold',   icon: 'activity',    group: 'Frontier',  doc: 'Studio 2: Any of the 18 C++ idStatusEffect classes with mutual-exclusion rules.', keys: ['name', 'cppClass', 'durationMs', 'stackLimit', 'damageMultiplier', 'speedMultiplier', 'incomingDamageScale', 'restrictedEffects', 'screenFxDecl', 'runningOutLeadMs'] },
-    { id: 'perk',             tone: 'gold',   icon: 'award',       group: 'Frontier',  doc: 'Studio 2: Slayer rune, Praetor suit upgrade, or jumpboots mobility modifier.', keys: ['name', 'slotCategory', 'doubleJumpZ', 'airControlScale', 'ledgeGrabSpeedScale', 'gloryKillRangeScale', 'equipmentCooldownScale'] },
-    { id: 'loot_pool',        tone: 'green',  icon: 'gift',        group: 'Frontier',  doc: 'Studio 2: Glory-kill / chainsaw / death pinata loot drop table with low-HP curves.', keys: ['name', 'trigger', 'dropCountMin', 'dropCountMax', 'ejectionConeDeg', 'entries'] },
-    { id: 'gui_terminal',     tone: 'violet', icon: 'monitor',     group: 'Frontier',  doc: 'Studio 3: Diegetic 3D touchscreen kiosk with gui_look_anchor, Zero-Flash cursor, or Bink2.', keys: ['name', 'carrierMesh', 'screenSurfaceMaterial', 'cameraAnchor', 'backend', 'canvasPx', 'cursorTheme', 'hotspots', 'videoBk2Path', 'script'] },
-    { id: 'prefab_kit',       tone: 'module', icon: 'puzzle',      group: 'Frontier',  doc: 'Studio 3: Self-contained mod-backed gameplay kit (.sh_prefab.zip) with SHA-256 slice pins.', keys: ['name', 'kitId', 'category', 'entities', 'wiring', 'exposedProps', 'requiredRoots'] },
-    { id: 'music_pack',       tone: 'teal',   icon: 'volume-2',    group: 'Frontier',  doc: 'Studio 4: Bar/beat-quantized multi-stem interactive combat music state machine.', keys: ['name', 'bpm', 'timeSignature', 'quantizeTransition', 'crossfadeMs', 'overrideStockPlayMusic', 'stems', 'intensityThresholds'] },
-    { id: 'dialogue',         tone: 'teal',   icon: 'megaphone',   group: 'Frontier',  doc: 'Studio 4: Transmission cue sequence with 60 Hz voice amplitude and 11-locale subtitles.', keys: ['name', 'speakerId', 'portraitImage', 'transmissionStyle', 'lines'] },
-    { id: 'subtitle_pack',    tone: 'blue',   icon: 'type',        group: 'Frontier',  doc: 'Studio 4: 11-language localized subtitle table synchronized over co-op net wire.', keys: ['name', 'defaultLocale', 'locales', 'cues'] },
-    { id: 'codex_entry',      tone: 'gold',   icon: 'file-code',   group: 'Frontier',  doc: 'Studio 4: GUI 26 6-page Datapad lore Codex entry and placeable pickup.', keys: ['name', 'codexId', 'category', 'headerImage', 'pickupModel', 'pages', 'toybox'] },
-    { id: 'atmosphere_theme', tone: 'teal',   icon: 'cloud-fog',   group: 'Frontier',  doc: 'Studio 5: Unified post-process grade, fog, DeGamma sky, weather particles, and soundEnv.', keys: ['name', 'postProcess', 'fog', 'sky', 'weather', 'reverb', 'zones'] },
-    { id: 'squadmate',        tone: 'blue',   icon: 'users',       group: 'Frontier',  doc: 'Studio 6: Friendly AI botDef Marine squadmate with customizedArmor and stance orders.', keys: ['name', 'callsign', 'skillPreset', 'accuracy', 'leashDistUnits', 'reviveDownedPlayer', 'primaryWeaponDecl', 'armorCustomization', 'stanceOrders'] },
-    { id: 'wave_director',    tone: 'rust',   icon: 'swords',      group: 'Frontier',  doc: 'Studio 6: 12-AI concurrency-safe Horde / Roguelike wave director logic-node tile.', keys: ['name', 'mode', 'maxConcurrentAI', 'maxHeavyTokens', 'dynamicPackDiscovery', 'waves', 'betweenWaveDraft', 'arcadeScoring'] }
-  ];
-
+  var ARCHETYPES = [];
   var ARCHETYPE_MAP = Object.create(null);
-  for (var ai = 0; ai < ARCHETYPES.length; ai++) {
-    ARCHETYPE_MAP[ARCHETYPES[ai].id] = ARCHETYPES[ai];
+
+  function hydrateArchetypes(rawList) {
+    ARCHETYPES.length = 0;
+    ARCHETYPE_MAP = Object.create(null);
+    if (!Array.isArray(rawList)) return;
+    for (var i = 0; i < rawList.length; i++) {
+      var ra = rawList[i];
+      if (!ra || !ra.id) continue;
+      var entry = {
+        id: String(ra.id),
+        tier: ra.tier || '',
+        group: ra.tier || ra.group || 'Archetype',
+        folderHint: ra.folderHint || '',
+        loweredClass: ra.loweredClass || '',
+        baseDecl: ra.baseDecl || '',
+        tone: ra.tone || 'violet',
+        icon: ra.icon || 'braces',
+        doc: ra.doc || '',
+        snippet: ra.snippet || '',
+        keys: Array.isArray(ra.keys) ? ra.keys : [],
+        subBlocks: Array.isArray(ra.subBlocks) ? ra.subBlocks : []
+      };
+      ARCHETYPES.push(entry);
+      ARCHETYPE_MAP[entry.id] = entry;
+    }
+    if (ARCHETYPE_MAP.effect && !ARCHETYPE_MAP.fx) {
+      ARCHETYPE_MAP.fx = ARCHETYPE_MAP.effect;
+    }
   }
-  ARCHETYPE_MAP.fx = ARCHETYPE_MAP.effect;
 
   var DECL_KEYWORDS = {
     type: 1, inherit: 1, edit: 1, renderParms: 1, renderProg: 1, viewmodel: 1, mod: 1,
@@ -329,15 +300,19 @@ window.DoomforgeCodeIntel = (function () {
   };
 
   /* -------------------------------------------------------------------------
-   * Incremental Per-Line State-Machine Lexers (.decl, .lua, .map, .json, .fga)
+   * Incremental Per-Line State-Machine Lexers (.decl + 21 DOOM 2016 decl grammars,
+   * .lua, .map, .json / .md6rig, .fga)
    * ------------------------------------------------------------------------- */
-  function detectLang(relPath, categoryHint) {
+  var DECL_EXT_RE = /\.(decl|tdef|def|m2|af|aweb|md6def|prt|fx|env|cloth|break|skin|sndshd|vset|ebolt|flare|ribbon|vo|walkik|vmtr|lang)$/;
+
+  function detectLang(relPath, categoryHint, binaryFormatHint) {
     var p = String(relPath || '').toLowerCase();
     if (/\.lua$/.test(p) || categoryHint === 'lua') return 'lua';
     if (/\.map$/.test(p)) return 'map';
     if (/\.fga$/.test(p)) return 'fga';
-    if (/\.json$/.test(p) || categoryHint === 'json') return 'json';
-    if (/\.decl$/.test(p) || categoryHint === 'decl' || p.indexOf('stock:') === 0) return 'decl';
+    if (/\.(json|md6rig)$/.test(p) || categoryHint === 'json') return 'json';
+    if (DECL_EXT_RE.test(p) || categoryHint === 'decl' || p.indexOf('stock:') === 0) return 'decl';
+    if (binaryFormatHint) return 'decl';
     return 'text';
   }
 
@@ -451,7 +426,7 @@ window.DoomforgeCodeIntel = (function () {
         var clsI = 'hl-key';
         if (word === 'true' || word === 'false' || word === 'yes' || word === 'no' || word === 'NULL') {
           clsI = 'hl-num';
-        } else if (prevIdent === 'type' && ARCHETYPE_MAP[word]) {
+        } else if (prevIdent === 'type' && (ARCHETYPE_MAP[word] || ARCHETYPES.length === 0)) {
           clsI = 'hl-arch';
         } else if (DECL_KEYWORDS[word]) {
           clsI = 'hl-kw';
@@ -862,6 +837,19 @@ window.DoomforgeCodeIntel = (function () {
     return html;
   }
 
+  function highlightTextBlockHtml(text, relPath, categoryHint) {
+    var lang = detectLang(relPath, categoryHint);
+    var lines = String(text == null ? '' : text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    var st = 0;
+    var out = new Array(lines.length);
+    for (var i = 0; i < lines.length; i++) {
+      var lx = lexLineByLang(lang, lines[i], st);
+      st = lx.endState;
+      out[i] = renderDecoratedLineHtml(lines[i], lx.tokens, null);
+    }
+    return { lang: lang, lineCount: lines.length, html: out.join('\n') };
+  }
+
   /* -------------------------------------------------------------------------
    * Editor Instance Factory
    * ------------------------------------------------------------------------- */
@@ -874,15 +862,31 @@ window.DoomforgeCodeIntel = (function () {
     var pre = byId('codeHighlight');
     var gut = byId('codeGutter');
 
-    /* Mount flush stock read-only inspector banner, metric ruler, virtual slices, and floating overlays */
+    /* Mount flush stock / binary read-only banner, sticky scope header, overview ruler, metric ruler, virtual slices, and floating overlays */
     var stockBanner = document.createElement('div');
     stockBanner.id = 'ciStockBanner';
     stockBanner.className = 'ci-stock-banner';
     stockBanner.hidden = true;
     if (wrap) wrap.insertBefore(stockBanner, wrap.firstChild);
 
+    var elStickyScope = document.createElement('div');
+    elStickyScope.id = 'ciStickyScope';
+    elStickyScope.hidden = true;
+    if (wrap) wrap.appendChild(elStickyScope);
+
+    var elOverviewRuler = document.createElement('div');
+    elOverviewRuler.id = 'ciOverviewRuler';
+    elOverviewRuler.setAttribute('aria-hidden', 'true');
+    if (wrap) wrap.appendChild(elOverviewRuler);
+
     var hlSlice = document.createElement('div');
     hlSlice.className = 'ci-hl-slice';
+    var hlLinesHost = document.createElement('div');
+    hlLinesHost.className = 'ci-hl-lines';
+    var mcLayer = document.createElement('div');
+    mcLayer.className = 'ci-mc-layer';
+    hlSlice.appendChild(hlLinesHost);
+    hlSlice.appendChild(mcLayer);
     if (pre) { pre.innerHTML = ''; pre.appendChild(hlSlice); }
 
     var gutSlice = document.createElement('div');
@@ -920,6 +924,19 @@ window.DoomforgeCodeIntel = (function () {
     elQuickFix.id = 'ciQuickFixMenu';
     elQuickFix.hidden = true;
     document.body.appendChild(elQuickFix);
+
+    var elRenameBox = document.createElement('div');
+    elRenameBox.id = 'ciRenameBox';
+    elRenameBox.hidden = true;
+    elRenameBox.innerHTML =
+      '<div class="ci-rename-row">' +
+        '<input type="text" id="ciRenameInput" spellcheck="false" autocomplete="off" aria-label="New symbol name">' +
+        '<button type="button" class="btn st-btn small" id="ciRenameCommitBtn">Rename</button>' +
+      '</div>' +
+      '<div class="ci-rename-meta" id="ciRenamePreviewMeta">Enter new name and press Enter to rename</div>';
+    document.body.appendChild(elRenameBox);
+    var elRenameInput = byId('ciRenameInput');
+    var elRenameMeta = byId('ciRenamePreviewMeta');
 
     /* Flush docked Find / Replace / Go-to-Line bar inside #codeEditorWrap */
     var elFindBar = document.createElement('div');
@@ -979,7 +996,8 @@ window.DoomforgeCodeIntel = (function () {
       var key = S.relPath;
       if (!undoStacks[key]) undoStacks[key] = [];
       var st = undoStacks[key];
-      var snap = { v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0 };
+      var mcCopy = S.multiCursors.length > 1 ? S.multiCursors.map(function (c) { return { anchor: c.anchor, head: c.head, primary: !!c.primary }; }) : null;
+      var snap = { v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0, mc: mcCopy };
       if (!force && st.length > 0 && (now - lastUndoStamp) < 380) {
         return;
       }
@@ -996,11 +1014,13 @@ window.DoomforgeCodeIntel = (function () {
       var src = isRedo ? (redoStacks[key] || []) : (undoStacks[key] || []);
       var dst = isRedo ? (undoStacks[key] = undoStacks[key] || []) : (redoStacks[key] = redoStacks[key] || []);
       if (!src.length) return false;
-      dst.push({ v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0 });
+      var curMc = S.multiCursors.length > 1 ? S.multiCursors.map(function (c) { return { anchor: c.anchor, head: c.head, primary: !!c.primary }; }) : null;
+      dst.push({ v: ta.value, s: ta.selectionStart || 0, e: ta.selectionEnd || 0, t: ta.scrollTop || 0, mc: curMc });
       var snap = src.pop();
       ta.value = snap.v;
       ta.setSelectionRange(snap.s, snap.e);
       ta.scrollTop = snap.t;
+      S.multiCursors = snap.mc ? snap.mc : [];
       applyIncrementalEdit(snap.v);
       if (host.onDirtyChange) host.onDirtyChange(true);
       scheduleFastLint();
@@ -1049,6 +1069,7 @@ window.DoomforgeCodeIntel = (function () {
       if (elFindCount) {
         elFindCount.textContent = findState.matches.length ? ((findState.idx + 1) + ' of ' + findState.matches.length) : '0 of 0';
       }
+      renderVirtualViewport(true);
     }
 
     function jumpFindMatch(delta) {
@@ -1086,6 +1107,7 @@ window.DoomforgeCodeIntel = (function () {
       findState.open = false;
       elFindBar.hidden = true;
       updateFindBarLayout();
+      renderVirtualViewport(true);
       if (ta) ta.focus();
     }
 
@@ -1164,6 +1186,11 @@ window.DoomforgeCodeIntel = (function () {
       lang: 'text',
       editable: false,
       stockMeta: null,
+      binaryMeta: null,
+      binaryViewMode: 'decompiled',
+      decompiledText: '',
+      hexText: '',
+      wordWrap: false,
       charWidth: 6.88,
 
       /* Virtualized LineModel */
@@ -1177,6 +1204,9 @@ window.DoomforgeCodeIntel = (function () {
       renderedDomLines: 0,
       caretLine: 0,
       caretCol: 0,
+      multiCursors: [], /* [{ anchor, head, primary }] when > 1 cursors active */
+      activeOccWord: '',
+      occLineTicks: [],
       flashLine: -1,
       flashTimer: null,
       lastEditMs: 0,
@@ -1197,6 +1227,8 @@ window.DoomforgeCodeIntel = (function () {
 
       /* Active rig symbols + bootstrap metadata */
       bootstrapSchema: null,
+      superScriptClassCount: 0,
+      customGrammarCount: 0,
       rigSymbols: { joints: [], tags: [], submeshes: [], clips: [] },
 
       /* RPC correlation & timers */
@@ -1205,8 +1237,12 @@ window.DoomforgeCodeIntel = (function () {
       activeSigReqId: 0,
       activeHoverReqId: 0,
       activeLintReqId: 0,
+      activeRenameReqId: 0,
+      activeFormatReqId: 0,
       lintTimer: null,
       hoverTimer: null,
+      renameTimer: null,
+      formatFallbackTimer: null,
 
       /* Active overlay state */
       acOpen: false,
@@ -1224,6 +1260,14 @@ window.DoomforgeCodeIntel = (function () {
       qfOpen: false,
       qfFixes: [],
       qfIndex: 0,
+      renameOpen: false,
+      renameOldName: '',
+      renamePhysLine1: 1,
+      renameCol1: 1,
+      renameLocalStart: 0,
+      renameLocalEnd: 0,
+      formatSavedLine1: 1,
+      formatSavedCol1: 1,
 
       /* Ctrl+Click & Alt+Left / Alt+Right history */
       ctrlHeld: false,
@@ -1268,6 +1312,9 @@ window.DoomforgeCodeIntel = (function () {
     }
 
     function getCanonicalText() {
+      if (!S.editable && S.binaryMeta && S.binaryViewMode === 'hex') {
+        return S.decompiledText;
+      }
       var cur = ta ? ta.value : S.projText;
       if (!S.foldedSpans.length) return cur;
       /* Verify no fold marker was corrupted by a partial edit; if missing, restore from backup */
@@ -1709,14 +1756,442 @@ window.DoomforgeCodeIntel = (function () {
       return null;
     }
 
+    /* ---------------------------------------------------------------------
+     * Multi-Cursor, Word-Occurrence, Indent Guides, Sticky Scope & Overview Ruler
+     * --------------------------------------------------------------------- */
+    function getWordRangeAtOffset(text, off) {
+      var n = text.length;
+      if (!n) return null;
+      var pos = Math.max(0, Math.min(n, off));
+      if (pos === n || !isIdentChar(text.charCodeAt(pos))) {
+        if (pos > 0 && isIdentChar(text.charCodeAt(pos - 1))) pos--;
+        else return null;
+      }
+      var s = pos, e = pos + 1;
+      while (s > 0 && isIdentChar(text.charCodeAt(s - 1))) s--;
+      while (e < n && isIdentChar(text.charCodeAt(e))) e++;
+      return (e > s) ? { start: s, end: e, word: text.slice(s, e) } : null;
+    }
+
+    function normalizeMultiCursors(list) {
+      var maxLen = S.projText.length;
+      if (!Array.isArray(list) || list.length <= 1) {
+        if (Array.isArray(list) && list.length === 1 && ta) {
+          var only = list[0];
+          var os = Math.max(0, Math.min(maxLen, Math.min(only.anchor, only.head)));
+          var oe = Math.max(0, Math.min(maxLen, Math.max(only.anchor, only.head)));
+          ta.setSelectionRange(os, oe);
+        }
+        S.multiCursors = [];
+        return;
+      }
+      var clamped = [];
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        var a = Math.max(0, Math.min(maxLen, c.anchor));
+        var h = Math.max(0, Math.min(maxLen, c.head));
+        clamped.push({
+          anchor: a,
+          head: h,
+          start: Math.min(a, h),
+          end: Math.max(a, h),
+          primary: !!c.primary
+        });
+      }
+      clamped.sort(function (x, y) {
+        if (x.start !== y.start) return x.start - y.start;
+        return x.end - y.end;
+      });
+      var merged = [clamped[0]];
+      for (var j = 1; j < clamped.length; j++) {
+        var prev = merged[merged.length - 1];
+        var cur = clamped[j];
+        if (cur.start < prev.end || (cur.start === prev.start && cur.end === prev.end)) {
+          var newStart = Math.min(prev.start, cur.start);
+          var newEnd = Math.max(prev.end, cur.end);
+          prev.start = newStart;
+          prev.end = newEnd;
+          prev.anchor = newStart;
+          prev.head = newEnd;
+          prev.primary = prev.primary || cur.primary;
+        } else {
+          merged.push(cur);
+        }
+      }
+      if (merged.length <= 1) {
+        if (merged.length === 1 && ta) {
+          ta.setSelectionRange(merged[0].start, merged[0].end);
+        }
+        S.multiCursors = [];
+        return;
+      }
+      var hasPrim = false;
+      for (var p = 0; p < merged.length; p++) {
+        if (merged[p].primary) { hasPrim = true; break; }
+      }
+      if (!hasPrim) merged[merged.length - 1].primary = true;
+      S.multiCursors = merged;
+      if (ta) {
+        var prim = merged[merged.length - 1];
+        for (var q = 0; q < merged.length; q++) {
+          if (merged[q].primary) { prim = merged[q]; break; }
+        }
+        ta.setSelectionRange(prim.start, prim.end);
+      }
+    }
+
+    function clearMultiCursors() {
+      if (S.multiCursors.length <= 1) {
+        S.multiCursors = [];
+        return false;
+      }
+      var prim = S.multiCursors[0];
+      for (var i = 0; i < S.multiCursors.length; i++) {
+        if (S.multiCursors[i].primary) { prim = S.multiCursors[i]; break; }
+      }
+      S.multiCursors = [];
+      if (ta && prim) {
+        var s = Math.min(prim.anchor, prim.head);
+        var e = Math.max(prim.anchor, prim.head);
+        ta.setSelectionRange(s, e);
+      }
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return true;
+    }
+
+    function addNextOccurrence() {
+      if (!ta) return false;
+      autoUnfoldSelectionIfNeeded();
+      var txt = ta.value;
+      if (!txt) return false;
+
+      if (S.multiCursors.length <= 1) {
+        var s0 = ta.selectionStart || 0;
+        var e0 = ta.selectionEnd || s0;
+        if (s0 === e0) {
+          var wr = getWordRangeAtOffset(txt, s0);
+          if (!wr) return false;
+          s0 = wr.start;
+          e0 = wr.end;
+          ta.setSelectionRange(s0, e0);
+        }
+        var needle0 = txt.slice(s0, e0);
+        if (!needle0) return false;
+        var nextIdx0 = txt.indexOf(needle0, e0);
+        if (nextIdx0 === -1) nextIdx0 = txt.indexOf(needle0, 0);
+        if (nextIdx0 !== -1 && nextIdx0 !== s0) {
+          normalizeMultiCursors([
+            { anchor: s0, head: e0, primary: false },
+            { anchor: nextIdx0, head: nextIdx0 + needle0.length, primary: true }
+          ]);
+          scrollOffsetIntoView(nextIdx0);
+        }
+        updateCaretAndMatcher();
+        renderVirtualViewport(true);
+        return S.multiCursors.length > 1;
+      }
+
+      var lastC = S.multiCursors[S.multiCursors.length - 1];
+      for (var pi = 0; pi < S.multiCursors.length; pi++) {
+        if (S.multiCursors[pi].primary) { lastC = S.multiCursors[pi]; break; }
+      }
+      var needle = txt.slice(Math.min(lastC.anchor, lastC.head), Math.max(lastC.anchor, lastC.head));
+      if (!needle) return false;
+
+      var searchFrom = Math.max(lastC.anchor, lastC.head);
+      var foundIdx = -1;
+      for (var pass = 0; pass < 2 && foundIdx === -1; pass++) {
+        var pos = pass === 0 ? searchFrom : 0;
+        var limit = pass === 0 ? txt.length : searchFrom;
+        while (pos <= limit) {
+          var hit = txt.indexOf(needle, pos);
+          if (hit === -1 || (pass === 1 && hit >= searchFrom)) break;
+          var hitEnd = hit + needle.length;
+          var taken = false;
+          for (var ci = 0; ci < S.multiCursors.length; ci++) {
+            var cs = Math.min(S.multiCursors[ci].anchor, S.multiCursors[ci].head);
+            var ce = Math.max(S.multiCursors[ci].anchor, S.multiCursors[ci].head);
+            if (hit < ce && hitEnd > cs) { taken = true; break; }
+          }
+          if (!taken) { foundIdx = hit; break; }
+          pos = hit + 1;
+        }
+      }
+      if (foundIdx === -1) return false;
+
+      var nextList = S.multiCursors.map(function (c) {
+        return { anchor: c.anchor, head: c.head, primary: false };
+      });
+      nextList.push({ anchor: foundIdx, head: foundIdx + needle.length, primary: true });
+      normalizeMultiCursors(nextList);
+      scrollOffsetIntoView(foundIdx);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return true;
+    }
+
+    function selectAllOccurrences() {
+      if (!ta) return false;
+      autoUnfoldSelectionIfNeeded();
+      var txt = ta.value;
+      var s0 = ta.selectionStart || 0;
+      var e0 = ta.selectionEnd || s0;
+      var wholeWordOnly = false;
+      if (s0 === e0) {
+        var wr = getWordRangeAtOffset(txt, s0);
+        if (!wr) return false;
+        s0 = wr.start;
+        e0 = wr.end;
+        wholeWordOnly = true;
+      }
+      var needle = txt.slice(s0, e0);
+      if (!needle) return false;
+      var hits = [];
+      var pos = 0;
+      while (pos <= txt.length - needle.length && hits.length < 2000) {
+        var idx = txt.indexOf(needle, pos);
+        if (idx === -1) break;
+        var endIdx = idx + needle.length;
+        var ok = true;
+        if (wholeWordOnly) {
+          if (idx > 0 && isIdentChar(txt.charCodeAt(idx - 1))) ok = false;
+          if (endIdx < txt.length && isIdentChar(txt.charCodeAt(endIdx))) ok = false;
+        }
+        if (ok) {
+          hits.push({ anchor: idx, head: endIdx, primary: (idx === s0) });
+          pos = endIdx;
+        } else {
+          pos = idx + 1;
+        }
+      }
+      if (hits.length <= 1) {
+        if (hits.length === 1) ta.setSelectionRange(hits[0].anchor, hits[0].head);
+        S.multiCursors = [];
+      } else {
+        normalizeMultiCursors(hits);
+      }
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return hits.length > 1;
+    }
+
+    function addCursorVertical(dir) {
+      if (!ta) return false;
+      var baseList = S.multiCursors.length > 1
+        ? S.multiCursors.map(function (c) { return { anchor: c.anchor, head: c.head, primary: false }; })
+        : [{ anchor: ta.selectionStart || 0, head: ta.selectionEnd || 0, primary: false }];
+      var edge = dir < 0 ? baseList[0] : baseList[baseList.length - 1];
+      var lc = offsetToLineCol(edge.head);
+      var targetLine = lc.line + (dir < 0 ? -1 : 1);
+      if (targetLine < 0 || targetLine >= S.lines.length) return false;
+      var visCol = visualColFromChar(S.lines[lc.line] || '', lc.col);
+      var targetCol = charColFromVisual(S.lines[targetLine] || '', visCol);
+      var off = S.lineOffsets[targetLine] + Math.min(S.lines[targetLine].length, targetCol);
+      baseList.push({ anchor: off, head: off, primary: true });
+      normalizeMultiCursors(baseList);
+      scrollOffsetIntoView(off);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return S.multiCursors.length > 1;
+    }
+
+    function toggleCursorAtOffset(off) {
+      if (!ta) return false;
+      var baseList = S.multiCursors.length > 1
+        ? S.multiCursors.map(function (c) { return { anchor: c.anchor, head: c.head, primary: !!c.primary }; })
+        : [{ anchor: ta.selectionStart || 0, head: ta.selectionEnd || 0, primary: false }];
+      var existingIdx = -1;
+      for (var i = 0; i < baseList.length; i++) {
+        var cs = Math.min(baseList[i].anchor, baseList[i].head);
+        var ce = Math.max(baseList[i].anchor, baseList[i].head);
+        if (off >= cs && off <= ce && cs === ce && cs === off) {
+          existingIdx = i;
+          break;
+        }
+      }
+      if (existingIdx >= 0 && baseList.length > 1) {
+        baseList.splice(existingIdx, 1);
+      } else if (existingIdx < 0) {
+        for (var j = 0; j < baseList.length; j++) baseList[j].primary = false;
+        baseList.push({ anchor: off, head: off, primary: true });
+      }
+      normalizeMultiCursors(baseList);
+      ta.focus();
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return true;
+    }
+
+    function scrollOffsetIntoView(off) {
+      if (!ta) return;
+      var lc = offsetToLineCol(off);
+      var y = PAD_TOP + lc.line * LINE_H;
+      var vpH = ta.clientHeight || 420;
+      if (y < ta.scrollTop + LINE_H) {
+        ta.scrollTop = Math.max(0, y - LINE_H);
+      } else if (y + LINE_H * 2 > ta.scrollTop + vpH) {
+        ta.scrollTop = Math.max(0, y - vpH + LINE_H * 3);
+      }
+    }
+
+    function applyMultiCursorEdits(buildSpecFn, forceUndo) {
+      if (!ta || !S.editable || S.multiCursors.length <= 1) return false;
+      pushUndoSnapshot(forceUndo !== false);
+      var txt = ta.value;
+      var specs = [];
+      for (var i = 0; i < S.multiCursors.length; i++) {
+        var c = S.multiCursors[i];
+        var sp = buildSpecFn({
+          anchor: c.anchor,
+          head: c.head,
+          start: Math.min(c.anchor, c.head),
+          end: Math.max(c.anchor, c.head),
+          primary: !!c.primary
+        }, i, txt);
+        if (!sp) continue;
+        specs.push(sp);
+      }
+      if (!specs.length) return false;
+      specs.sort(function (a, b) { return a.replaceStart - b.replaceStart; });
+
+      /* Apply edits cleanly with exact offset tracking across all cursors */
+      var out = '';
+      var lastPos = 0;
+      var nextCursors = [];
+      for (var k = 0; k < specs.length; k++) {
+        var s = specs[k];
+        var rs = Math.max(lastPos, Math.min(txt.length, s.replaceStart));
+        var re = Math.max(rs, Math.min(txt.length, s.replaceEnd));
+        out += txt.slice(lastPos, rs);
+        var baseNew = out.length;
+        var ins = String(s.insertText == null ? '' : s.insertText);
+        out += ins;
+        var relA = (typeof s.newRelAnchor === 'number') ? s.newRelAnchor : ins.length;
+        var relH = (typeof s.newRelHead === 'number') ? s.newRelHead : ins.length;
+        nextCursors.push({
+          anchor: baseNew + relA,
+          head: baseNew + relH,
+          primary: !!s.primary
+        });
+        lastPos = re;
+      }
+      out += txt.slice(lastPos);
+
+      ta.value = out;
+      rebuildOrIncrementalForMulti(out);
+      normalizeMultiCursors(nextCursors);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    function rebuildOrIncrementalForMulti(nextText) {
+      if (S.multiCursors.length > 8) {
+        rebuildFullModel(nextText);
+        if (!S.foldedSpans.length) S.canonicalBackup = nextText;
+        else S.canonicalBackup = getCanonicalText();
+      } else {
+        applyIncrementalEdit(nextText);
+      }
+    }
+
+    function moveMultiCursors(key, shiftKey) {
+      if (S.multiCursors.length <= 1 || !ta) return false;
+      var maxLen = S.projText.length;
+      var next = [];
+      for (var i = 0; i < S.multiCursors.length; i++) {
+        var c = S.multiCursors[i];
+        var s = Math.min(c.anchor, c.head);
+        var e = Math.max(c.anchor, c.head);
+        var h = c.head;
+        var lc = offsetToLineCol(h);
+        var newH = h;
+        if (key === 'ArrowLeft') {
+          if (!shiftKey && s !== e) newH = s;
+          else newH = Math.max(0, h - 1);
+        } else if (key === 'ArrowRight') {
+          if (!shiftKey && s !== e) newH = e;
+          else newH = Math.min(maxLen, h + 1);
+        } else if (key === 'Home') {
+          var lineStrH = S.lines[lc.line] || '';
+          var firstNonWs = 0;
+          while (firstNonWs < lineStrH.length && lineStrH.charCodeAt(firstNonWs) <= 32) firstNonWs++;
+          var targetColH = (lc.col === firstNonWs) ? 0 : firstNonWs;
+          newH = S.lineOffsets[lc.line] + targetColH;
+        } else if (key === 'End') {
+          newH = S.lineOffsets[lc.line] + (S.lines[lc.line] ? S.lines[lc.line].length : 0);
+        } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+          var tLine = Math.max(0, Math.min(S.lines.length - 1, lc.line + (key === 'ArrowUp' ? -1 : 1)));
+          var vCol = visualColFromChar(S.lines[lc.line] || '', lc.col);
+          var tCol = charColFromVisual(S.lines[tLine] || '', vCol);
+          newH = S.lineOffsets[tLine] + Math.min(S.lines[tLine].length, tCol);
+        }
+        next.push({
+          anchor: shiftKey ? c.anchor : newH,
+          head: newH,
+          primary: !!c.primary
+        });
+      }
+      normalizeMultiCursors(next);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      return true;
+    }
+
+    function computeOccurrenceState() {
+      S.activeOccWord = '';
+      S.occLineTicks = [];
+      if (!ta || findState.open) return;
+      var s0 = ta.selectionStart || 0;
+      var e0 = ta.selectionEnd || s0;
+      var cand = '';
+      if (e0 > s0 && (e0 - s0) >= 2 && (e0 - s0) <= 64) {
+        var sub = S.projText.slice(s0, e0);
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(sub)) cand = sub;
+      } else if (s0 === e0 && S.multiCursors.length <= 1) {
+        var wr = getWordRangeAtOffset(S.projText, s0);
+        if (wr && wr.word.length >= 2 && wr.word.length <= 64 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(wr.word)) {
+          cand = wr.word;
+        }
+      }
+      if (!cand || LUA_KEYWORDS[cand]) return;
+      S.activeOccWord = cand;
+      if (S.lines.length <= 5000) {
+        var ticks = [];
+        var wLen = cand.length;
+        for (var i = 0; i < S.lines.length && ticks.length < 180; i++) {
+          var ln = S.lines[i];
+          var idx = ln.indexOf(cand);
+          while (idx !== -1) {
+            var beforeOk = (idx === 0 || !isIdentChar(ln.charCodeAt(idx - 1)));
+            var afterOk = (idx + wLen >= ln.length || !isIdentChar(ln.charCodeAt(idx + wLen)));
+            if (beforeOk && afterOk) { ticks.push(i); break; }
+            idx = ln.indexOf(cand, idx + 1);
+          }
+        }
+        S.occLineTicks = ticks;
+      }
+    }
+
     function updateCaretAndMatcher() {
       if (!ta) return;
-      var lc = offsetToLineCol(ta.selectionStart || 0);
+      var curOff = ta.selectionStart || 0;
+      if (S.multiCursors.length > 1) {
+        for (var i = 0; i < S.multiCursors.length; i++) {
+          if (S.multiCursors[i].primary) { curOff = S.multiCursors[i].head; break; }
+        }
+      }
+      var lc = offsetToLineCol(curOff);
       S.caretLine = lc.line;
       S.caretCol = lc.col;
       S.matchPair = computeBracketOrLuaMatch(lc.line, lc.col);
+      computeOccurrenceState();
       var physLn1 = projToPhysLine0(lc.line) + 1;
-      if (host.onCursorChange) host.onCursorChange(physLn1, lc.col + 1);
+      var cCount = S.multiCursors.length > 1 ? S.multiCursors.length : 1;
+      if (host.onCursorChange) host.onCursorChange(physLn1, lc.col + 1, cCount);
     }
 
     /* ---------------------------------------------------------------------
@@ -1743,6 +2218,231 @@ window.DoomforgeCodeIntel = (function () {
       return hits;
     }
 
+    function leadingVisualIndent(lineStr) {
+      var vc = 0;
+      for (var i = 0; i < lineStr.length; i++) {
+        var cc = lineStr.charCodeAt(i);
+        if (cc === 32) vc += 1;
+        else if (cc === 9) vc += TAB_STOP - (vc % TAB_STOP);
+        else return vc;
+      }
+      return -1; /* blank line */
+    }
+
+    function effectiveLineIndent(v) {
+      var ind = leadingVisualIndent(S.lines[v] || '');
+      if (ind >= 0) return ind;
+      var prevInd = 0, nextInd = 0;
+      for (var p = v - 1; p >= Math.max(0, v - 8); p--) {
+        var pi = leadingVisualIndent(S.lines[p] || '');
+        if (pi >= 0) { prevInd = pi; break; }
+      }
+      for (var n = v + 1; n <= Math.min(S.lines.length - 1, v + 8); n++) {
+        var ni = leadingVisualIndent(S.lines[n] || '');
+        if (ni >= 0) { nextInd = ni; break; }
+      }
+      return Math.min(prevInd, nextInd);
+    }
+
+    function computeActiveIndentScope() {
+      var curInd = effectiveLineIndent(S.caretLine);
+      if (curInd < 2) return null;
+      var guideCol = Math.floor((curInd - 1) / 2) * 2;
+      var sLine = S.caretLine, eLine = S.caretLine;
+      for (var u = S.caretLine - 1; u >= Math.max(0, S.caretLine - 400); u--) {
+        var ui = leadingVisualIndent(S.lines[u] || '');
+        if (ui >= 0 && ui <= guideCol) { sLine = u + 1; break; }
+        sLine = u;
+      }
+      for (var d = S.caretLine + 1; d <= Math.min(S.lines.length - 1, S.caretLine + 400); d++) {
+        var di = leadingVisualIndent(S.lines[d] || '');
+        if (di >= 0 && di <= guideCol) { eLine = d - 1; break; }
+        eLine = d;
+      }
+      return { col: guideCol, startLine: sLine, endLine: eLine };
+    }
+
+    function isScopeHeaderLine(lineStr) {
+      var t = lineStr.trim();
+      if (!t || /^(\/\/|--)/.test(t)) return false;
+      if (/\{\s*(\/\/.*|--.*)?$/.test(t)) return true;
+      if (/^(type\s+[A-Za-z0-9_]+|edit\b|item\[\d+\]|renderParms\b|viewmodel\b|mod\b|inputs\b|outputs\b|properties\b)/.test(t)) return true;
+      if (/\bon\.[A-Za-z0-9_]+\s*\(/.test(t)) return true;
+      if (/^(local\s+)?function\b/.test(t)) return true;
+      if (/^(if|for|while)\b/.test(t) && !/\bend\s*$/.test(t)) return true;
+      return false;
+    }
+
+    function updateStickyScopeHeader(firstVis) {
+      if (!elStickyScope) return;
+      if (firstVis <= 0 || S.wordWrap || (S.binaryMeta && S.binaryViewMode === 'hex')) {
+        elStickyScope.hidden = true;
+        return;
+      }
+      var refIndent = -1;
+      for (var f = firstVis; f <= Math.min(S.lines.length - 1, firstVis + 12); f++) {
+        var fi = leadingVisualIndent(S.lines[f] || '');
+        if (fi >= 0) { refIndent = fi; break; }
+      }
+      if (refIndent <= 0) {
+        elStickyScope.hidden = true;
+        return;
+      }
+      var scopes = [];
+      var needLess = refIndent;
+      var minScan = Math.max(0, firstVis - 1200);
+      for (var r = firstVis - 1; r >= minScan; r--) {
+        var rl = S.lines[r] || '';
+        var ind = leadingVisualIndent(rl);
+        if (ind < 0 || ind >= needLess) continue;
+        if (isScopeHeaderLine(rl)) {
+          var chosenLine = r;
+          if (rl.trim() === '{' && r + 1 < firstVis && /^\s*type\s+[A-Za-z0-9_]+/.test(S.lines[r + 1] || '')) {
+            chosenLine = r + 1;
+          }
+          scopes.push(chosenLine);
+          needLess = ind;
+          if (ind === 0) break;
+        }
+      }
+      if (!scopes.length) {
+        elStickyScope.hidden = true;
+        return;
+      }
+      scopes.reverse();
+      if (scopes.length > 2) {
+        scopes = [scopes[0], scopes[scopes.length - 1]];
+      }
+      var html = '';
+      for (var i = 0; i < scopes.length; i++) {
+        var sl = scopes[i];
+        var toks = S.tokenCache[sl];
+        if (!toks) {
+          var pst = sl > 0 ? S.endStates[sl - 1] : 0;
+          toks = S.tokenCache[sl] = lexLineByLang(S.lang, S.lines[sl], pst).tokens;
+        }
+        var phys1 = projToPhysLine0(sl) + 1;
+        html += '<div class="ci-sticky-row" data-sticky-phys="' + phys1 + '" title="Jump to line ' + phys1 + '">' +
+          '<span class="ci-sticky-num">' + phys1 + '</span>' +
+          '<span class="ci-sticky-code">' + renderDecoratedLineHtml(S.lines[sl], toks, null) + '</span>' +
+        '</div>';
+      }
+      elStickyScope.innerHTML = html;
+      elStickyScope.hidden = false;
+    }
+
+    function renderMultiCursorLayer(rStart, rEnd) {
+      if (!mcLayer) return;
+      if (S.multiCursors.length <= 1) {
+        if (mcLayer.innerHTML) mcLayer.innerHTML = '';
+        return;
+      }
+      measureCharWidth();
+      var cw = S.charWidth;
+      var html = '';
+      for (var i = 0; i < S.multiCursors.length; i++) {
+        var c = S.multiCursors[i];
+        var cStart = Math.min(c.anchor, c.head);
+        var cEnd = Math.max(c.anchor, c.head);
+        var headLC = offsetToLineCol(c.head);
+        if (cEnd > cStart) {
+          var sLC = offsetToLineCol(cStart);
+          var eLC = offsetToLineCol(cEnd);
+          var v0 = Math.max(rStart, sLC.line);
+          var v1 = Math.min(rEnd, eLC.line);
+          for (var v = v0; v <= v1; v++) {
+            var lnStr = S.lines[v] || '';
+            var colA = (v === sLC.line) ? sLC.col : 0;
+            var colB = (v === eLC.line) ? eLC.col : lnStr.length;
+            var vcA = visualColFromChar(lnStr, colA);
+            var vcB = visualColFromChar(lnStr, colB);
+            var wPx = Math.max(cw * 0.5, (vcB - vcA) * cw);
+            html += '<div class="ci-extra-sel" style="top:' + ((v - rStart) * LINE_H) + 'px;left:' + (vcA * cw).toFixed(2) + 'px;width:' + wPx.toFixed(2) + 'px"></div>';
+          }
+        }
+        if (headLC.line >= rStart && headLC.line <= rEnd) {
+          var vcH = visualColFromChar(S.lines[headLC.line] || '', headLC.col);
+          html += '<div class="ci-extra-caret" style="top:' + ((headLC.line - rStart) * LINE_H) + 'px;left:' + (vcH * cw).toFixed(2) + 'px"></div>';
+        }
+      }
+      mcLayer.innerHTML = html;
+    }
+
+    function renderOverviewRuler() {
+      if (!elOverviewRuler) return;
+      var total = Math.max(1, S.lines.length);
+      var seen = Object.create(null);
+      var html = '';
+      function addTick(line0, kind) {
+        var clamped = Math.max(0, Math.min(total - 1, line0));
+        var pct = total <= 1 ? 0 : Math.min(99, Math.max(0, Math.round((clamped / total) * 100)));
+        var key = kind + ':' + pct;
+        if (seen[key]) return;
+        seen[key] = true;
+        html += '<span class="ci-ruler-tick ' + kind + '" style="top:' + pct + '%"></span>';
+      }
+      for (var d = 0; d < S.mergedDiags.length; d++) {
+        var dg = S.mergedDiags[d];
+        var vln = physToProjLine0(Math.max(0, (dg.line || 1) - 1));
+        if (dg.severity === 'error') addTick(vln, 'err');
+        else if (dg.severity === 'warning') addTick(vln, 'warn');
+      }
+      if (findState.open && findState.matches.length > 0) {
+        var step = Math.max(1, Math.floor(findState.matches.length / 120));
+        for (var fm = 0; fm < findState.matches.length; fm += step) {
+          addTick(offsetToLineCol(findState.matches[fm].start).line, 'find');
+        }
+      } else if (S.occLineTicks.length > 0) {
+        for (var oi = 0; oi < S.occLineTicks.length; oi++) {
+          addTick(S.occLineTicks[oi], 'find');
+        }
+      }
+      if (S.multiCursors.length > 1) {
+        for (var ci = 0; ci < S.multiCursors.length; ci++) {
+          addTick(offsetToLineCol(S.multiCursors[ci].head).line, 'cursor');
+        }
+      } else {
+        addTick(S.caretLine, 'cursor');
+      }
+      elOverviewRuler.innerHTML = html;
+    }
+
+    function pushFindAndOccSpansForLine(v, lineStr, extras) {
+      var lineStartOff = S.lineOffsets[v];
+      var lineEndOff = lineStartOff + lineStr.length;
+      if (findState.open && findState.matches.length > 0 && lineStr.length > 0) {
+        /* Binary search first match with end > lineStartOff */
+        var arr = findState.matches;
+        var lo = 0, hi = arr.length - 1, firstIdx = arr.length;
+        while (lo <= hi) {
+          var mid = (lo + hi) >>> 1;
+          if (arr[mid].end > lineStartOff) { firstIdx = mid; hi = mid - 1; }
+          else lo = mid + 1;
+        }
+        for (var mi = firstIdx; mi < arr.length; mi++) {
+          var m = arr[mi];
+          if (m.start >= lineEndOff) break;
+          var rs = Math.max(0, m.start - lineStartOff);
+          var re = Math.min(lineStr.length, m.end - lineStartOff);
+          if (re > rs) {
+            extras.push({ s: rs, e: re, cls: (mi === findState.idx) ? 'ci-find-active' : 'ci-find-hit' });
+          }
+        }
+      } else if (S.activeOccWord && lineStr.length >= S.activeOccWord.length) {
+        var w = S.activeOccWord;
+        var wLen = w.length;
+        var pos = lineStr.indexOf(w);
+        while (pos !== -1) {
+          var bOk = (pos === 0 || !isIdentChar(lineStr.charCodeAt(pos - 1)));
+          var aOk = (pos + wLen >= lineStr.length || !isIdentChar(lineStr.charCodeAt(pos + wLen)));
+          if (bOk && aOk) {
+            extras.push({ s: pos, e: pos + wLen, cls: 'ci-occ-box' });
+          }
+          pos = lineStr.indexOf(w, pos + 1);
+        }
+      }
+    }
+
     function renderVirtualViewport(force) {
       if (!ta || !hlSlice || !gutSlice) return;
       syncScrollbarInsets();
@@ -1755,6 +2455,8 @@ window.DoomforgeCodeIntel = (function () {
       var firstVis = Math.max(0, Math.floor((scrollTop - PAD_TOP) / LINE_H));
       var visCount = Math.ceil(vpH / LINE_H) + 1;
       var lastVis = Math.min(totalLines - 1, firstVis + visCount);
+
+      updateStickyScopeHeader(firstVis);
 
       var needRebuild = force ||
         S.renderStart < 0 ||
@@ -1770,6 +2472,8 @@ window.DoomforgeCodeIntel = (function () {
         var st = host.getState ? host.getState() : {};
         var bpList = (st.breakpoints && S.relPath && st.breakpoints[S.relPath]) ? st.breakpoints[S.relPath] : [];
         var isLua = (S.lang === 'lua');
+        var activeGuide = computeActiveIndentScope();
+        var cw = S.charWidth;
 
         var hlHtml = '';
         var gutHtml = '';
@@ -1788,6 +2492,9 @@ window.DoomforgeCodeIntel = (function () {
           var phys1 = projToPhysLine0(v) + 1;
           var lineDiags = diagMapForProjectedLine(v);
           var extras = [];
+
+          /* Inline Find & Word-Occurrence highlights */
+          pushFindAndOccSpansForLine(v, lineStr, extras);
 
           /* Bracket / Lua block match boxes */
           if (S.matchPair) {
@@ -1826,10 +2533,21 @@ window.DoomforgeCodeIntel = (function () {
             if (de > ds) extras.push({ s: ds, e: de, cls: sqCls });
           }
 
+          /* Subtle 1px vertical indent guides every 2 spaces */
+          var guidesHtml = '';
+          if (!S.wordWrap && !(S.binaryMeta && S.binaryViewMode === 'hex')) {
+            var effInd = effectiveLineIndent(v);
+            for (var gCol = 0; gCol < effInd && gCol <= 32; gCol += 2) {
+              var isActG = activeGuide && activeGuide.col === gCol && v >= activeGuide.startLine && v <= activeGuide.endLine;
+              guidesHtml += '<span class="ci-indent-guide' + (isActG ? ' active' : '') + '" style="left:' + (gCol * cw).toFixed(2) + 'px"></span>';
+            }
+          }
+
           var lineClasses = 'ci-line';
           if (v === S.caretLine) lineClasses += ' ci-active-line';
           if (v === S.flashLine) lineClasses += ' ci-flash-line';
           hlHtml += '<div class="' + lineClasses + '" data-vline="' + v + '">' +
+                    guidesHtml +
                     renderDecoratedLineHtml(lineStr, toks, extras) + '</div>';
 
           /* 4-Slot Interactive Gutter Row */
@@ -1884,8 +2602,10 @@ window.DoomforgeCodeIntel = (function () {
             '</div>';
         }
 
-        hlSlice.innerHTML = hlHtml;
+        hlLinesHost.innerHTML = hlHtml;
         gutSlice.innerHTML = gutHtml;
+        renderMultiCursorLayer(rStart, rEnd);
+        renderOverviewRuler();
         S.renderedDomLines = domCnt;
       }
 
@@ -1917,8 +2637,10 @@ window.DoomforgeCodeIntel = (function () {
       for (i = 0; i < maxHeader; i++) {
         var m = S.lines[i].match(/^\s*type\s+([a-zA-Z0-9_]+)/);
         if (m && ARCHETYPE_MAP[m[1]]) {
-          var ak = ARCHETYPE_MAP[m[1]].keys;
+          var ak = ARCHETYPE_MAP[m[1]].keys || [];
           for (var j = 0; j < ak.length; j++) valid[ak[j]] = true;
+          var sb = ARCHETYPE_MAP[m[1]].subBlocks || [];
+          for (var sj = 0; sj < sb.length; sj++) valid[sb[sj]] = true;
         }
       }
 
@@ -2034,9 +2756,9 @@ window.DoomforgeCodeIntel = (function () {
           var dline = lines[dl];
           var noCmt = dline.replace(/\/\/.*$/, '');
 
-          /* Check unknown `type <archetype>` */
+          /* Check unknown `type <archetype>` (only after bootstrap archetypes hydrate) */
           var tm = noCmt.match(/^\s*type\s+([a-zA-Z0-9_]+)\s*$/);
-          if (tm && !ARCHETYPE_MAP[tm[1]]) {
+          if (tm && ARCHETYPES.length > 0 && !ARCHETYPE_MAP[tm[1]]) {
             var bestArch = '';
             var bestDist = 3;
             for (var ai = 0; ai < ARCHETYPES.length; ai++) {
@@ -3164,30 +3886,97 @@ window.DoomforgeCodeIntel = (function () {
       });
     }
 
+    function formatBytesHuman(bytes) {
+      var n = Number(bytes || 0);
+      if (!isFinite(n) || n <= 0) return '0 B';
+      if (n < 1024) return Math.round(n) + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      return (n / 1048576).toFixed(2) + ' MB';
+    }
+
+    function synthesizeHexDumpFallback(txt) {
+      var src = String(txt || '');
+      var lim = Math.min(src.length, 4096);
+      var rows = [];
+      for (var off = 0; off < lim; off += 16) {
+        var addr = ('00000000' + off.toString(16).toUpperCase()).slice(-8);
+        var hexCols = [];
+        var asc = '';
+        for (var j = 0; j < 16; j++) {
+          if (off + j < lim) {
+            var b = src.charCodeAt(off + j) & 0xFF;
+            hexCols.push(('0' + b.toString(16).toUpperCase()).slice(-2));
+            asc += (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.';
+          } else {
+            hexCols.push('  ');
+          }
+        }
+        rows.push(addr + '  ' + hexCols.slice(0, 8).join(' ') + '  ' + hexCols.slice(8).join(' ') + '  |' + asc + '|');
+      }
+      return rows.join('\n');
+    }
+
+    function setBinaryViewMode(mode) {
+      if (!S.binaryMeta || S.editable || !ta) return;
+      var nextMode = (mode === 'hex') ? 'hex' : 'decompiled';
+      if (S.binaryViewMode === nextMode) return;
+      S.binaryViewMode = nextMode;
+      var body = (nextMode === 'hex')
+        ? (S.hexText || (S.hexText = synthesizeHexDumpFallback(S.decompiledText)))
+        : S.decompiledText;
+      S.lang = (nextMode === 'hex') ? 'text' : detectLang(S.relPath, S.category, S.binaryMeta.binaryFormat);
+      S.multiCursors = [];
+      S.foldedSpans.length = 0;
+      ta.value = body;
+      ta.scrollTop = 0;
+      ta.scrollLeft = 0;
+      syncStockBanner();
+      rebuildFullModel(body);
+      S.caretLine = 0;
+      S.caretCol = 0;
+      S.matchPair = null;
+      renderVirtualViewport(true);
+    }
+
     function syncStockBanner() {
       if (!wrap || !stockBanner) return;
-      if (!S.stockMeta) {
-        stockBanner.hidden = true;
-        wrap.classList.remove('ci-has-banner');
+      if (S.stockMeta) {
+        var sm = S.stockMeta;
+        var backBtn = S.navBack.length > 0
+          ? '<button type="button" class="btn st-btn small" id="ciBtnStockBack" title="Navigate back (Alt+Left)">Back</button>'
+          : '';
+        var overrideBtn = sm.canOverride
+          ? '<button type="button" class="btn st-btn small primary" id="ciBtnCopyOverride" title="Copy editable declaration override into active mod">Copy Override to Mod</button>'
+          : '<span class="ci-pill">Read-Only Engine Policy</span>';
+
+        stockBanner.innerHTML =
+          backBtn +
+          toneIcon('lock', 'gold') +
+          '<span class="ci-stock-meta">Stock Archive (<strong>' + esc(sm.container || 'gameresources') + '</strong>) &middot; <strong>' +
+            esc(sm.stockPath || S.relPath) + '</strong>' +
+            (sm.size ? ' (' + esc(formatBytesHuman(sm.size)) + ')' : '') + '</span>' +
+          overrideBtn;
+        stockBanner.hidden = false;
+        wrap.classList.add('ci-has-banner');
         return;
       }
-      var sm = S.stockMeta;
-      var backBtn = S.navBack.length > 0
-        ? '<button type="button" class="btn st-btn small" id="ciBtnStockBack" title="Navigate back (Alt+Left)">Back</button>'
-        : '';
-      var overrideBtn = sm.canOverride
-        ? '<button type="button" class="btn st-btn small primary" id="ciBtnCopyOverride" title="Copy editable declaration override into active mod">Copy Override to Mod</button>'
-        : '<span class="ci-pill">Read-Only Engine Policy</span>';
-
-      stockBanner.innerHTML =
-        backBtn +
-        toneIcon('lock', 'gold') +
-        '<span class="ci-stock-meta">Stock Archive (<strong>' + esc(sm.container || 'gameresources') + '</strong>) &middot; <strong>' +
-          esc(sm.stockPath || S.relPath) + '</strong>' +
-          (sm.size ? ' (' + Number(sm.size) + ' B)' : '') + '</span>' +
-        overrideBtn;
-      stockBanner.hidden = false;
-      wrap.classList.add('ci-has-banner');
+      if (!S.editable && S.binaryMeta && S.binaryMeta.binaryFormat) {
+        var bm = S.binaryMeta;
+        var fmtUpper = String(bm.binaryFormat).toUpperCase();
+        var szTxt = formatBytesHuman(bm.size || S.decompiledText.length);
+        stockBanner.innerHTML =
+          toneIcon('file-code', 'teal') +
+          '<span class="ci-stock-meta">Decompiled DOOM 2016 <strong>' + esc(fmtUpper) + '</strong> (' + esc(szTxt) + ')</span>' +
+          '<div class="ti-segmented ci-banner-seg" role="group" aria-label="Binary resource view">' +
+            '<button type="button" class="ti-seg-btn' + (S.binaryViewMode === 'decompiled' ? ' active' : '') + '" data-bin-view="decompiled">Decompiled</button>' +
+            '<button type="button" class="ti-seg-btn' + (S.binaryViewMode === 'hex' ? ' active' : '') + '" data-bin-view="hex">Hex</button>' +
+          '</div>';
+        stockBanner.hidden = false;
+        wrap.classList.add('ci-has-banner');
+        return;
+      }
+      stockBanner.hidden = true;
+      wrap.classList.remove('ci-has-banner');
     }
 
     /* ---------------------------------------------------------------------
@@ -3223,6 +4012,13 @@ window.DoomforgeCodeIntel = (function () {
       renderVirtualViewport(true);
     }
 
+    function closeRenamePopover(focusEditor) {
+      if (S.renameTimer) { clearTimeout(S.renameTimer); S.renameTimer = null; }
+      S.renameOpen = false;
+      elRenameBox.hidden = true;
+      if (focusEditor && ta) ta.focus();
+    }
+
     function dismissOverlays() {
       closeAutocomplete();
       elSigHelp.hidden = true;
@@ -3231,6 +4027,418 @@ window.DoomforgeCodeIntel = (function () {
       S.hoverOpen = false;
       elQuickFix.hidden = true;
       S.qfOpen = false;
+      closeRenamePopover(false);
+    }
+
+    /* ---------------------------------------------------------------------
+     * VS Code Editing Commands & F2 Inline Rename Popover (#ciRenameBox)
+     * --------------------------------------------------------------------- */
+    function toggleLineComment() {
+      if (!ta || !S.editable) return false;
+      autoUnfoldSelectionIfNeeded();
+      var cPfx = S.lang === 'lua' ? '-- ' : '// ';
+      var cBare = S.lang === 'lua' ? '--' : '//';
+      var lineSet = Object.create(null);
+      if (S.multiCursors.length > 1) {
+        for (var mi = 0; mi < S.multiCursors.length; mi++) {
+          var mc = S.multiCursors[mi];
+          var ml0 = offsetToLineCol(Math.min(mc.anchor, mc.head)).line;
+          var ml1 = offsetToLineCol(Math.max(mc.anchor, mc.head)).line;
+          for (var ml = ml0; ml <= ml1; ml++) lineSet[ml] = true;
+        }
+      } else {
+        var s0 = ta.selectionStart || 0;
+        var e0 = ta.selectionEnd || s0;
+        var l0 = offsetToLineCol(s0).line;
+        var l1 = offsetToLineCol(e0).line;
+        if (e0 > s0 && offsetToLineCol(e0).col === 0 && l1 > l0) l1--;
+        for (var ln = l0; ln <= l1; ln++) lineSet[ln] = true;
+      }
+      var targetLines = Object.keys(lineSet).map(function (x) { return parseInt(x, 10); }).sort(function (a, b) { return a - b; });
+      if (!targetLines.length) return false;
+
+      var allCmt = true;
+      var hasNonEmpty = false;
+      for (var ti = 0; ti < targetLines.length; ti++) {
+        var tr = (S.lines[targetLines[ti]] || '').trim();
+        if (!tr) continue;
+        hasNonEmpty = true;
+        if (tr.indexOf(cBare) !== 0) { allCmt = false; break; }
+      }
+      if (!hasNonEmpty) allCmt = false;
+
+      pushUndoSnapshot(true);
+      var arr = S.lines.slice();
+      var uncmtRe = new RegExp('^(\\s*)' + cBare.replace('/', '\\/') + ' ?');
+      for (var k = 0; k < targetLines.length; k++) {
+        var idx = targetLines[k];
+        var orig = arr[idx] || '';
+        if (!orig.trim()) continue;
+        if (allCmt) arr[idx] = orig.replace(uncmtRe, '$1');
+        else arr[idx] = orig.replace(/^(\s*)/, '$1' + cPfx);
+      }
+      var nextTxt = arr.join('\n');
+      ta.value = nextTxt;
+      S.multiCursors = [];
+      rebuildFullModel(nextTxt);
+      S.canonicalBackup = nextTxt;
+      var firstOff = S.lineOffsets[targetLines[0]];
+      var lastLine = targetLines[targetLines.length - 1];
+      var endOff = S.lineOffsets[lastLine] + S.lines[lastLine].length;
+      ta.setSelectionRange(firstOff, endOff);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    function duplicateLines(dir) {
+      if (!ta || !S.editable) return false;
+      autoUnfoldSelectionIfNeeded();
+      pushUndoSnapshot(true);
+      var s0 = ta.selectionStart || 0;
+      var e0 = ta.selectionEnd || s0;
+      var l0 = offsetToLineCol(s0).line;
+      var l1 = offsetToLineCol(e0).line;
+      if (e0 > s0 && offsetToLineCol(e0).col === 0 && l1 > l0) l1--;
+      var chunk = S.lines.slice(l0, l1 + 1);
+      var arr = S.lines.slice();
+      Array.prototype.splice.apply(arr, [l1 + 1, 0].concat(chunk));
+      var nextTxt = arr.join('\n');
+      ta.value = nextTxt;
+      S.multiCursors = [];
+      rebuildFullModel(nextTxt);
+      S.canonicalBackup = nextTxt;
+      var targetStartLine = (dir > 0) ? (l1 + 1) : l0;
+      var targetEndLine = targetStartLine + chunk.length - 1;
+      var newSelS = S.lineOffsets[targetStartLine] + Math.min(S.lines[targetStartLine].length, offsetToLineCol(s0).col);
+      var newSelE = (s0 === e0)
+        ? newSelS
+        : (S.lineOffsets[targetEndLine] + S.lines[targetEndLine].length);
+      ta.setSelectionRange(newSelS, newSelE);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    function deleteLines() {
+      if (!ta || !S.editable) return false;
+      autoUnfoldSelectionIfNeeded();
+      pushUndoSnapshot(true);
+      var lineMap = Object.create(null);
+      if (S.multiCursors.length > 1) {
+        for (var i = 0; i < S.multiCursors.length; i++) {
+          var mc = S.multiCursors[i];
+          var ml0 = offsetToLineCol(Math.min(mc.anchor, mc.head)).line;
+          var ml1 = offsetToLineCol(Math.max(mc.anchor, mc.head)).line;
+          for (var m = ml0; m <= ml1; m++) lineMap[m] = true;
+        }
+      } else {
+        var s0 = ta.selectionStart || 0;
+        var e0 = ta.selectionEnd || s0;
+        var l0 = offsetToLineCol(s0).line;
+        var l1 = offsetToLineCol(e0).line;
+        if (e0 > s0 && offsetToLineCol(e0).col === 0 && l1 > l0) l1--;
+        for (var l = l0; l <= l1; l++) lineMap[l] = true;
+      }
+      var firstDeleted = Math.min.apply(null, Object.keys(lineMap).map(function (x) { return parseInt(x, 10); }));
+      var savedCol = S.caretCol;
+      var kept = [];
+      for (var r = 0; r < S.lines.length; r++) {
+        if (!lineMap[r]) kept.push(S.lines[r]);
+      }
+      if (!kept.length) kept.push('');
+      var nextTxt = kept.join('\n');
+      ta.value = nextTxt;
+      S.multiCursors = [];
+      rebuildFullModel(nextTxt);
+      S.canonicalBackup = nextTxt;
+      var nextLine = Math.max(0, Math.min(S.lines.length - 1, firstDeleted));
+      var caretPos = S.lineOffsets[nextLine] + Math.min(S.lines[nextLine].length, savedCol);
+      ta.setSelectionRange(caretPos, caretPos);
+      updateCaretAndMatcher();
+      renderVirtualViewport(true);
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    function formatBufferLocally(text, lang) {
+      if (lang === 'json') {
+        try {
+          return JSON.stringify(JSON.parse(text), null, 2) + '\n';
+        } catch (err) {}
+      }
+      var srcLines = String(text || '').split('\n');
+      var out = [];
+      var depth = 0;
+      for (var i = 0; i < srcLines.length; i++) {
+        var raw = srcLines[i];
+        var trimmed = raw.trim();
+        if (!trimmed) { out.push(''); continue; }
+        if (lang === 'lua') {
+          var noCmtL = trimmed.replace(/--.*$/, '').trim();
+          var dedentNow = /^(end|until|else|elseif)\b/.test(noCmtL) || /^[}\]]/.test(noCmtL);
+          if (dedentNow && depth > 0) depth--;
+          var indStrL = '';
+          for (var il = 0; il < depth; il++) indStrL += '  ';
+          out.push(indStrL + trimmed);
+          var opensL = (noCmtL.match(/\b(function|then|do|repeat)\b/g) || []).length +
+                       (/^else\b/.test(noCmtL) ? 1 : 0) +
+                       (noCmtL.match(/[{]/g) || []).length;
+          var closesL = (noCmtL.match(/\b(end|until)\b/g) || []).length +
+                        (noCmtL.match(/[}]/g) || []).length;
+          if (/^(end|until)\b/.test(noCmtL) && closesL > 0) closesL--;
+          if (/^[}]/.test(noCmtL) && closesL > 0) closesL--;
+          depth = Math.max(0, depth + opensL - closesL);
+        } else {
+          var noCmtD = trimmed.replace(/\/\/.*$/, '').trim();
+          var startsClose = /^[}\])]/.test(noCmtD);
+          if (startsClose && depth > 0) depth--;
+          var indStrD = '';
+          for (var id = 0; id < depth; id++) indStrD += '  ';
+          out.push(indStrD + trimmed);
+          var delta = 0;
+          var inQ = false;
+          for (var c = 0; c < noCmtD.length; c++) {
+            var ch = noCmtD.charCodeAt(c);
+            if (ch === 34 && (c === 0 || noCmtD.charCodeAt(c - 1) !== 92)) { inQ = !inQ; continue; }
+            if (inQ) continue;
+            if (ch === 123 || ch === 91) delta++;
+            else if (ch === 125 || ch === 93) delta--;
+          }
+          if (startsClose) delta++;
+          depth = Math.max(0, depth + delta);
+        }
+      }
+      return out.join('\n');
+    }
+
+    function applyFormattedBuffer(formattedText) {
+      if (!ta || !S.editable) return false;
+      var cleanFmt = String(formattedText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      if (cleanFmt === ta.value) return false;
+      pushUndoSnapshot(true);
+      S.multiCursors = [];
+      ta.value = cleanFmt;
+      rebuildFullModel(cleanFmt);
+      S.canonicalBackup = cleanFmt;
+      var targetL = Math.max(1, Math.min(S.lines.length, S.formatSavedLine1 || 1));
+      revealRange(targetL, targetL, { unfold: false, flash: false, col1Based: S.formatSavedCol1 || 1 });
+      if (host.onDirtyChange) host.onDirtyChange(true);
+      scheduleFastLint();
+      return true;
+    }
+
+    function formatDocument() {
+      if (!ta || !S.editable) return false;
+      unfoldAll();
+      updateCaretAndMatcher();
+      S.formatSavedLine1 = projToPhysLine0(S.caretLine) + 1;
+      S.formatSavedCol1 = S.caretCol + 1;
+      var canon = getCanonicalText();
+      var reqId = ++S.reqSeq;
+      S.activeFormatReqId = reqId;
+      if (S.formatFallbackTimer) clearTimeout(S.formatFallbackTimer);
+      S.formatFallbackTimer = setTimeout(function () {
+        if (S.activeFormatReqId !== reqId) return;
+        S.activeFormatReqId = 0;
+        applyFormattedBuffer(formatBufferLocally(canon, S.lang));
+      }, 320);
+      post({ cmd: 'codeIntelFormat', reqId: reqId, relPath: S.relPath, text: canon });
+      return true;
+    }
+
+    function toggleWordWrap() {
+      S.wordWrap = !S.wordWrap;
+      if (wrap) wrap.classList.toggle('ci-word-wrap', S.wordWrap);
+      renderVirtualViewport(true);
+      toast('Word Wrap: ' + (S.wordWrap ? 'On' : 'Off'), 'info');
+      return S.wordWrap;
+    }
+
+    function getSymbolAtCursor() {
+      if (!ta) return null;
+      var off = ta.selectionStart || 0;
+      var wr = getWordRangeAtOffset(S.projText, off);
+      if (wr && wr.word) {
+        var lc = offsetToLineCol(wr.start);
+        return {
+          name: wr.word,
+          start: wr.start,
+          end: wr.end,
+          vline: lc.line,
+          col0: lc.col,
+          physLine1: projToPhysLine0(lc.line) + 1,
+          col1: lc.col + 1
+        };
+      }
+      /* Also allow quoted asset slug under cursor */
+      var curLC = offsetToLineCol(off);
+      var ln = S.lines[curLC.line] || '';
+      for (var i = 0; i < ln.length; i++) {
+        var q = ln.charCodeAt(i);
+        if (q !== 34 && q !== 39) continue;
+        var j = i + 1;
+        while (j < ln.length && ln.charCodeAt(j) !== q) { if (ln.charCodeAt(j) === 92) j++; j++; }
+        if (curLC.col >= i && curLC.col <= j && j > i + 1) {
+          var inner = ln.slice(i + 1, j);
+          return {
+            name: inner,
+            start: S.lineOffsets[curLC.line] + i + 1,
+            end: S.lineOffsets[curLC.line] + j,
+            vline: curLC.line,
+            col0: i + 1,
+            physLine1: projToPhysLine0(curLC.line) + 1,
+            col1: i + 2
+          };
+        }
+        i = j;
+      }
+      return null;
+    }
+
+    function countLocalOccurrences(symName) {
+      if (!symName) return 0;
+      var txt = getCanonicalText();
+      var isWord = /^[A-Za-z_][A-Za-z0-9_]*$/.test(symName);
+      var cnt = 0, pos = 0;
+      while (pos <= txt.length - symName.length) {
+        var idx = txt.indexOf(symName, pos);
+        if (idx === -1) break;
+        var endI = idx + symName.length;
+        if (!isWord || ((idx === 0 || !isIdentChar(txt.charCodeAt(idx - 1))) && (endI >= txt.length || !isIdentChar(txt.charCodeAt(endI))))) {
+          cnt++;
+        }
+        pos = endI;
+      }
+      return cnt;
+    }
+
+    function requestRenamePreview() {
+      if (!S.renameOpen || !elRenameInput || !elRenameMeta) return;
+      var newVal = (elRenameInput.value || '').trim();
+      if (!newVal) {
+        elRenameMeta.className = 'ci-rename-meta';
+        elRenameMeta.textContent = 'Enter a new identifier name and press Enter';
+        return;
+      }
+      var approxLocal = countLocalOccurrences(S.renameOldName);
+      elRenameMeta.className = 'ci-rename-meta';
+      elRenameMeta.textContent = 'Renames ' + approxLocal + ' occurrence' + (approxLocal === 1 ? '' : 's') + ' across 1 file(s)...';
+      var probeName = (newVal === S.renameOldName) ? (S.renameOldName + '_renamed') : newVal;
+      var reqId = ++S.reqSeq;
+      S.activeRenameReqId = reqId;
+      post({
+        cmd: 'codeIntelRename',
+        reqId: reqId,
+        relPath: S.relPath,
+        text: getCanonicalText(),
+        line: S.renamePhysLine1,
+        col: S.renameCol1,
+        newName: probeName,
+        previewOnly: true
+      });
+    }
+
+    function openRenamePopover() {
+      if (!ta || !S.editable) {
+        toast('This file is read-only.', 'warn');
+        return false;
+      }
+      unfoldAll();
+      updateCaretAndMatcher();
+      var sym = getSymbolAtCursor();
+      if (!sym || !sym.name) {
+        toast('Place the cursor on an identifier or asset name to rename.', 'info');
+        return false;
+      }
+      dismissOverlays();
+      S.renameOpen = true;
+      S.renameOldName = sym.name;
+      S.renamePhysLine1 = sym.physLine1;
+      S.renameCol1 = sym.col1;
+      S.renameLocalStart = sym.start;
+      S.renameLocalEnd = sym.end;
+
+      var pt = caretScreenCoords(sym.vline, sym.col0);
+      elRenameBox.style.left = Math.max(12, Math.min(window.innerWidth - 332, pt.x)) + 'px';
+      elRenameBox.style.top = Math.max(12, Math.min(window.innerHeight - 96, pt.y + 4)) + 'px';
+      elRenameBox.hidden = false;
+      elRenameInput.value = sym.name;
+      requestRenamePreview();
+      setTimeout(function () {
+        elRenameInput.focus();
+        elRenameInput.select();
+      }, 0);
+      return true;
+    }
+
+    function commitRename() {
+      if (!S.renameOpen || !elRenameInput || !S.editable) return false;
+      var newVal = (elRenameInput.value || '').trim();
+      if (!newVal || newVal === S.renameOldName) {
+        closeRenamePopover(true);
+        return false;
+      }
+      var reqId = ++S.reqSeq;
+      S.activeRenameReqId = reqId;
+      var oldSym = S.renameOldName;
+      var ln1 = S.renamePhysLine1;
+      var col1 = S.renameCol1;
+      closeRenamePopover(true);
+      post({
+        cmd: 'codeIntelRename',
+        reqId: reqId,
+        relPath: S.relPath,
+        text: getCanonicalText(),
+        line: ln1,
+        col: col1,
+        newName: newVal,
+        previewOnly: false
+      });
+      /* Fallback local rename if running standalone without host reply */
+      setTimeout(function () {
+        if (S.activeRenameReqId !== reqId || !ta) return;
+        S.activeRenameReqId = 0;
+        var cur = ta.value;
+        var isWord = /^[A-Za-z_][A-Za-z0-9_]*$/.test(oldSym);
+        var pat = oldSym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        var re = new RegExp(isWord ? ('\\b' + pat + '\\b') : pat, 'g');
+        var next = cur.replace(re, newVal);
+        if (next !== cur) {
+          pushUndoSnapshot(true);
+          ta.value = next;
+          rebuildFullModel(next);
+          S.canonicalBackup = next;
+          renderVirtualViewport(true);
+          if (host.onDirtyChange) host.onDirtyChange(true);
+          scheduleFastLint();
+        }
+      }, 450);
+      return true;
+    }
+
+    function findAllReferences() {
+      updateCaretAndMatcher();
+      var sym = getSymbolAtCursor();
+      var ln1 = sym ? sym.physLine1 : (projToPhysLine0(S.caretLine) + 1);
+      var col1 = sym ? sym.col1 : (S.caretCol + 1);
+      dismissOverlays();
+      if (host.onFindReferences) {
+        host.onFindReferences({
+          relPath: S.relPath,
+          text: getCanonicalText(),
+          line: ln1,
+          col: col1,
+          symbol: sym ? sym.name : ''
+        });
+        return true;
+      }
+      return false;
     }
 
     /* ---------------------------------------------------------------------
@@ -3364,9 +4572,170 @@ window.DoomforgeCodeIntel = (function () {
           }
         }
 
-        if (e.key === 'Escape' && (S.sigOpen || S.hoverOpen)) {
-          dismissOverlays();
+        if (e.key === 'Escape' && (S.sigOpen || S.hoverOpen || S.multiCursors.length > 1)) {
+          if (S.sigOpen || S.hoverOpen) dismissOverlays();
+          if (S.multiCursors.length > 1) {
+            e.preventDefault();
+            clearMultiCursors();
+          }
           return;
+        }
+
+        /* F2 -> Rename Symbol Floating Popover */
+        if (!ctrl && !e.altKey && !e.shiftKey && e.key === 'F2') {
+          e.preventDefault();
+          openRenamePopover();
+          return;
+        }
+
+        /* Shift+F12 -> Find All References in Bottom Dock */
+        if (!ctrl && !e.altKey && e.shiftKey && e.key === 'F12') {
+          e.preventDefault();
+          findAllReferences();
+          return;
+        }
+
+        /* Multi-Cursor Shortcuts: Ctrl+D, Ctrl+Shift+L, Ctrl+Alt+Up, Ctrl+Alt+Down */
+        if (ctrl && !e.altKey && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+          e.preventDefault();
+          addNextOccurrence();
+          return;
+        }
+        if (ctrl && !e.altKey && e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+          e.preventDefault();
+          selectAllOccurrences();
+          return;
+        }
+        if (ctrl && e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          addCursorVertical(e.key === 'ArrowUp' ? -1 : 1);
+          return;
+        }
+
+        /* VS Code Editing Shortcuts: Shift+Alt+Down/Up, Ctrl+Shift+K, Shift+Alt+F, Alt+Z */
+        if (!ctrl && e.altKey && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.editable) {
+          e.preventDefault();
+          duplicateLines(e.key === 'ArrowDown' ? 1 : -1);
+          return;
+        }
+        if (ctrl && !e.altKey && e.shiftKey && (e.key === 'k' || e.key === 'K') && S.editable) {
+          e.preventDefault();
+          deleteLines();
+          return;
+        }
+        if (!ctrl && e.altKey && e.shiftKey && (e.key === 'f' || e.key === 'F') && S.editable) {
+          e.preventDefault();
+          formatDocument();
+          return;
+        }
+        if (!ctrl && e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+          e.preventDefault();
+          toggleWordWrap();
+          return;
+        }
+
+        /* Simultaneous Multi-Cursor Editing & Navigation when multiCursors.length > 1 */
+        if (S.multiCursors.length > 1) {
+          if (!ctrl && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' ||
+                                     e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End')) {
+            e.preventDefault();
+            moveMultiCursors(e.key, e.shiftKey);
+            return;
+          }
+          if (S.editable && !ctrl && !e.altKey) {
+            var MC_PAIRS = { '{': '}', '(': ')', '[': ']', '"': '"', "'": "'" };
+            if (e.key === 'Backspace') {
+              e.preventDefault();
+              applyMultiCursorEdits(function (c, idx, txt) {
+                if (c.start < c.end) {
+                  return { replaceStart: c.start, replaceEnd: c.end, insertText: '', primary: c.primary };
+                }
+                if (c.start <= 0) {
+                  return { replaceStart: 0, replaceEnd: 0, insertText: '', primary: c.primary };
+                }
+                var lsB = txt.lastIndexOf('\n', c.start - 1) + 1;
+                var preB = txt.slice(lsB, c.start);
+                var delLen = (/^ +$/.test(preB) && preB.length >= 2 && preB.length % 2 === 0) ? 2 : 1;
+                return { replaceStart: c.start - delLen, replaceEnd: c.start, insertText: '', primary: c.primary };
+              }, false);
+              return;
+            }
+            if (e.key === 'Delete') {
+              e.preventDefault();
+              applyMultiCursorEdits(function (c, idx, txt) {
+                if (c.start < c.end) {
+                  return { replaceStart: c.start, replaceEnd: c.end, insertText: '', primary: c.primary };
+                }
+                var re = Math.min(txt.length, c.end + 1);
+                return { replaceStart: c.start, replaceEnd: re, insertText: '', primary: c.primary };
+              }, false);
+              return;
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              applyMultiCursorEdits(function (c, idx, txt) {
+                var lsE = txt.lastIndexOf('\n', Math.max(0, c.start - 1)) + 1;
+                var preE = txt.slice(lsE, c.start);
+                var indM = preE.match(/^[\t ]*/);
+                var bInd = indM ? indM[0] : '';
+                var pTrim = preE.trim();
+                var opensB = /[{(]$/.test(pTrim) || /\b(then|do|else|repeat)$/.test(pTrim);
+                var insE = '\n' + bInd + (opensB ? '  ' : '');
+                return { replaceStart: c.start, replaceEnd: c.end, insertText: insE, primary: c.primary };
+              }, true);
+              return;
+            }
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              if (!e.shiftKey) {
+                applyMultiCursorEdits(function (c) {
+                  return { replaceStart: c.start, replaceEnd: c.end, insertText: '  ', primary: c.primary };
+                }, true);
+              } else {
+                var seenOutdentLine = Object.create(null);
+                applyMultiCursorEdits(function (c, idx, txt) {
+                  var lsT = txt.lastIndexOf('\n', Math.max(0, c.start - 1)) + 1;
+                  if (seenOutdentLine[lsT]) {
+                    return { replaceStart: c.start, replaceEnd: c.start, insertText: '', newRelAnchor: 0, newRelHead: c.end - c.start, primary: c.primary };
+                  }
+                  seenOutdentLine[lsT] = true;
+                  var lead2 = txt.slice(lsT, Math.min(txt.length, lsT + 2));
+                  var strip = lead2 === '  ' ? 2 : (lead2.charAt(0) === ' ' || lead2.charAt(0) === '\t' ? 1 : 0);
+                  var cutStart = Math.min(c.end, lsT + strip);
+                  var keptSlice = txt.slice(cutStart, c.end);
+                  var relStart = Math.max(0, c.start - cutStart);
+                  return {
+                    replaceStart: lsT,
+                    replaceEnd: c.end,
+                    insertText: keptSlice,
+                    newRelAnchor: relStart,
+                    newRelHead: keptSlice.length,
+                    primary: c.primary
+                  };
+                }, true);
+              }
+              return;
+            }
+            if (e.key.length === 1) {
+              e.preventDefault();
+              var chIn = e.key;
+              applyMultiCursorEdits(function (c, idx, txt) {
+                if (c.start < c.end && MC_PAIRS[chIn]) {
+                  var wrapped = chIn + txt.slice(c.start, c.end) + MC_PAIRS[chIn];
+                  return {
+                    replaceStart: c.start,
+                    replaceEnd: c.end,
+                    insertText: wrapped,
+                    newRelAnchor: 1,
+                    newRelHead: wrapped.length - 1,
+                    primary: c.primary
+                  };
+                }
+                return { replaceStart: c.start, replaceEnd: c.end, insertText: chIn, primary: c.primary };
+              }, false);
+              return;
+            }
+          }
         }
 
         /* Ctrl+Space -> Trigger Autocomplete */
@@ -3411,12 +4780,16 @@ window.DoomforgeCodeIntel = (function () {
           openFindBar(true);
           return;
         }
-        if (ctrl && !e.altKey && (e.key === 'g' || e.key === 'G')) {
+        if (ctrl && !e.altKey && !e.shiftKey && (e.key === 'g' || e.key === 'G')) {
           e.preventDefault();
-          var gval = window.prompt('Go to line (1-' + S.lines.length + '):', String(projToPhysLine0(S.caretLine) + 1));
-          if (gval) {
-            var gn = parseInt(gval, 10);
-            if (gn >= 1) revealRange(gn, gn, { unfold: true, flash: true });
+          if (host.onOpenGotoLine) {
+            host.onOpenGotoLine();
+          } else {
+            var gval = window.prompt('Go to line (1-' + S.lines.length + '):', String(projToPhysLine0(S.caretLine) + 1));
+            if (gval) {
+              var gn = parseInt(gval, 10);
+              if (gn >= 1) revealRange(gn, gn, { unfold: true, flash: true });
+            }
           }
           return;
         }
@@ -3437,30 +4810,12 @@ window.DoomforgeCodeIntel = (function () {
         /* Ctrl+/ toggle line comment */
         if (ctrl && !e.altKey && e.key === '/' && S.editable) {
           e.preventDefault();
-          pushUndoSnapshot(true);
-          var cPfx = S.lang === 'lua' ? '-- ' : '// ';
-          var cBare = S.lang === 'lua' ? '--' : '//';
-          var s0 = ta.selectionStart || 0, e0 = ta.selectionEnd || s0;
-          var txt = ta.value;
-          var ls = txt.lastIndexOf('\n', Math.max(0, s0 - 1)) + 1;
-          var le = txt.indexOf('\n', e0);
-          if (le < 0) le = txt.length;
-          var block = txt.slice(ls, le).split('\n');
-          var allCmt = block.every(function (l) { return !l.trim() || l.trim().indexOf(cBare) === 0; });
-          var newBlk = block.map(function (l) {
-            if (!l.trim()) return l;
-            if (allCmt) return l.replace(new RegExp('^(\\s*)' + cBare.replace('/', '\\/') + ' ?'), '$1');
-            return l.replace(/^(\s*)/, '$1' + cPfx);
-          }).join('\n');
-          ta.value = txt.slice(0, ls) + newBlk + txt.slice(le);
-          ta.setSelectionRange(ls, ls + newBlk.length);
-          applyIncrementalEdit(ta.value);
-          if (host.onDirtyChange) host.onDirtyChange(true);
+          toggleLineComment();
           return;
         }
 
         /* Alt+Up / Alt+Down move line(s) */
-        if (e.altKey && !ctrl && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && S.editable) {
+        if (e.altKey && !ctrl && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && S.editable) {
           e.preventDefault();
           pushUndoSnapshot(true);
           var curL = S.caretLine;
@@ -3587,7 +4942,33 @@ window.DoomforgeCodeIntel = (function () {
         }
       });
 
+      ta.addEventListener('paste', function (e) {
+        if (!S.editable || S.multiCursors.length <= 1) return;
+        var clip = (e.clipboardData && e.clipboardData.getData) ? e.clipboardData.getData('text/plain') : '';
+        if (!clip) return;
+        e.preventDefault();
+        var cleanClip = clip.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        var clipLines = cleanClip.split('\n');
+        var matchCount = (clipLines.length === S.multiCursors.length);
+        applyMultiCursorEdits(function (c, idx) {
+          var piece = matchCount ? clipLines[idx] : cleanClip;
+          return { replaceStart: c.start, replaceEnd: c.end, insertText: piece, primary: c.primary };
+        }, true);
+      });
+
       ta.addEventListener('mousedown', function (e) {
+        if (e.altKey && !(e.ctrlKey || e.metaKey) && e.button === 0) {
+          var altHit = pointerToLineCol(e.clientX, e.clientY);
+          if (altHit) {
+            e.preventDefault();
+            var altOff = S.lineOffsets[altHit.vline] + altHit.col;
+            toggleCursorAtOffset(altOff);
+            return;
+          }
+        }
+        if (!e.altKey && e.button === 0 && S.multiCursors.length > 1) {
+          S.multiCursors = [];
+        }
         if ((e.ctrlKey || e.metaKey) && e.button === 0) {
           var hit = pointerToLineCol(e.clientX, e.clientY);
           if (hit) {
@@ -3596,9 +4977,10 @@ window.DoomforgeCodeIntel = (function () {
             return;
           }
         }
-        if (S.qfOpen || S.hoverOpen) {
+        if (S.qfOpen || S.hoverOpen || S.renameOpen) {
           elQuickFix.hidden = true; S.qfOpen = false;
           elHoverCard.hidden = true; S.hoverOpen = false;
+          closeRenamePopover(false);
         }
       });
 
@@ -3707,8 +5089,13 @@ window.DoomforgeCodeIntel = (function () {
         });
       }
 
-      /* Stock Read-Only Inspector Banner actions */
+      /* Stock & Decompiled Binary Read-Only Banner actions */
       stockBanner.addEventListener('click', function (e) {
+        var binBtn = e.target && e.target.closest ? e.target.closest('[data-bin-view]') : null;
+        if (binBtn) {
+          setBinaryViewMode(binBtn.getAttribute('data-bin-view'));
+          return;
+        }
         var btn = e.target && e.target.closest ? e.target.closest('button') : null;
         if (!btn) return;
         if (btn.id === 'ciBtnStockBack') {
@@ -3721,6 +5108,41 @@ window.DoomforgeCodeIntel = (function () {
           });
         }
       });
+
+      /* Sticky Scope Header click -> jump straight to opening scope line */
+      elStickyScope.addEventListener('click', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('[data-sticky-phys]') : null;
+        if (!row) return;
+        var phys1 = parseInt(row.getAttribute('data-sticky-phys'), 10);
+        if (phys1 >= 1) revealRange(phys1, phys1, { unfold: false, flash: true });
+      });
+
+      /* 10px Overview Ruler click -> jump straight to clicked file position */
+      elOverviewRuler.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        var rc = elOverviewRuler.getBoundingClientRect();
+        if (rc.height <= 0) return;
+        var ratio = Math.max(0, Math.min(1, (e.clientY - rc.top) / rc.height));
+        var vline = Math.max(0, Math.min(S.lines.length - 1, Math.floor(ratio * S.lines.length)));
+        var phys1 = projToPhysLine0(vline) + 1;
+        revealRange(phys1, phys1, { unfold: false, flash: true });
+      });
+
+      /* Inline F2 Rename Popover wiring */
+      if (elRenameInput) {
+        elRenameInput.addEventListener('input', function () {
+          if (S.renameTimer) clearTimeout(S.renameTimer);
+          S.renameTimer = setTimeout(requestRenamePreview, 90);
+        });
+        elRenameInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRenamePopover(true); }
+        });
+      }
+      if (byId('ciRenameCommitBtn')) {
+        byId('ciRenameCommitBtn').addEventListener('click', commitRename);
+      }
 
       /* Overlay mouse interactions */
       elPopup.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -3753,6 +5175,7 @@ window.DoomforgeCodeIntel = (function () {
         if (S.acOpen && !popupShell.contains(e.target) && e.target !== ta) closeAutocomplete();
         if (S.qfOpen && !elQuickFix.contains(e.target)) { elQuickFix.hidden = true; S.qfOpen = false; }
         if (S.hoverOpen && !elHoverCard.contains(e.target) && e.target !== ta) { elHoverCard.hidden = true; S.hoverOpen = false; }
+        if (S.renameOpen && !elRenameBox.contains(e.target)) closeRenamePopover(false);
       });
 
       if (typeof ResizeObserver !== 'undefined' && wrap) {
@@ -3771,13 +5194,22 @@ window.DoomforgeCodeIntel = (function () {
       dismissOverlays();
       S.relPath = String(relPath || '').replace(/\\/g, '/');
       S.category = o.category || 'text';
-      S.lang = detectLang(S.relPath, S.category);
       S.editable = !!o.editable;
       S.stockMeta = o.stockMeta || null;
+      S.binaryMeta = (!S.editable && o.binaryFormat)
+        ? { binaryFormat: String(o.binaryFormat), size: o.byteSize || 0 }
+        : null;
+      S.binaryViewMode = 'decompiled';
+      S.lang = detectLang(S.relPath, S.category, S.binaryMeta ? S.binaryMeta.binaryFormat : '');
+      S.multiCursors = [];
+      S.activeOccWord = '';
+      S.occLineTicks = [];
       S.foldedSpans.length = 0;
       S.backendFastDiags = [];
 
       var clean = String(text == null ? '' : text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      S.decompiledText = clean;
+      S.hexText = o.hexPreview ? String(o.hexPreview).replace(/\r\n/g, '\n').replace(/\r/g, '\n') : '';
       S.canonicalBackup = clean;
       if (ta) {
         ta.value = clean;
@@ -3807,9 +5239,21 @@ window.DoomforgeCodeIntel = (function () {
       if (msg.kind === 'codeIntelBootstrapResult') {
         S.bootstrapSchema = msg.schema || null;
         if (S.bootstrapSchema) {
+          if (Array.isArray(S.bootstrapSchema.archetypes)) {
+            hydrateArchetypes(S.bootstrapSchema.archetypes);
+          }
+          if (typeof S.bootstrapSchema.superScriptClassCount === 'number') {
+            S.superScriptClassCount = S.bootstrapSchema.superScriptClassCount;
+          }
+          if (typeof S.bootstrapSchema.customGrammarCount === 'number') {
+            S.customGrammarCount = S.bootstrapSchema.customGrammarCount;
+          }
           var apiMap = S.bootstrapSchema.luaApiTables;
           if (apiMap && typeof apiMap === 'object') {
-            Object.keys(apiMap).forEach(function (k) { LUA_API_TABLES[k] = apiMap[k]; });
+            Object.keys(apiMap).forEach(function (k) {
+              LUA_API_TABLES[k] = apiMap[k];
+              LUA_NAMESPACES[k] = true;
+            });
           }
           var hmMap = S.bootstrapSchema.handleMethods;
           if (hmMap && typeof hmMap === 'object') {
@@ -3821,6 +5265,7 @@ window.DoomforgeCodeIntel = (function () {
           }
         }
         if (S.lines && S.lines.length > 0) {
+          S.tokenCache = new Array(S.lines.length);
           runClientFastLint();
           renderVirtualViewport(true);
         }
@@ -3938,6 +5383,53 @@ window.DoomforgeCodeIntel = (function () {
           toast('Applied quick-fix.', 'ok');
         }
       }
+      else if (msg.kind === 'codeIntelRenameResult') {
+        var rres = msg.result || {};
+        if (rres.previewOnly) {
+          if (msg.reqId !== S.activeRenameReqId || !S.renameOpen || !elRenameMeta) return;
+          if (rres.ok) {
+            elRenameMeta.className = 'ci-rename-meta';
+            elRenameMeta.textContent = rres.message ||
+              ('Renames ' + (rres.editCount || 0) + ' occurrence' + (rres.editCount === 1 ? '' : 's') +
+               ' across ' + (rres.fileCount || 1) + ' file(s)');
+          } else {
+            elRenameMeta.className = 'ci-rename-meta err';
+            elRenameMeta.textContent = rres.message || 'Invalid symbol rename target';
+          }
+          return;
+        }
+        S.activeRenameReqId = 0;
+        if (rres.ok) {
+          if (typeof rres.activeBufferText === 'string' && ta && S.editable) {
+            pushUndoSnapshot(true);
+            var cleanRen = rres.activeBufferText.replace(/\r\n/g, '\n');
+            S.multiCursors = [];
+            S.foldedSpans.length = 0;
+            ta.value = cleanRen;
+            rebuildFullModel(cleanRen);
+            S.canonicalBackup = cleanRen;
+            runClientFastLint();
+            renderVirtualViewport(true);
+          }
+          if (host.onRenameApplied) host.onRenameApplied(rres);
+          toast(rres.message || ('Renamed `' + (rres.oldName || '') + '` to `' + (rres.newName || '') + '`.'), 'ok');
+        } else if (rres.message) {
+          toast(rres.message, 'warn');
+        }
+      }
+      else if (msg.kind === 'codeIntelFormatResult') {
+        if (msg.reqId !== S.activeFormatReqId) return;
+        S.activeFormatReqId = 0;
+        if (S.formatFallbackTimer) { clearTimeout(S.formatFallbackTimer); S.formatFallbackTimer = null; }
+        var fres = msg.result || {};
+        if (fres.ok && typeof fres.formattedText === 'string' && msg.relPath === S.relPath) {
+          if (fres.changed !== false) {
+            applyFormattedBuffer(fres.formattedText);
+          }
+        } else {
+          applyFormattedBuffer(formatBufferLocally(getCanonicalText(), S.lang));
+        }
+      }
     }
 
     /* Self-contained 15,000-line zero-lag & FoldProjection invariant benchmark */
@@ -3979,11 +5471,17 @@ window.DoomforgeCodeIntel = (function () {
       var unfoldedOk = unfoldAll();
       var canonAfterUnfold = getCanonicalText();
 
-      /* Multi-language lexer token class check (.decl, .lua, .map, .fga, .json) */
+      /* Multi-language lexer token class & DOOM 2016 custom extension check */
       var declSample = lexLineByLang('decl', 'type playable_demon // @df:section hero_rig', 0).tokens;
       var mapSample = lexLineByLang('map', '"classname" "info_snap_doorway"', 0).tokens;
       var fgaSample = lexLineByLang('fga', 'VF_FGA 16, 16, 16, -64.0, 64.0', 0).tokens;
       var jsonSample = lexLineByLang('json', '"snapmap-plus": "entities/demon.decl"', 0).tokens;
+      var extCheckOk = detectLang('decls/md6def/imp.md6def') === 'decl' &&
+                       detectLang('decls/particle/fire.prt') === 'decl' &&
+                       detectLang('decls/fx/plasma.fx') === 'decl' &&
+                       detectLang('decls/sound/roar.sndshd') === 'decl' &&
+                       detectLang('strings/english.lang') === 'decl' &&
+                       detectLang('rigs/imp.md6rig') === 'json';
 
       setDocument(savedSnap.relPath, savedSnap.text, {
         category: savedSnap.category,
@@ -3999,7 +5497,7 @@ window.DoomforgeCodeIntel = (function () {
         foldRoundtripIdentical: (canonWhileFolded === canonBeforeFold) &&
                                 (canonAfterUnfold === canonBeforeFold) &&
                                 (canonWhileFolded.indexOf('[df-fold:') === -1),
-        multiLangLexOk: declSample.length >= 3 && mapSample.length >= 2 &&
+        multiLangLexOk: extCheckOk && declSample.length >= 3 && mapSample.length >= 2 &&
                         fgaSample.length >= 4 && jsonSample.length >= 2
       };
     }
@@ -4010,6 +5508,13 @@ window.DoomforgeCodeIntel = (function () {
         lang: S.lang,
         relPath: S.relPath,
         isStock: !!S.stockMeta,
+        binaryFormat: S.binaryMeta ? S.binaryMeta.binaryFormat : '',
+        binaryViewMode: S.binaryMeta ? S.binaryViewMode : '',
+        archetypeCount: ARCHETYPES.length,
+        superScriptClassCount: S.superScriptClassCount,
+        customGrammarCount: S.customGrammarCount,
+        cursorCount: S.multiCursors.length > 1 ? S.multiCursors.length : 1,
+        wordWrap: S.wordWrap,
         physicalLineCount: projToPhysLine0(Math.max(0, S.lines.length - 1)) + 1,
         projectedLineCount: S.lines.length,
         renderedDomLineCount: S.renderedDomLines,
@@ -4021,6 +5526,7 @@ window.DoomforgeCodeIntel = (function () {
         sigHelpOpen: S.sigOpen,
         hoverOpen: S.hoverOpen,
         quickFixOpen: S.qfOpen,
+        renameOpen: S.renameOpen,
         hasMatchPair: !!S.matchPair,
         navBackDepth: S.navBack.length,
         navFwdDepth: S.navFwd.length,
@@ -4052,6 +5558,21 @@ window.DoomforgeCodeIntel = (function () {
       undo: function () { return applyUndoRedo(false); },
       redo: function () { return applyUndoRedo(true); },
       openFind: function (rep) { openFindBar(!!rep); },
+      addNextOccurrence: addNextOccurrence,
+      selectAllOccurrences: selectAllOccurrences,
+      addCursorAbove: function () { return addCursorVertical(-1); },
+      addCursorBelow: function () { return addCursorVertical(1); },
+      clearMultiCursors: clearMultiCursors,
+      getCursorCount: function () { return S.multiCursors.length > 1 ? S.multiCursors.length : 1; },
+      toggleLineComment: toggleLineComment,
+      duplicateLines: duplicateLines,
+      deleteLines: deleteLines,
+      formatDocument: formatDocument,
+      toggleWordWrap: toggleWordWrap,
+      openRenamePopover: openRenamePopover,
+      findAllReferences: findAllReferences,
+      getSymbolAtCursor: getSymbolAtCursor,
+      setBinaryViewMode: setBinaryViewMode,
       revealRange: revealRange,
       dismissOverlays: dismissOverlays,
       refresh: function () { measureCharWidth(); renderVirtualViewport(true); },
@@ -4062,6 +5583,8 @@ window.DoomforgeCodeIntel = (function () {
 
   return {
     create: create,
+    detectLang: detectLang,
+    highlightTextBlockHtml: highlightTextBlockHtml,
     ARCHETYPES: ARCHETYPES,
     LUA_API_TABLES: LUA_API_TABLES
   };

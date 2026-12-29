@@ -121,8 +121,38 @@
     openRelPath: '',
     openCategory: 'text',
     openEditable: false,
+    openBinaryFormat: '',
+    openHexPreview: '',
+    openFileSize: 0,
     savedContent: '',
     dirty: false,
+    reqSeq: 1,
+    secondaryCode: {
+      open: false,
+      widthPct: 50,
+      target: '',
+      relPath: '',
+      category: 'text',
+      editable: false,
+      binaryFormat: '',
+      savedContent: '',
+      content: '',
+      dirty: false,
+      compileTimer: null
+    },
+    modSearch: {
+      caseSens: false,
+      wholeWord: false,
+      regex: false,
+      activeReqId: 0,
+      activeRefReqId: 0
+    },
+    paletteSymbols: {
+      activeReqId: 0,
+      relPath: '',
+      symbols: [],
+      onUpdate: null
+    },
     cstFields: [],
     typedInspectorInst: null,
     lastVerify: null,
@@ -305,12 +335,61 @@
         onDirtyChange: function () {
           var cur = codeIntel ? codeIntel.getCanonicalText() : (byId('codeTextarea') ? byId('codeTextarea').value : '');
           setDirtyState(state.openEditable && cur !== state.savedContent);
+          scheduleSecondaryCompiledRefresh();
         },
-        onCursorChange: function (ln, col) {
-          if (byId('cursorLineCol')) byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col;
+        onCursorChange: function (ln, col, cursorCount) {
+          if (byId('cursorLineCol')) {
+            byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col +
+              (cursorCount && cursorCount > 1 ? ' (' + cursorCount + ' cursors)' : '');
+          }
           if (vscript && state.openRelPath && /\.lua$/i.test(state.openRelPath)) {
             vscript.highlightLuaLine(state.openRelPath, ln);
           }
+        },
+        onOpenGotoLine: function () {
+          openPalette(':');
+        },
+        onFindReferences: function (req) {
+          triggerModReferencesSearch(req);
+        },
+        onRenameApplied: function (rres) {
+          if (!rres) return;
+          if (rres.renamedFileFrom && rres.renamedFileTo) {
+            var fromLow = normalizeTreePath(rres.renamedFileFrom).toLowerCase();
+            var toNorm = normalizeTreePath(rres.renamedFileTo);
+            for (var fi = 0; fi < state.files.length; fi++) {
+              if (normalizeTreePath(state.files[fi].path).toLowerCase() === fromLow) {
+                state.files[fi].path = toNorm;
+              }
+            }
+            for (var ti = 0; ti < state.openTabs.length; ti++) {
+              var tb = state.openTabs[ti];
+              if (tb.relPath && normalizeTreePath(tb.relPath).toLowerCase() === fromLow) {
+                tb.relPath = toNorm;
+                if (tb.kind === 'file') {
+                  var oldId = tb.id;
+                  tb.id = 'file:' + toNorm.toLowerCase();
+                  tb.title = toNorm.slice(toNorm.lastIndexOf('/') + 1);
+                  if (state.activeTabId === oldId) state.activeTabId = tb.id;
+                }
+              }
+            }
+            if (normalizeTreePath(state.openRelPath).toLowerCase() === fromLow) {
+              state.openRelPath = toNorm;
+            }
+            renderProjectTree();
+            renderDocTabstrip();
+            renderBreadcrumb();
+          }
+          if (typeof rres.activeBufferText === 'string') {
+            state.savedContent = rres.activeBufferText.replace(/\r\n/g, '\n');
+            setDirtyState(false);
+          }
+          if (state.secondaryCode.open && state.secondaryCode.relPath) {
+            loadSecondaryCodeTarget(state.secondaryCode.relPath);
+          }
+          requestUnitCatalogRefresh(state.activeSubTab === 'closure');
+          logOutput(rres.message || ('Renamed `' + (rres.oldName || '') + '` -> `' + (rres.newName || '') + '` across ' + (rres.fileCount || 1) + ' file(s)'), 'ok');
         },
         onToggleBreakpoint: function (ln) {
           if (!state.openRelPath || !/\.lua$/i.test(state.openRelPath)) return;
@@ -1455,6 +1534,15 @@
       saveBtn.hidden = (state.activeSubTab !== 'code');
       saveBtn.disabled = !state.openEditable || !state.openRelPath;
     }
+    var splitCodeBtn = byId('btnSplitCodeRight');
+    if (splitCodeBtn) {
+      splitCodeBtn.classList.toggle('active', !!state.secondaryCode.open);
+      splitCodeBtn.setAttribute('aria-pressed', state.secondaryCode.open ? 'true' : 'false');
+    }
+    var menuSplitCode = byId('menuViewSplitCodeRight');
+    if (menuSplitCode) {
+      menuSplitCode.setAttribute('aria-checked', state.secondaryCode.open ? 'true' : 'false');
+    }
   }
 
   function renderUnitMemberBar() {
@@ -1867,13 +1955,17 @@
   }
 
   function setDockTab(tab, forceExpand) {
-    var next = (tab === 'output') ? 'output' : 'problems';
+    var next = (tab === 'output' || tab === 'search') ? tab : 'problems';
     if (forceExpand === undefined && state.dockTab === next && state.problemsExpanded) {
       setProblemsExpanded(false);
       return;
     }
     state.dockTab = next;
-    var map = [['dockTabProblems', 'problemsList', 'problems'], ['dockTabOutput', 'buildOutputLog', 'output']];
+    var map = [
+      ['dockTabProblems', 'problemsList', 'problems'],
+      ['dockTabOutput', 'buildOutputLog', 'output'],
+      ['dockTabSearch', 'problemsSearchPane', 'search']
+    ];
     for (var i = 0; i < map.length; i++) {
       var on = (map[i][2] === next);
       var t = byId(map[i][0]);
@@ -1883,6 +1975,364 @@
     }
     if (forceExpand !== false) setProblemsExpanded(true);
     else syncDockActions();
+  }
+
+  /* -------------------------------------------------------------------------
+   * Mod-Wide Search & Replace (Ctrl+Shift+F) & Find All References (Shift+F12)
+   * ------------------------------------------------------------------------- */
+  function highlightMatchPreviewHtml(previewStr, col1, endCol1, fallbackQuery) {
+    var raw = String(previewStr == null ? '' : previewStr);
+    if (typeof col1 === 'number' && typeof endCol1 === 'number' && col1 >= 1 && endCol1 > col1) {
+      var s = Math.max(0, Math.min(raw.length, col1 - 1));
+      var e = Math.max(s, Math.min(raw.length, endCol1 - 1));
+      if (e > s) {
+        return escapeHtml(raw.slice(0, s)) +
+               '<span class="df-search-hit-mark">' + escapeHtml(raw.slice(s, e)) + '</span>' +
+               escapeHtml(raw.slice(e));
+      }
+    }
+    if (fallbackQuery && !state.modSearch.regex) {
+      var idx = state.modSearch.caseSens
+        ? raw.indexOf(fallbackQuery)
+        : raw.toLowerCase().indexOf(fallbackQuery.toLowerCase());
+      if (idx >= 0) {
+        return escapeHtml(raw.slice(0, idx)) +
+               '<span class="df-search-hit-mark">' + escapeHtml(raw.slice(idx, idx + fallbackQuery.length)) + '</span>' +
+               escapeHtml(raw.slice(idx + fallbackQuery.length));
+      }
+    }
+    return escapeHtml(raw);
+  }
+
+  function renderGroupedModHits(headerText, entries, fallbackQuery) {
+    var host = byId('modSearchResults');
+    var sumEl = byId('searchSummaryText');
+    if (sumEl) {
+      sumEl.textContent = entries.length > 0 ? (entries.length + (entries.length === 1 ? ' match' : ' matches')) : '';
+    }
+    if (!host) return;
+    if (!entries.length) {
+      host.innerHTML = '<div class="df-search-head-note"><span>' + escapeHtml(headerText) + '</span></div>' +
+                       '<div class="list-empty">No matching occurrences found in the active mod.</div>';
+      return;
+    }
+    var byFile = Object.create(null);
+    var fileOrder = [];
+    for (var i = 0; i < entries.length; i++) {
+      var item = entries[i];
+      var rp = normalizeTreePath(item.relPath || '');
+      if (!rp) continue;
+      if (!byFile[rp]) {
+        byFile[rp] = [];
+        fileOrder.push(rp);
+      }
+      byFile[rp].push(item);
+    }
+
+    var html = '<div class="df-search-head-note"><span>' + escapeHtml(headerText) + '</span><span>' +
+               fileOrder.length + (fileOrder.length === 1 ? ' file' : ' files') + '</span></div>';
+    for (var fi = 0; fi < fileOrder.length; fi++) {
+      var fPath = fileOrder[fi];
+      var hits = byFile[fPath];
+      var vis = ws.fileVisual(fPath, '');
+      html += '<div class="df-search-file-group">' +
+        '<div class="df-search-file-head">' +
+          ws.toneIcon(vis.icon, vis.tone) +
+          '<span>' + escapeHtml(fPath) + '</span>' +
+          '<span class="df-count">' + hits.length + '</span>' +
+        '</div>';
+      for (var hi = 0; hi < hits.length; hi++) {
+        var h = hits[hi];
+        var ln = h.line || 1;
+        var cl = h.col || 1;
+        html += '<button type="button" class="df-search-hit-row" data-search-file="' + escapeHtml(fPath) +
+                '" data-search-line="' + ln + '" data-search-col="' + cl + '">' +
+          '<span class="df-search-hit-loc">' + ln + ':' + cl + '</span>' +
+          (h.role ? '<span class="df-search-hit-role">' + escapeHtml(h.role) + '</span>' : '') +
+          '<span class="df-search-hit-preview">' + highlightMatchPreviewHtml(h.preview || '', h.col, h.endCol, fallbackQuery) + '</span>' +
+        '</button>';
+      }
+      html += '</div>';
+    }
+    host.innerHTML = html;
+  }
+
+  function openModSearchDock(prefillOpt) {
+    closeMenus();
+    setDockTab('search', true);
+    var inp = byId('modSearchInput');
+    if (!inp) return;
+    if (typeof prefillOpt === 'string' && prefillOpt) {
+      inp.value = prefillOpt;
+    } else if (!inp.value) {
+      var ta = byId('codeTextarea');
+      if (ta && ta.selectionEnd > ta.selectionStart) {
+        var sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+        if (sel.indexOf('\n') === -1 && sel.length <= 120) inp.value = sel;
+      } else if (codeIntel && codeIntel.getSymbolAtCursor) {
+        var sym = codeIntel.getSymbolAtCursor();
+        if (sym && sym.name && sym.name.length <= 80) inp.value = sym.name;
+      }
+    }
+    setTimeout(function () { inp.focus(); inp.select(); }, 0);
+  }
+
+  function runModWideSearch(applyReplace) {
+    var inp = byId('modSearchInput');
+    var repInp = byId('modReplaceInput');
+    var globInp = byId('modSearchGlob');
+    var q = inp ? inp.value : '';
+    if (!q) {
+      toast('Enter a search query first.', 'info');
+      if (inp) inp.focus();
+      return;
+    }
+    setDockTab('search', true);
+    var reqId = ++state.reqSeq;
+    state.modSearch.activeReqId = reqId;
+    var host = byId('modSearchResults');
+    if (host) {
+      host.innerHTML = '<div class="list-empty">' + (applyReplace ? 'Replacing across mod files...' : 'Searching mod files...') + '</div>';
+    }
+    post({
+      cmd: 'codeIntelSearchMod',
+      reqId: reqId,
+      query: q,
+      replace: repInp ? repInp.value : '',
+      caseSensitive: !!state.modSearch.caseSens,
+      wholeWord: !!state.modSearch.wholeWord,
+      regex: !!state.modSearch.regex,
+      fileGlob: globInp ? (globInp.value || '').trim() : '',
+      applyReplace: !!applyReplace
+    });
+  }
+
+  function triggerModReferencesSearch(req) {
+    if (!req || !req.relPath) return;
+    closeMenus();
+    setDockTab('search', true);
+    var reqId = ++state.reqSeq;
+    state.modSearch.activeRefReqId = reqId;
+    var host = byId('modSearchResults');
+    if (host) {
+      host.innerHTML = '<div class="list-empty">Finding all references' + (req.symbol ? (' to `' + escapeHtml(req.symbol) + '`') : '') + '...</div>';
+    }
+    post({
+      cmd: 'codeIntelReferences',
+      reqId: reqId,
+      relPath: req.relPath,
+      text: req.text || '',
+      line: req.line || 1,
+      col: req.col || 1
+    });
+  }
+
+  /* -------------------------------------------------------------------------
+   * Side-by-Side Split Code Editor (#secondaryCodePane / Ctrl+\)
+   * ------------------------------------------------------------------------- */
+  function isFormat2DeclFile(relPath, content) {
+    var norm = normalizeTreePath(relPath || '');
+    if (!/\.decl$/i.test(norm)) return false;
+    if (/^decls\//i.test(norm)) return false;
+    return !!extractDeclFirstType(content || '') || /^(entities|weapons|materials|effects|sounds|environments|player)\//i.test(norm);
+  }
+
+  function renderSecondaryCodeBuffer(text, relOrLang, categoryHint, editable, metaText) {
+    var ta2 = byId('secondaryCodeTextarea');
+    var pre2 = byId('secondaryCodeHighlight');
+    var gut2 = byId('secondaryCodeGutter');
+    var saveBtn2 = byId('btnSaveSecondaryFile');
+    var dirtyDot2 = byId('secondaryDirtyDot');
+    var metaEl2 = byId('secondaryCodeMeta');
+    if (!ta2 || !pre2 || !gut2) return;
+
+    var clean = String(text == null ? '' : text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (ta2.value !== clean) ta2.value = clean;
+    ta2.readOnly = !editable;
+
+    var hlInfo = (window.DoomforgeCodeIntel && window.DoomforgeCodeIntel.highlightTextBlockHtml)
+      ? window.DoomforgeCodeIntel.highlightTextBlockHtml(clean, relOrLang, categoryHint)
+      : { lineCount: clean.split('\n').length, html: escapeHtml(clean) };
+    pre2.innerHTML = '<div class="df-sec-hl-inner">' + hlInfo.html + '\n</div>';
+
+    var nums = new Array(hlInfo.lineCount);
+    for (var i = 0; i < hlInfo.lineCount; i++) nums[i] = String(i + 1);
+    gut2.textContent = nums.join('\n');
+    syncSecondaryCodeScroll();
+
+    if (saveBtn2) {
+      saveBtn2.hidden = !editable;
+      saveBtn2.disabled = !editable || !state.secondaryCode.dirty;
+    }
+    if (dirtyDot2) dirtyDot2.hidden = !(editable && state.secondaryCode.dirty);
+    if (metaEl2) metaEl2.textContent = metaText || '';
+  }
+
+  function syncSecondaryCodeScroll() {
+    var ta2 = byId('secondaryCodeTextarea');
+    var pre2 = byId('secondaryCodeHighlight');
+    var gut2 = byId('secondaryCodeGutter');
+    if (!ta2 || !pre2 || !gut2) return;
+    var inner = pre2.querySelector('.df-sec-hl-inner');
+    var st = ta2.scrollTop || 0;
+    var sl = ta2.scrollLeft || 0;
+    if (inner) inner.style.transform = 'translate(' + (-sl) + 'px, ' + (-st) + 'px)';
+    gut2.style.transform = 'translateY(' + (-st) + 'px)';
+  }
+
+  function requestSecondaryCompiledPreviewNow() {
+    if (!state.secondaryCode.open || state.secondaryCode.target !== '__compiled__') return;
+    if (!state.openRelPath || !/\.decl$/i.test(state.openRelPath)) {
+      renderSecondaryCodeBuffer('// Open a Format-2 .decl file on the left to inspect its lowered DOOM 2016 engine declaration.\n', 'preview.decl', 'decl', false, 'Read-only preview');
+      return;
+    }
+    var txt = codeIntel ? codeIntel.getCanonicalText() : (byId('codeTextarea') ? byId('codeTextarea').value : state.savedContent);
+    post({ cmd: 'codeIntelCompilePreview', relPath: state.openRelPath, text: txt, targetPane: 'split' });
+  }
+
+  function scheduleSecondaryCompiledRefresh() {
+    if (!state.secondaryCode.open || state.secondaryCode.target !== '__compiled__') return;
+    if (state.secondaryCode.compileTimer) clearTimeout(state.secondaryCode.compileTimer);
+    state.secondaryCode.compileTimer = setTimeout(requestSecondaryCompiledPreviewNow, 120);
+  }
+
+  function populateSecondaryCodeSelect(autoPick) {
+    var sel = byId('secondaryCodeTargetSelect');
+    if (!sel) return;
+    var act = getActiveTab();
+    var primRel = normalizeTreePath(state.openRelPath || '');
+    var primLow = primRel.toLowerCase();
+    var primText = codeIntel ? codeIntel.getCanonicalText() : (byId('codeTextarea') ? byId('codeTextarea').value : state.savedContent);
+    var isDecl = /\.decl$/i.test(primRel);
+    var isFmt2 = isFormat2DeclFile(primRel, primText);
+
+    var html = '';
+    var validValues = Object.create(null);
+
+    if (isDecl) {
+      html += '<option value="__compiled__">Live Compiled Engine Decl</option>';
+      validValues.__compiled__ = true;
+    }
+
+    var firstSliceSibling = '';
+    if (act && act.kind === 'unit' && Array.isArray(act.members) && act.members.length > 0) {
+      var sliceOpts = '';
+      for (var mi = 0; mi < act.members.length; mi++) {
+        var m = act.members[mi];
+        var mp = normalizeTreePath(m.path || '');
+        if (!mp) continue;
+        var mLow = mp.toLowerCase();
+        if (mLow === primLow) continue;
+        if (!firstSliceSibling && m.editable) firstSliceSibling = mp;
+        validValues[mp] = true;
+        sliceOpts += '<option value="' + escapeHtml(mp) + '">' + escapeHtml(mp + ' (' + humanMemberRole(m.role) + ')') + '</option>';
+      }
+      if (sliceOpts) {
+        html += '<optgroup label="Active Unit Slice">' + sliceOpts + '</optgroup>';
+      }
+    }
+
+    var firstOtherModFile = '';
+    var modOpts = '';
+    for (var fi = 0; fi < state.files.length; fi++) {
+      var fp = normalizeTreePath(state.files[fi].path || '');
+      if (!fp || validValues[fp] || fp.toLowerCase() === primLow) continue;
+      if (!firstOtherModFile) firstOtherModFile = fp;
+      validValues[fp] = true;
+      modOpts += '<option value="' + escapeHtml(fp) + '">' + escapeHtml(fp) + '</option>';
+    }
+    if (modOpts) {
+      html += '<optgroup label="Mod Files">' + modOpts + '</optgroup>';
+    }
+    if (!html && primRel) {
+      html = '<option value="' + escapeHtml(primRel) + '">' + escapeHtml(primRel) + '</option>';
+      validValues[primRel] = true;
+    }
+    sel.innerHTML = html;
+
+    var nextTarget = state.secondaryCode.target;
+    if (autoPick || !nextTarget || !validValues[nextTarget]) {
+      if (isFmt2 && validValues.__compiled__) nextTarget = '__compiled__';
+      else if (firstSliceSibling) nextTarget = firstSliceSibling;
+      else if (validValues.__compiled__) nextTarget = '__compiled__';
+      else if (firstOtherModFile) nextTarget = firstOtherModFile;
+      else nextTarget = sel.options.length > 0 ? sel.options[0].value : '';
+    }
+    if (nextTarget) sel.value = nextTarget;
+    state.secondaryCode.target = sel.value || nextTarget;
+  }
+
+  function loadSecondaryCodeTarget(targetVal) {
+    state.secondaryCode.target = targetVal || '';
+    state.secondaryCode.dirty = false;
+    if (!state.secondaryCode.open) return;
+
+    if (targetVal === '__compiled__') {
+      state.secondaryCode.relPath = '';
+      state.secondaryCode.editable = false;
+      state.secondaryCode.binaryFormat = '';
+      state.secondaryCode.savedContent = '';
+      state.secondaryCode.content = '';
+      renderSecondaryCodeBuffer('// Compiling Format-2 declaration...\n', 'compiled.decl', 'decl', false, 'Live lowered DOOM 2016 decl');
+      requestSecondaryCompiledPreviewNow();
+      return;
+    }
+    if (!targetVal) {
+      renderSecondaryCodeBuffer('// Select a file or declaration to view side by side.\n', 'empty.txt', 'text', false, '');
+      return;
+    }
+    var norm = normalizeTreePath(targetVal);
+    state.secondaryCode.relPath = norm;
+    var act = getActiveTab();
+    var cached = (act && act.kind === 'unit' && act.memberBuffers) ? act.memberBuffers[norm.toLowerCase()] : null;
+    if (cached) {
+      state.secondaryCode.category = cached.category || 'text';
+      state.secondaryCode.editable = !!cached.editable;
+      state.secondaryCode.savedContent = cached.savedContent || '';
+      state.secondaryCode.content = cached.content != null ? cached.content : state.secondaryCode.savedContent;
+      state.secondaryCode.dirty = !!cached.dirty;
+      renderSecondaryCodeBuffer(state.secondaryCode.content, norm, state.secondaryCode.category, state.secondaryCode.editable, '');
+    }
+    post({ cmd: 'readSecondaryFile', relPath: norm });
+  }
+
+  function saveSecondaryCodeFile() {
+    if (!state.secondaryCode.open || !state.secondaryCode.editable || !state.secondaryCode.relPath) return;
+    var ta2 = byId('secondaryCodeTextarea');
+    if (!ta2) return;
+    state.secondaryCode.content = ta2.value;
+    post({ cmd: 'saveSecondaryFile', relPath: state.secondaryCode.relPath, content: ta2.value });
+  }
+
+  function setSecondaryCodeOpen(open) {
+    var wantOpen = !!open;
+    if (wantOpen) {
+      var act = getActiveTab();
+      if (act && act.kind !== 'sandbox') {
+        if (act.viewMode !== 'code') setTabViewMode('code');
+        if (state.activeSubTab !== 'code') switchSubTab('code');
+      }
+    }
+    state.secondaryCode.open = wantOpen;
+    var pane = byId('secondaryCodePane');
+    var sp = byId('splitCodeInner');
+    var paneCode = byId('paneCode');
+    if (pane) pane.hidden = !wantOpen;
+    if (sp) sp.hidden = !wantOpen;
+    if (paneCode) paneCode.style.setProperty('--df-sec-code-w', Math.round(state.secondaryCode.widthPct) + '%');
+    syncEditorHeader();
+    if (wantOpen) {
+      populateSecondaryCodeSelect(true);
+      loadSecondaryCodeTarget(state.secondaryCode.target);
+    } else if (state.secondaryCode.compileTimer) {
+      clearTimeout(state.secondaryCode.compileTimer);
+      state.secondaryCode.compileTimer = null;
+    }
+    if (codeIntel) codeIntel.refresh();
+  }
+
+  function toggleSecondaryCodePane() {
+    setSecondaryCodeOpen(!state.secondaryCode.open);
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -2200,6 +2650,9 @@
         relPath: cur.relPath,
         category: cur.category || 'text',
         editable: !!cur.editable,
+        binaryFormat: cur.binaryFormat || '',
+        hexPreview: cur.hexPreview || '',
+        fileSize: cur.fileSize || 0,
         savedContent: cur.savedContent || '',
         content: cur.content != null ? cur.content : '',
         dirty: curMemberDirty,
@@ -2620,6 +3073,9 @@
     tab.relPath = mb.relPath;
     tab.category = mb.category || 'text';
     tab.editable = !!mb.editable;
+    tab.binaryFormat = mb.binaryFormat || '';
+    tab.hexPreview = mb.hexPreview || '';
+    tab.fileSize = mb.fileSize || 0;
     tab.savedContent = mb.savedContent || '';
     tab.content = mb.content != null ? mb.content : tab.savedContent;
     tab.cstFields = Array.isArray(mb.cstFields) ? mb.cstFields.slice() : [];
@@ -2659,6 +3115,9 @@
     state.openRelPath = next.relPath;
     state.openCategory = next.category || 'text';
     state.openEditable = !!next.editable;
+    state.openBinaryFormat = next.binaryFormat || '';
+    state.openHexPreview = next.hexPreview || '';
+    state.openFileSize = next.fileSize || 0;
     state.savedContent = next.savedContent || '';
     var curMemberDirty = !!(next.editable && (next.content != null ? next.content : '') !== state.savedContent);
     state.dirty = curMemberDirty;
@@ -2678,7 +3137,10 @@
       codeIntel.setDocument(state.openRelPath, ta ? ta.value : state.savedContent, {
         category: state.openCategory,
         editable: state.openEditable,
-        stockMeta: next.stockMeta || null
+        stockMeta: next.stockMeta || null,
+        binaryFormat: state.openBinaryFormat,
+        hexPreview: state.openHexPreview,
+        byteSize: state.openFileSize
       });
       if (state.lastVerify && Array.isArray(state.lastVerify.diagnostics)) {
         codeIntel.setVerifyDiagnostics(state.lastVerify.diagnostics);
@@ -2712,6 +3174,10 @@
     }
     if (vscript && /\.lua$/i.test(state.openRelPath)) {
       vscript.onLuaOpened(state.openRelPath);
+    }
+    if (state.secondaryCode.open) {
+      populateSecondaryCodeSelect(true);
+      loadSecondaryCodeTarget(state.secondaryCode.target);
     }
   }
 
@@ -2819,6 +3285,9 @@
         relPath: rel,
         category: cat,
         editable: !!msg.editable,
+        binaryFormat: msg.binaryFormat || '',
+        hexPreview: msg.hexPreview || '',
+        fileSize: typeof msg.size === 'number' ? msg.size : content.length,
         savedContent: content,
         content: content,
         dirty: false,
@@ -2850,6 +3319,9 @@
       tab.relPath = rel;
       tab.category = cat;
       tab.editable = !!msg.editable;
+      tab.binaryFormat = msg.binaryFormat || '';
+      tab.hexPreview = msg.hexPreview || '';
+      tab.fileSize = typeof msg.size === 'number' ? msg.size : content.length;
       tab.savedContent = content;
       tab.content = content;
       tab.cstFields = msg.cstFields || [];
@@ -2859,6 +3331,9 @@
       relPath: rel,
       category: cat,
       editable: !!msg.editable,
+      binaryFormat: msg.binaryFormat || '',
+      hexPreview: msg.hexPreview || '',
+      fileSize: typeof msg.size === 'number' ? msg.size : content.length,
       savedContent: content,
       content: content,
       dirty: false,
@@ -2986,6 +3461,9 @@
       existing.title = leaf;
       existing.category = cat;
       existing.editable = !!msg.editable;
+      existing.binaryFormat = msg.binaryFormat || '';
+      existing.hexPreview = msg.hexPreview || '';
+      existing.fileSize = typeof msg.size === 'number' ? msg.size : content.length;
       existing.savedContent = content;
       existing.content = content;
       existing.dirty = false;
@@ -3006,6 +3484,9 @@
       tag: '',
       category: cat,
       editable: !!msg.editable,
+      binaryFormat: msg.binaryFormat || '',
+      hexPreview: msg.hexPreview || '',
+      fileSize: typeof msg.size === 'number' ? msg.size : content.length,
       savedContent: content,
       content: content,
       dirty: false,
@@ -3473,6 +3954,31 @@
       switchSubTab('code');
       if (codeIntel) codeIntel.triggerGoToDefinition();
     }, { hint: 'F12', keywords: 'jump definition stock override @df:node' });
+    add('Commands', 'Go to Symbol in File...', 'braces', 'violet', function () {
+      openPalette('@');
+    }, { hint: 'Ctrl+Shift+O', keywords: 'symbol outline function hook tag anim decl' });
+    add('Commands', 'Go to Line...', 'arrow-down', 'blue', function () {
+      openPalette(':');
+    }, { hint: 'Ctrl+G', keywords: 'jump line column offset' });
+    add('Commands', 'Find in Mod...', 'search', 'blue', function () {
+      openModSearchDock();
+    }, { hint: 'Ctrl+Shift+F', keywords: 'search replace across mod files' });
+    add('Commands', 'Find All References', 'link', 'teal', function () {
+      setTabViewMode('code');
+      switchSubTab('code');
+      if (codeIntel) codeIntel.findAllReferences();
+    }, { hint: 'Shift+F12', keywords: 'references usages symbol' });
+    add('Commands', 'Rename Symbol...', 'pencil', 'gold', function () {
+      setTabViewMode('code');
+      switchSubTab('code');
+      if (codeIntel) codeIntel.openRenamePopover();
+    }, { hint: 'F2', keywords: 'rename refactor symbol identifier' });
+    add('Commands', 'Format Document', 'file-code', 'blue', function () {
+      setTabViewMode('code');
+      switchSubTab('code');
+      if (codeIntel) codeIntel.formatDocument();
+    }, { hint: 'Shift+Alt+F', keywords: 'indent format prettify decl lua json' });
+    add('Views', 'Split Code Editor Right', 'columns-2', 'blue', toggleSecondaryCodePane, { hint: 'Ctrl+\\', keywords: 'split code editor side by side live compiled preview' });
     add('Views', 'Switch Tab to Visual Mode', 'eye', 'violet', function () { setTabViewMode('visual'); }, { hint: 'Alt+1', keywords: 'visual workbench overview' });
     add('Views', 'Switch Tab to Split Mode', 'layout-grid', 'blue', function () { setTabViewMode('split'); }, { hint: 'Alt+2', keywords: 'split 3d viewport code side by side' });
     add('Views', 'Switch Tab to Code Mode', 'file-code', 'blue', function () { setTabViewMode('code'); }, { hint: 'Alt+3', keywords: 'full width code ide' });
@@ -3618,7 +4124,374 @@
     return items;
   }
 
-  var palette = ws.createCommandPalette({ byId: byId, getItems: paletteItems });
+  /* -------------------------------------------------------------------------
+   * Upgraded Command Palette: Ctrl+K, @ Document Symbol Outline (Ctrl+Shift+O),
+   * and : Go to Line / Column (Ctrl+G)
+   * ------------------------------------------------------------------------- */
+  function extractClientDocumentSymbols(relPath, text) {
+    var lines = String(text == null ? '' : text).split('\n');
+    var p = String(relPath || '').toLowerCase();
+    var isLua = /\.lua$/.test(p);
+    var isJson = /\.(json|md6rig)$/.test(p);
+    var out = [];
+    for (var i = 0; i < lines.length && out.length < 300; i++) {
+      var ln = lines[i];
+      var trimmed = ln.trim();
+      if (!trimmed) continue;
+      if (isLua) {
+        var hookM = trimmed.match(/\b(on\.[a-zA-Z0-9_]+)\s*\(([^)]*)\)/);
+        if (hookM) {
+          var hArg = hookM[2].replace(/function\s*\([^)]*\).*$/, '').replace(/,\s*$/, '').trim();
+          out.push({ name: hookM[1], detail: hArg || 'hook', kind: 'hook', icon: 'zap', tone: 'gold', line: i + 1, col: ln.indexOf(hookM[1]) + 1 });
+          continue;
+        }
+        var fnM = trimmed.match(/^(?:local\s+)?function\s+([a-zA-Z0-9_.:]+)\s*\(([^)]*)\)/);
+        if (fnM) {
+          out.push({ name: 'function ' + fnM[1], detail: '(' + fnM[2] + ')', kind: 'function', icon: 'braces', tone: 'blue', line: i + 1, col: ln.indexOf('function') + 1 });
+          continue;
+        }
+        var nodeAnnotM = trimmed.match(/--\s*@df:(node|state|section)\s+([A-Za-z0-9_.\-]+)/);
+        if (nodeAnnotM) {
+          out.push({ name: '@df:' + nodeAnnotM[1] + ' ' + nodeAnnotM[2], detail: 'visual anchor', kind: 'anchor', icon: 'workflow', tone: 'gold', line: i + 1, col: 1 });
+        }
+      } else if (isJson) {
+        var jkM = ln.match(/^\s*"([^"]+)"\s*:\s*(\{|\[|"[^"]*"|-?\d+|true|false)/);
+        if (jkM) {
+          out.push({ name: jkM[1], detail: jkM[2].charAt(0) === '{' ? 'object' : (jkM[2].charAt(0) === '[' ? 'array' : jkM[2]), kind: 'property', icon: 'key', tone: 'gold', line: i + 1, col: ln.indexOf('"') + 1 });
+        }
+      } else {
+        var typeM = trimmed.match(/^type\s+([a-zA-Z0-9_]+)/);
+        if (typeM) {
+          out.push({ name: 'type ' + typeM[1], detail: 'archetype', kind: 'archetype', icon: 'skull', tone: 'rust', line: i + 1, col: ln.indexOf('type') + 1 });
+          continue;
+        }
+        var namedSubM = trimmed.match(/^(tag|anim|mod|clip|state|subWeb|layer\d*|stage)\s+"([^"]+)"/);
+        if (namedSubM) {
+          out.push({ name: namedSubM[1] + ' "' + namedSubM[2] + '"', detail: 'declaration block', kind: 'block', icon: 'circle-play', tone: 'green', line: i + 1, col: ln.indexOf(namedSubM[1]) + 1 });
+          continue;
+        }
+        var blkM = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_\[\]]*)\s*(?:=\s*)?\{\s*(\/\/.*)?$/);
+        if (blkM) {
+          out.push({ name: blkM[1], detail: 'block', kind: 'block', icon: 'braces', tone: 'violet', line: i + 1, col: ln.indexOf(blkM[1]) + 1 });
+          continue;
+        }
+        var propM = trimmed.match(/^(name|inherit|class|standin|mesh|model|skeleton|script|damageDecl|projectileDecl|handsModelMD6)\s*(?:=\s*)?("?[^";]+"?)/);
+        if (propM) {
+          out.push({ name: propM[1], detail: propM[2].trim(), kind: 'field', icon: 'sliders', tone: 'blue', line: i + 1, col: ln.indexOf(propM[1]) + 1 });
+        }
+      }
+    }
+    return out;
+  }
+
+  function highlightFuzzyHtml(text, idx) {
+    if (!idx || !idx.length) return escapeHtml(text);
+    var set = Object.create(null);
+    for (var i = 0; i < idx.length; i++) set[idx[i]] = true;
+    var out = '';
+    var open = false;
+    for (var c = 0; c < text.length; c++) {
+      if (set[c] && !open) { out += '<b>'; open = true; }
+      if (!set[c] && open) { out += '</b>'; open = false; }
+      out += escapeHtml(text.charAt(c));
+    }
+    if (open) out += '</b>';
+    return out;
+  }
+
+  function createEnhancedCommandPalette(o) {
+    var overlay = byId('commandPalette');
+    var input = byId('cmdkInput');
+    var list = byId('cmdkList');
+    var closeBtn = byId('btnCloseCmdk');
+    var GROUP_ORDER = ['Suggested', 'Assets', 'Files', 'Commands', 'Views', 'Shading', 'Camera', 'Game Assets', 'Settings'];
+    var GROUP_LIMIT = { Suggested: 8, Assets: 10, Files: 12, Commands: 12, Views: 8, Shading: 10, Camera: 5, 'Game Assets': 8, Settings: 4 };
+    var flat = [];
+    var sel = 0;
+    var lastFocus = null;
+    var requestedSymForOpen = '';
+
+    function activeBufferSnapshot() {
+      if (codeIntel) return codeIntel.getCanonicalText();
+      var ta = byId('codeTextarea');
+      return ta ? ta.value : state.savedContent;
+    }
+
+    function ensureSymbolsRequested() {
+      if (!state.openRelPath) {
+        state.paletteSymbols.symbols = [];
+        return;
+      }
+      var buf = activeBufferSnapshot();
+      var sigKey = state.openRelPath + ':' + buf.length;
+      if (requestedSymForOpen === sigKey) return;
+      requestedSymForOpen = sigKey;
+      state.paletteSymbols.relPath = state.openRelPath;
+      state.paletteSymbols.symbols = extractClientDocumentSymbols(state.openRelPath, buf);
+      var reqId = ++state.reqSeq;
+      state.paletteSymbols.activeReqId = reqId;
+      post({
+        cmd: 'codeIntelSymbols',
+        reqId: reqId,
+        relPath: state.openRelPath,
+        text: buf
+      });
+    }
+
+    function buildSymbolGroups(rawAfterAt) {
+      if (!state.openRelPath) {
+        return [];
+      }
+      ensureSymbolsRequested();
+      var sq = String(rawAfterAt || '').trim();
+      var syms = state.paletteSymbols.symbols || [];
+      var rows = [];
+      for (var i = 0; i < syms.length; i++) {
+        var s = syms[i];
+        var nm = String(s.name || '');
+        if (!nm) continue;
+        var idx = [];
+        var sc = 1000 - i;
+        if (sq) {
+          var m = ws.fuzzyMatch(sq, nm);
+          var md = s.detail ? ws.fuzzyMatch(sq, s.detail) : null;
+          if (!m && !md) continue;
+          if (m) { sc = m.score; idx = m.idx; }
+          else { sc = md.score * 0.6; }
+        }
+        rows.push({
+          score: sc,
+          idx: idx,
+          it: {
+            group: 'Symbols in ' + state.openRelPath,
+            label: nm,
+            detail: s.detail || s.kind || '',
+            icon: s.icon || 'braces',
+            tone: s.tone || 'blue',
+            hint: 'Ln ' + (s.line || 1),
+            run: (function (rel, ln, col) {
+              return function () { selectCodeLines(rel, ln, ln, col); };
+            })(state.openRelPath, s.line || 1, s.col || 1)
+          }
+        });
+      }
+      if (sq) rows.sort(function (a, b) { return b.score - a.score; });
+      return rows.length ? [{ group: 'Symbols in ' + state.openRelPath, rows: rows.slice(0, 60) }] : [];
+    }
+
+    function buildGotoLineGroups(rawAfterColon) {
+      var buf = activeBufferSnapshot();
+      var totalLines = Math.max(1, String(buf || '').split('\n').length);
+      var fileLbl = state.openRelPath || 'active buffer';
+      var trimmed = String(rawAfterColon || '').trim();
+      var m = trimmed.match(/^(\d+)(?::(\d+)?)?$/);
+      var curLine = codeIntel ? Math.min(totalLines, Math.max(1, (codeIntel.getStats().physicalLineCount ? 1 : 1))) : 1;
+      var lineText = byId('cursorLineCol') ? byId('cursorLineCol').textContent : '';
+      var curM = String(lineText || '').match(/Ln\s+(\d+)/);
+      if (curM) curLine = Math.max(1, Math.min(totalLines, parseInt(curM[1], 10) || 1));
+
+      if (!m) {
+        return [{
+          group: 'Go to Line (1 - ' + totalLines + ')',
+          rows: [{
+            score: 1000,
+            idx: [],
+            it: {
+              group: 'Go to Line',
+              label: 'Type a line number (1 - ' + totalLines + ') or :line:col to jump in ' + fileLbl,
+              detail: 'Currently on line ' + curLine,
+              icon: 'arrow-down',
+              tone: 'blue',
+              hint: 'Enter',
+              run: function () {
+                if (state.openRelPath) selectCodeLines(state.openRelPath, curLine, curLine, 1);
+              }
+            }
+          }]
+        }];
+      }
+
+      var targetLine = Math.max(1, Math.min(totalLines, parseInt(m[1], 10) || 1));
+      var targetCol = m[2] ? Math.max(1, parseInt(m[2], 10) || 1) : 1;
+      var lbl = 'Go to Line ' + targetLine + (m[2] ? (', Column ' + targetCol) : '') + ' in ' + fileLbl;
+      return [{
+        group: 'Go to Line (1 - ' + totalLines + ')',
+        rows: [{
+          score: 1000,
+          idx: [],
+          it: {
+            group: 'Go to Line',
+            label: lbl,
+            detail: totalLines + ' total lines',
+            icon: 'arrow-down',
+            tone: 'blue',
+            hint: 'Enter',
+            run: function () {
+              if (state.openRelPath) selectCodeLines(state.openRelPath, targetLine, targetLine, targetCol);
+              else if (codeIntel) codeIntel.revealRange(targetLine, targetLine, { unfold: true, flash: true, col1Based: targetCol });
+            }
+          }
+        }]
+      }];
+    }
+
+    function rank(query) {
+      var raw = String(query || '');
+      if (raw.charAt(0) === '@') {
+        return buildSymbolGroups(raw.slice(1));
+      }
+      if (raw.charAt(0) === ':') {
+        return buildGotoLineGroups(raw.slice(1));
+      }
+      var items = o.getItems() || [];
+      var q = raw.trim();
+      var buckets = {};
+      items.forEach(function (it) {
+        if (!q) {
+          if (!it.suggested && it.group !== 'Files') return;
+          var g0 = it.suggested ? 'Suggested' : it.group;
+          (buckets[g0] = buckets[g0] || []).push({ it: it, score: 0, idx: [] });
+          return;
+        }
+        var m = ws.fuzzyMatch(q, it.label);
+        var best = m ? { score: m.score, idx: m.idx } : null;
+        var md = it.detail ? ws.fuzzyMatch(q, it.detail) : null;
+        if (md && (!best || md.score * 0.55 > best.score)) best = { score: md.score * 0.55, idx: [] };
+        var mk = it.keywords ? ws.fuzzyMatch(q, it.keywords) : null;
+        if (mk && (!best || mk.score * 0.7 > best.score)) best = { score: mk.score * 0.7, idx: [] };
+        if (!best) return;
+        (buckets[it.group] = buckets[it.group] || []).push({ it: it, score: best.score + (it.boost || 0), idx: best.idx });
+      });
+      var out = [];
+      var groups = GROUP_ORDER.slice();
+      if (q) {
+        groups.sort(function (a, b) {
+          var sa = buckets[a] && buckets[a].length ? Math.max.apply(null, buckets[a].map(function (x) { return x.score; })) : -1e9;
+          var sb = buckets[b] && buckets[b].length ? Math.max.apply(null, buckets[b].map(function (x) { return x.score; })) : -1e9;
+          return sb - sa;
+        });
+      }
+      groups.forEach(function (g) {
+        var arr = buckets[g];
+        if (!arr || !arr.length) return;
+        if (q) arr.sort(function (a, b) { return b.score - a.score; });
+        out.push({ group: g, rows: arr.slice(0, GROUP_LIMIT[g] || 8) });
+      });
+      return out;
+    }
+
+    function render() {
+      var groups = rank(input.value);
+      flat = [];
+      var html = '';
+      groups.forEach(function (g) {
+        html += '<div class="df-cmdk-group">' + escapeHtml(g.group) + '</div>';
+        g.rows.forEach(function (r) {
+          var i = flat.length;
+          flat.push(r.it);
+          html += '<button type="button" class="df-cmdk-item" role="option" data-idx="' + i + '" id="cmdkItem' + i + '">' +
+            ws.toneIcon(r.it.icon || 'chevron-right', r.it.tone || 'muted') +
+            '<span class="df-cmdk-label">' + highlightFuzzyHtml(r.it.label, r.idx) + '</span>' +
+            '<span class="df-cmdk-detail">' + escapeHtml(r.it.detail || '') + '</span>' +
+            (r.it.hint ? '<kbd class="df-kbd">' + escapeHtml(r.it.hint) + '</kbd>' : '') +
+            '</button>';
+        });
+      });
+      if (!flat.length) {
+        var emptyMsg = input.value.charAt(0) === '@'
+          ? (state.openRelPath ? 'No matching symbols in ' + state.openRelPath + '.' : 'Open a declaration or script file first to browse its symbols.')
+          : 'No matching files, assets, or commands.';
+        html = '<div class="df-cmdk-empty">' + escapeHtml(emptyMsg) + '</div>';
+      }
+      list.innerHTML = html;
+      sel = 0;
+      syncSel();
+    }
+
+    function syncSel() {
+      var nodes = list.querySelectorAll('.df-cmdk-item');
+      for (var i = 0; i < nodes.length; i++) {
+        var on = (i === sel);
+        nodes[i].classList.toggle('selected', on);
+        nodes[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        if (on && nodes[i].scrollIntoView) nodes[i].scrollIntoView({ block: 'nearest' });
+      }
+      input.setAttribute('aria-activedescendant', flat.length ? ('cmdkItem' + sel) : '');
+    }
+
+    function runIndex(i) {
+      var it = flat[i];
+      if (!it) return false;
+      close();
+      try { it.run(); } catch (e) {}
+      if (o.onRun) o.onRun(it);
+      return true;
+    }
+
+    function open(query) {
+      lastFocus = document.activeElement;
+      requestedSymForOpen = '';
+      overlay.hidden = false;
+      var qStr = query || '';
+      input.value = qStr;
+      render();
+      setTimeout(function () {
+        input.focus();
+        if (qStr === '@' || qStr === ':') {
+          input.setSelectionRange(qStr.length, qStr.length);
+        } else {
+          input.select();
+        }
+      }, 0);
+    }
+
+    function close() {
+      if (overlay.hidden) return;
+      overlay.hidden = true;
+      if (lastFocus && lastFocus.focus) {
+        try { lastFocus.focus(); } catch (e) {}
+      }
+    }
+
+    state.paletteSymbols.onUpdate = function () {
+      if (!overlay.hidden && input.value.charAt(0) === '@') {
+        render();
+      }
+    };
+
+    input.addEventListener('input', render);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (flat.length) { sel = (sel + 1) % flat.length; syncSel(); } }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (flat.length) { sel = (sel - 1 + flat.length) % flat.length; syncSel(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); runIndex(sel); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Tab') { e.preventDefault(); }
+    });
+    list.addEventListener('mousemove', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.df-cmdk-item') : null;
+      if (!b) return;
+      var i = parseInt(b.getAttribute('data-idx'), 10);
+      if (i !== sel) { sel = i; syncSel(); }
+    });
+    list.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.df-cmdk-item') : null;
+      if (b) runIndex(parseInt(b.getAttribute('data-idx'), 10));
+    });
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    overlay.addEventListener('mousedown', function (e) {
+      if (e.target === overlay) close();
+    });
+
+    return {
+      open: open,
+      close: close,
+      isOpen: function () { return !overlay.hidden; },
+      results: function () { return flat.slice(); },
+      selectedIndex: function () { return sel; }
+    };
+  }
+
+  var palette = createEnhancedCommandPalette({ byId: byId, getItems: paletteItems });
 
   function openPalette(query) {
     closeMenus();
@@ -3880,8 +4753,8 @@
       var menubarPrimaries = document.querySelectorAll('#topCommandBar .btn.primary');
       var dockPrimaries = document.querySelectorAll('#problemsBarHead .btn.primary');
       var dockTabBtns = document.querySelectorAll('#problemsBarHead [data-dock-tab]');
-      if (menubarPrimaries.length !== 0 || dockPrimaries.length !== 0 || byId('btnVerify') || dockTabBtns.length !== 2) {
-        throw new Error('Expected 0 .btn.primary in menubar/dock and exact 2 bottom dock tabs, got ' +
+      if (menubarPrimaries.length !== 0 || dockPrimaries.length !== 0 || byId('btnVerify') || dockTabBtns.length !== 3) {
+        throw new Error('Expected 0 .btn.primary in menubar/dock and exact 3 bottom dock tabs (Problems | Build Output | Search), got ' +
                         menubarPrimaries.length + ' / ' + dockPrimaries.length + ' / tabs=' + dockTabBtns.length);
       }
       receipt.computedTokens = {
@@ -4917,6 +5790,97 @@
         receipt.screenshotsCaptured.push(p8ShotName);
       }
 
+      /* 18b. Non-Destructive Phase 8 VS Code IDE Pillar Smoke Verification */
+      codeIntel.dismissOverlays();
+      var editMenuPresent = !!byId('menuBtnEdit') && !!byId('menu-edit') &&
+                            byId('menu-edit').querySelectorAll('button[role="menuitem"]').length >= 12;
+      if (editMenuPresent) {
+        byId('menuBtnEdit').click();
+        editMenuPresent = !byId('menu-edit').hidden;
+        if (!dark && state.hasScreenshotDir) {
+          await waitFrames(8);
+          await captureNamedScreenshot('doomforge_ide_editmenu_light.png');
+          receipt.screenshotsCaptured.push('doomforge_ide_editmenu_light.png');
+        }
+        closeMenus();
+      }
+      if (!codeIntel.getStats().archetypeCount) {
+        post({ cmd: 'codeIntelBootstrap' });
+        await waitUntil(function () { return codeIntel.getStats().archetypeCount > 0; }, 2500);
+      }
+      var dynamicArchetypesHydrated = codeIntel.getStats().archetypeCount > 0;
+
+      var mcWordIdx = showcaseLua.indexOf('local playable') + 6;
+      cta.focus();
+      cta.setSelectionRange(mcWordIdx, mcWordIdx);
+      var mcAdded = codeIntel.addNextOccurrence();
+      var mcCount = codeIntel.getCursorCount();
+      var mcStatusOk = ((byId('cursorLineCol') && byId('cursorLineCol').textContent) || '').indexOf('cursors') !== -1;
+      var mcCaretDomOk = document.querySelectorAll('#codeHighlight .ci-extra-caret').length >= 1;
+      codeIntel.clearMultiCursors();
+      var mcCollapsed = codeIntel.getCursorCount() === 1;
+      var multiCursorOk = !!(mcAdded && mcCount >= 2 && mcStatusOk && mcCaretDomOk && mcCollapsed);
+
+      var ovRulerEl = byId('ciOverviewRuler');
+      var overviewRulerPresent = !!(ovRulerEl &&
+                                    Math.round(ovRulerEl.getBoundingClientRect().width) === 10 &&
+                                    cssPx(ovRulerEl, 'borderTopLeftRadius') === '0px');
+
+      if (targetDecl) {
+        activateTab('file:' + targetDecl.toLowerCase());
+        setTabViewMode('code');
+        switchSubTab('code');
+        await waitFrames(8);
+      }
+      setSecondaryCodeOpen(true);
+      await waitFrames(20);
+      var secPaneEl = byId('secondaryCodePane');
+      var splitOpenOk = !!(secPaneEl && !secPaneEl.hidden &&
+                           secPaneEl.getBoundingClientRect().width > 160 &&
+                           cssPx(secPaneEl, 'borderTopLeftRadius') === '0px' &&
+                           byId('secondaryCodeTargetSelect') &&
+                           byId('secondaryCodeTargetSelect').options.length >= 1);
+
+      var searchDockTabPresent = !!byId('dockTabSearch') && !!byId('problemsSearchPane');
+      if (searchDockTabPresent) {
+        byId('dockTabSearch').click();
+        if (byId('modSearchInput') && byId('btnModSearchRun')) {
+          byId('modSearchInput').value = 'Sentinel';
+          byId('btnModSearchRun').click();
+        }
+        await waitFrames(18);
+        searchDockTabPresent = !byId('problemsSearchPane').hidden &&
+                               cssPx(byId('problemsSearchPane'), 'borderTopLeftRadius') === '0px';
+        if (state.hasScreenshotDir) {
+          var splitShotName = dark ? 'doomforge_split_code_dark.png' : 'doomforge_split_code_light.png';
+          await captureNamedScreenshot(splitShotName);
+          receipt.screenshotsCaptured.push(splitShotName);
+        }
+        byId('dockTabProblems').click();
+        setProblemsExpanded(false);
+      }
+      setSecondaryCodeOpen(false);
+      await waitFrames(8);
+      var splitCodePaneOk = splitOpenOk && !!(secPaneEl && secPaneEl.hidden);
+
+      receipt.phase8IdePillarPass = {
+        editMenuPresent: editMenuPresent,
+        dynamicArchetypesHydrated: dynamicArchetypesHydrated,
+        archetypeCount: codeIntel.getStats().archetypeCount,
+        multiCursorOk: multiCursorOk,
+        overviewRulerPresent: overviewRulerPresent,
+        splitCodePaneOk: splitCodePaneOk,
+        searchDockTabPresent: searchDockTabPresent
+      };
+      if (!receipt.phase8IdePillarPass.editMenuPresent ||
+          !receipt.phase8IdePillarPass.dynamicArchetypesHydrated ||
+          !receipt.phase8IdePillarPass.multiCursorOk ||
+          !receipt.phase8IdePillarPass.overviewRulerPresent ||
+          !receipt.phase8IdePillarPass.splitCodePaneOk ||
+          !receipt.phase8IdePillarPass.searchDockTabPresent) {
+        throw new Error('Phase 8 IDE Pillar check failed: ' + JSON.stringify(receipt.phase8IdePillarPass));
+      }
+
       /* Restore clean pre-showcase buffer, verify closing all tabs enters Option B empty workspace, then restore primary tab */
       delete state.breakpoints[showcaseRel];
       codeIntel.dismissOverlays();
@@ -5207,7 +6171,18 @@
       });
     }
     else if (msg.kind === 'codeIntelCompilePreviewResult') {
-      if (msg.ok) {
+      if (msg.targetPane === 'split') {
+        if (state.secondaryCode.open && state.secondaryCode.target === '__compiled__') {
+          if (msg.ok) {
+            var splitHdr = '// Lowered DOOM 2016 ' + (msg.declType || 'decl');
+            if (msg.notes) splitHdr += ' | ' + String(msg.notes).replace(/\r?\n/g, ' | ');
+            splitHdr += '\n';
+            renderSecondaryCodeBuffer(splitHdr + (msg.compiledText || ''), msg.relPath || 'compiled.decl', 'decl', false, msg.declType ? ('DOOM 2016 ' + msg.declType) : 'Compiled preview');
+          } else {
+            renderSecondaryCodeBuffer('// Format-2 Compile Diagnostic:\n// ' + String(msg.error || 'Compilation failed').replace(/\r?\n/g, '\n// ') + '\n', 'compiled.decl', 'decl', false, 'Compile error');
+          }
+        }
+      } else if (msg.ok) {
         var notesHdr = '';
         if (msg.notes) notesHdr += '// Notes: ' + String(msg.notes).replace(/\r?\n/g, ' | ') + '\n';
         openCompiledTab(msg.relPath || state.openRelPath, notesHdr + (msg.compiledText || ''), msg.engineRequestPath || '');
@@ -5215,6 +6190,87 @@
         logOutput('Compile preview (' + (msg.relPath || '') + '): ' + (msg.error || 'failed'), 'err');
         if (!state.headlessSmoke) toast(msg.error || 'Could not compile Format-2 declaration.', 'err');
       }
+    }
+    else if (msg.kind === 'secondaryFileLoaded') {
+      var secRel = normalizeTreePath(msg.relPath || '');
+      if (state.secondaryCode.open && state.secondaryCode.target !== '__compiled__' &&
+          normalizeTreePath(state.secondaryCode.relPath).toLowerCase() === secRel.toLowerCase()) {
+        var secTxt = msg.content != null ? String(msg.content) : '';
+        state.secondaryCode.relPath = secRel;
+        state.secondaryCode.category = msg.category || 'text';
+        state.secondaryCode.editable = !!msg.editable;
+        state.secondaryCode.binaryFormat = msg.binaryFormat || '';
+        state.secondaryCode.savedContent = secTxt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        state.secondaryCode.content = state.secondaryCode.savedContent;
+        state.secondaryCode.dirty = false;
+        var secMeta = (!msg.editable && msg.binaryFormat)
+          ? ('Decompiled ' + String(msg.binaryFormat).toUpperCase())
+          : (!msg.editable ? 'Read-only' : '');
+        renderSecondaryCodeBuffer(state.secondaryCode.content, secRel, state.secondaryCode.category, state.secondaryCode.editable, secMeta);
+      }
+    }
+    else if (msg.kind === 'secondaryFileSaved') {
+      if (msg.ok) {
+        var sRel = normalizeTreePath(msg.relPath || state.secondaryCode.relPath);
+        var sLow = sRel.toLowerCase();
+        var ta2Cur = byId('secondaryCodeTextarea');
+        var savedSecBody = ta2Cur ? ta2Cur.value : state.secondaryCode.content;
+        state.secondaryCode.savedContent = savedSecBody;
+        state.secondaryCode.content = savedSecBody;
+        state.secondaryCode.dirty = false;
+        if (byId('secondaryDirtyDot')) byId('secondaryDirtyDot').hidden = true;
+        if (byId('btnSaveSecondaryFile')) byId('btnSaveSecondaryFile').disabled = true;
+        for (var sti = 0; sti < state.openTabs.length; sti++) {
+          var stTab = state.openTabs[sti];
+          if (stTab.kind === 'unit' && stTab.memberBuffers && stTab.memberBuffers[sLow]) {
+            stTab.memberBuffers[sLow].savedContent = savedSecBody;
+            stTab.memberBuffers[sLow].content = savedSecBody;
+            stTab.memberBuffers[sLow].dirty = false;
+            stTab.dirty = anyUnitMemberDirty(stTab);
+          }
+        }
+        renderUnitMemberBar();
+        renderDocTabstrip();
+        requestUnitCatalogRefresh(state.activeSubTab === 'closure');
+        logOutput('Saved ' + sRel, 'ok');
+        if (!state.headlessSmoke) toast('Saved ' + sRel, 'ok');
+      } else if (msg.error) {
+        logOutput(msg.error, 'err');
+        toast(msg.error, 'err');
+      }
+    }
+    else if (msg.kind === 'codeIntelSymbolsResult') {
+      var symRes = msg.result || {};
+      if (symRes.ok && Array.isArray(symRes.symbols)) {
+        state.paletteSymbols.relPath = normalizeTreePath(msg.relPath || state.openRelPath);
+        state.paletteSymbols.symbols = symRes.symbols;
+        if (typeof state.paletteSymbols.onUpdate === 'function') {
+          state.paletteSymbols.onUpdate();
+        }
+      }
+    }
+    else if (msg.kind === 'codeIntelSearchModResult') {
+      var smRes = msg.result || {};
+      var smMatches = Array.isArray(smRes.matches) ? smRes.matches : [];
+      var hdr = smRes.applied
+        ? ('Replaced ' + (smRes.replacedCount || 0) + ' occurrence(s) across ' + (smRes.fileCount || 0) + ' file(s)')
+        : ((smRes.matchCount != null ? smRes.matchCount : smMatches.length) + ' match(es) for `' + (smRes.query || '') + '`');
+      renderGroupedModHits(hdr, smMatches, smRes.query || '');
+      if (smRes.applied) {
+        logOutput(hdr, 'ok');
+        if (!state.headlessSmoke) toast(hdr, 'ok');
+        if (state.openRelPath) post({ cmd: 'readFile', relPath: state.openRelPath });
+        if (state.secondaryCode.open && state.secondaryCode.relPath) {
+          post({ cmd: 'readSecondaryFile', relPath: state.secondaryCode.relPath });
+        }
+      }
+    }
+    else if (msg.kind === 'codeIntelReferencesResult') {
+      var refRes = msg.result || {};
+      var refs = Array.isArray(refRes.references) ? refRes.references : [];
+      var symLabel = refRes.symbol || 'symbol';
+      var refCnt = typeof refRes.count === 'number' ? refRes.count : refs.length;
+      renderGroupedModHits('References to \'' + symLabel + '\' (' + refCnt + (refCnt === 1 ? ' match)' : ' matches)'), refs, symLabel);
     }
     else if (msg.kind === 'renderSheetResult' || msg.kind === 'bakeIconResult') {
       logOutput((msg.kind === 'bakeIconResult' ? 'Bake Toybox Icon: ' : 'Contact Sheet: ') + (msg.message || '') + (msg.outPng ? ' -> ' + msg.outPng : ''), msg.ok ? 'ok' : 'warn');
@@ -5282,7 +6338,8 @@
              msg.kind === 'codeIntelSigHelpResult' || msg.kind === 'codeIntelHoverResult' ||
              msg.kind === 'codeIntelDefResolved' || msg.kind === 'codeIntelStockLoaded' ||
              msg.kind === 'codeIntelStockOverridden' || msg.kind === 'codeIntelRigSymbolsResult' ||
-             msg.kind === 'codeIntelFastDiags' || msg.kind === 'codeIntelFixApplied') {
+             msg.kind === 'codeIntelFastDiags' || msg.kind === 'codeIntelFixApplied' ||
+             msg.kind === 'codeIntelRenameResult' || msg.kind === 'codeIntelFormatResult') {
       if (codeIntel) codeIntel.onHostMessage(msg);
     }
 
@@ -5298,8 +6355,21 @@
       if (palette.isOpen()) palette.close(); else openPalette('');
       return;
     }
+    if (name === 'Ctrl+Shift+O') {
+      openPalette('@');
+      return;
+    }
+    if (name === 'Ctrl+G') {
+      openPalette(':');
+      return;
+    }
     if (palette.isOpen()) return;
-    if (name === 'Ctrl+S') saveOpenFile();
+    if (name === 'Ctrl+S') {
+      if (document.activeElement === byId('secondaryCodeTextarea')) saveSecondaryCodeFile();
+      else saveOpenFile();
+    }
+    else if (name === 'Ctrl+\\') toggleSecondaryCodePane();
+    else if (name === 'Ctrl+Shift+F') openModSearchDock();
     else if (name === 'Ctrl+N') modals.openAddToModModal();
     else if (name === 'Ctrl+W') { if (state.activeTabId) closeTab(state.activeTabId); }
     else if (name === 'Ctrl+Shift+P') requestCompilePreview();
@@ -5441,6 +6511,71 @@
       post({ cmd: 'redo' });
     });
 
+    /* Edit menu actions */
+    function ensureCodeSubTabFocused() {
+      var act = getActiveTab();
+      if (act && act.kind !== 'sandbox') {
+        if (act.viewMode === 'visual') setTabViewMode(act.supportsSplit ? 'split' : 'code');
+        if (state.activeSubTab !== 'code') switchSubTab('code');
+      }
+      var cta = byId('codeTextarea');
+      if (cta) cta.focus();
+    }
+    if (byId('menuEditUndo')) byId('menuEditUndo').addEventListener('click', function () {
+      closeMenus();
+      if (!byId('paneCode').hidden && codeIntel && codeIntel.undo()) return;
+      post({ cmd: 'undo' });
+    });
+    if (byId('menuEditRedo')) byId('menuEditRedo').addEventListener('click', function () {
+      closeMenus();
+      if (!byId('paneCode').hidden && codeIntel && codeIntel.redo()) return;
+      post({ cmd: 'redo' });
+    });
+    if (byId('menuEditFind')) byId('menuEditFind').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.openFind(false);
+    });
+    if (byId('menuEditReplace')) byId('menuEditReplace').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.openFind(true);
+    });
+    if (byId('menuEditFindInMod')) byId('menuEditFindInMod').addEventListener('click', function () {
+      openModSearchDock();
+    });
+    if (byId('menuEditGotoSymbol')) byId('menuEditGotoSymbol').addEventListener('click', function () {
+      openPalette('@');
+    });
+    if (byId('menuEditGotoLine')) byId('menuEditGotoLine').addEventListener('click', function () {
+      openPalette(':');
+    });
+    if (byId('menuEditFindRefs')) byId('menuEditFindRefs').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.findAllReferences();
+    });
+    if (byId('menuEditRename')) byId('menuEditRename').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.openRenamePopover();
+    });
+    if (byId('menuEditAddNextOcc')) byId('menuEditAddNextOcc').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.addNextOccurrence();
+    });
+    if (byId('menuEditToggleComment')) byId('menuEditToggleComment').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.toggleLineComment();
+    });
+    if (byId('menuEditFormatDoc')) byId('menuEditFormatDoc').addEventListener('click', function () {
+      closeMenus();
+      ensureCodeSubTabFocused();
+      if (codeIntel) codeIntel.formatDocument();
+    });
+
     /* Tools menu actions */
     byId('menuToolsVerify').addEventListener('click', function () { closeMenus(); post({ cmd: 'runVerify', checkCoop: state.coopSimEnabled }); });
     if (byId('menuToolsSim')) byId('menuToolsSim').addEventListener('click', function () { closeMenus(); openSandboxTab(false); });
@@ -5456,6 +6591,7 @@
     if (byId('menuViewModeVisual')) byId('menuViewModeVisual').addEventListener('click', function () { closeMenus(); setTabViewMode('visual'); });
     if (byId('menuViewModeSplit')) byId('menuViewModeSplit').addEventListener('click', function () { closeMenus(); setTabViewMode('split'); });
     if (byId('menuViewModeCode')) byId('menuViewModeCode').addEventListener('click', function () { closeMenus(); setTabViewMode('code'); });
+    if (byId('menuViewSplitCodeRight')) byId('menuViewSplitCodeRight').addEventListener('click', function () { closeMenus(); toggleSecondaryCodePane(); });
     byId('menuViewExplorer').addEventListener('click', function () { closeMenus(); layout.toggleExplorer(); });
     byId('menuViewViewport').addEventListener('click', function () { closeMenus(); layout.toggleViewport(); });
     byId('menuViewResetLayout').addEventListener('click', function () { closeMenus(); layout.resetAll(); });
@@ -5578,6 +6714,122 @@
     });
     byId('btnEditorUndo').addEventListener('click', function () { handleShortcutName('Ctrl+Z'); });
     byId('btnEditorRedo').addEventListener('click', function () { handleShortcutName('Ctrl+Y'); });
+    if (byId('btnSplitCodeRight')) byId('btnSplitCodeRight').addEventListener('click', toggleSecondaryCodePane);
+
+    /* Side-by-Side Secondary Code Editor controls & draggable inner splitter */
+    if (byId('secondaryCodeTargetSelect')) {
+      byId('secondaryCodeTargetSelect').addEventListener('change', function () {
+        loadSecondaryCodeTarget(this.value);
+      });
+    }
+    if (byId('btnSaveSecondaryFile')) {
+      byId('btnSaveSecondaryFile').addEventListener('click', saveSecondaryCodeFile);
+    }
+    if (byId('btnCloseSecondaryCode')) {
+      byId('btnCloseSecondaryCode').addEventListener('click', function () { setSecondaryCodeOpen(false); });
+    }
+    var secTa = byId('secondaryCodeTextarea');
+    if (secTa) {
+      secTa.addEventListener('scroll', syncSecondaryCodeScroll, { passive: true });
+      secTa.addEventListener('input', function () {
+        if (!state.secondaryCode.editable) return;
+        var v = secTa.value.indexOf('\r') !== -1 ? secTa.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : secTa.value;
+        state.secondaryCode.content = v;
+        state.secondaryCode.dirty = (v !== state.secondaryCode.savedContent);
+        renderSecondaryCodeBuffer(v, state.secondaryCode.relPath, state.secondaryCode.category, true, '');
+      });
+    }
+    var spCodeInner = byId('splitCodeInner');
+    if (spCodeInner) {
+      var codeDrag = null;
+      spCodeInner.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        var pc = byId('paneCode');
+        var rc = pc ? pc.getBoundingClientRect() : null;
+        if (!rc || rc.width < 200) return;
+        codeDrag = { pid: e.pointerId, startX: e.clientX, startPct: state.secondaryCode.widthPct, totalW: rc.width };
+        spCodeInner.classList.add('dragging');
+        byId('ideRoot').classList.add('df-resizing', 'df-resizing-col');
+        try { spCodeInner.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      spCodeInner.addEventListener('pointermove', function (e) {
+        if (!codeDrag) return;
+        var dx = e.clientX - codeDrag.startX;
+        var nextPct = Math.max(22, Math.min(78, codeDrag.startPct - (dx / codeDrag.totalW) * 100));
+        state.secondaryCode.widthPct = nextPct;
+        var pc = byId('paneCode');
+        if (pc) pc.style.setProperty('--df-sec-code-w', nextPct.toFixed(1) + '%');
+        if (codeIntel) codeIntel.refresh();
+      });
+      var endCodeDrag = function () {
+        if (!codeDrag) return;
+        spCodeInner.classList.remove('dragging');
+        try { spCodeInner.releasePointerCapture(codeDrag.pid); } catch (err) {}
+        byId('ideRoot').classList.remove('df-resizing', 'df-resizing-col');
+        codeDrag = null;
+      };
+      spCodeInner.addEventListener('pointerup', endCodeDrag);
+      spCodeInner.addEventListener('pointercancel', endCodeDrag);
+      spCodeInner.addEventListener('lostpointercapture', endCodeDrag);
+      spCodeInner.addEventListener('dblclick', function () {
+        state.secondaryCode.widthPct = 50;
+        var pc = byId('paneCode');
+        if (pc) pc.style.setProperty('--df-sec-code-w', '50%');
+        if (codeIntel) codeIntel.refresh();
+      });
+    }
+
+    /* Mod-Wide Search & Replace Dock (#problemsSearchPane) */
+    if (byId('modSearchCase')) {
+      byId('modSearchCase').addEventListener('click', function () {
+        state.modSearch.caseSens = !state.modSearch.caseSens;
+        this.classList.toggle('active', state.modSearch.caseSens);
+        this.setAttribute('aria-pressed', state.modSearch.caseSens ? 'true' : 'false');
+      });
+    }
+    if (byId('modSearchWord')) {
+      byId('modSearchWord').addEventListener('click', function () {
+        state.modSearch.wholeWord = !state.modSearch.wholeWord;
+        this.classList.toggle('active', state.modSearch.wholeWord);
+        this.setAttribute('aria-pressed', state.modSearch.wholeWord ? 'true' : 'false');
+      });
+    }
+    if (byId('modSearchRegex')) {
+      byId('modSearchRegex').addEventListener('click', function () {
+        state.modSearch.regex = !state.modSearch.regex;
+        this.classList.toggle('active', state.modSearch.regex);
+        this.setAttribute('aria-pressed', state.modSearch.regex ? 'true' : 'false');
+      });
+    }
+    if (byId('modSearchInput')) {
+      byId('modSearchInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); runModWideSearch(false); }
+        else if (e.key === 'Escape') { e.preventDefault(); setProblemsExpanded(false); }
+      });
+    }
+    if (byId('modReplaceInput')) {
+      byId('modReplaceInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); runModWideSearch(true); }
+      });
+    }
+    if (byId('modSearchGlob')) {
+      byId('modSearchGlob').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); runModWideSearch(false); }
+      });
+    }
+    if (byId('btnModSearchRun')) byId('btnModSearchRun').addEventListener('click', function () { runModWideSearch(false); });
+    if (byId('btnModReplaceAll')) byId('btnModReplaceAll').addEventListener('click', function () { runModWideSearch(true); });
+    if (byId('modSearchResults')) {
+      byId('modSearchResults').addEventListener('click', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('[data-search-file]') : null;
+        if (!row) return;
+        var f = row.getAttribute('data-search-file');
+        var ln = parseInt(row.getAttribute('data-search-line') || '1', 10);
+        var cl = parseInt(row.getAttribute('data-search-col') || '1', 10);
+        if (f) selectCodeLines(f, ln, ln, cl);
+      });
+    }
 
     /* Property grid filter + modified-only */
     byId('propFilterInput').addEventListener('input', function () {
@@ -5719,7 +6971,20 @@
 
       if (ctrl && !e.altKey && !e.shiftKey && key === 's') {
         e.preventDefault();
-        saveOpenFile();
+        if (document.activeElement === byId('secondaryCodeTextarea')) saveSecondaryCodeFile();
+        else saveOpenFile();
+      } else if (ctrl && !e.altKey && !e.shiftKey && e.key === '\\') {
+        e.preventDefault();
+        toggleSecondaryCodePane();
+      } else if (ctrl && e.shiftKey && !e.altKey && key === 'f') {
+        e.preventDefault();
+        openModSearchDock();
+      } else if (ctrl && e.shiftKey && !e.altKey && key === 'o') {
+        e.preventDefault();
+        openPalette('@');
+      } else if (ctrl && !e.shiftKey && !e.altKey && key === 'g') {
+        e.preventDefault();
+        openPalette(':');
       } else if (ctrl && !e.altKey && !e.shiftKey && key === 'n') {
         e.preventDefault();
         modals.openAddToModModal();

@@ -156,6 +156,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   <symbol id="icon-redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"></path></symbol>
   <symbol id="icon-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></symbol>
   <symbol id="icon-panel-bottom" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 15h18"></path></symbol>
+  <symbol id="icon-columns-2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></symbol>
   <symbol id="icon-list" viewBox="0 0 24 24"><path d="M3 12h.01"></path><path d="M3 18h.01"></path><path d="M3 6h.01"></path><path d="M8 12h13"></path><path d="M8 18h13"></path><path d="M8 6h13"></path></symbol>
   <symbol id="icon-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"></path></symbol>
   <symbol id="icon-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></symbol>
@@ -203,6 +204,27 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       </div>
 
       <div class="menu">
+        <button type="button" class="menu-label" id="menuBtnEdit" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
+        <div class="menu-popup df-menu-popup" id="menu-edit" role="menu" hidden>
+          <button type="button" id="menuEditUndo" role="menuitem"><span>Undo</span><span class="menu-count">Ctrl+Z</span></button>
+          <button type="button" id="menuEditRedo" role="menuitem"><span>Redo</span><span class="menu-count">Ctrl+Y</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" id="menuEditFind" role="menuitem"><span>Find...</span><span class="menu-count">Ctrl+F</span></button>
+          <button type="button" id="menuEditReplace" role="menuitem"><span>Replace...</span><span class="menu-count">Ctrl+H</span></button>
+          <button type="button" id="menuEditFindInMod" role="menuitem"><span>Find in Mod...</span><span class="menu-count">Ctrl+Shift+F</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" id="menuEditGotoSymbol" role="menuitem"><span>Go to Symbol in File...</span><span class="menu-count">Ctrl+Shift+O</span></button>
+          <button type="button" id="menuEditGotoLine" role="menuitem"><span>Go to Line...</span><span class="menu-count">Ctrl+G</span></button>
+          <button type="button" id="menuEditFindRefs" role="menuitem"><span>Find All References</span><span class="menu-count">Shift+F12</span></button>
+          <button type="button" id="menuEditRename" role="menuitem"><span>Rename Symbol...</span><span class="menu-count">F2</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" id="menuEditAddNextOcc" role="menuitem"><span>Add Next Occurrence</span><span class="menu-count">Ctrl+D</span></button>
+          <button type="button" id="menuEditToggleComment" role="menuitem"><span>Toggle Line Comment</span><span class="menu-count">Ctrl+/</span></button>
+          <button type="button" id="menuEditFormatDoc" role="menuitem"><span>Format Document</span><span class="menu-count">Shift+Alt+F</span></button>
+        </div>
+      </div>
+
+      <div class="menu">
         <button type="button" class="menu-label" id="menuBtnTools" data-menu="tools" aria-haspopup="menu" aria-expanded="false">Tools</button>
         <div class="menu-popup df-menu-popup" id="menu-tools" role="menu" hidden>
           <button type="button" id="menuToolsVerify" role="menuitem"><span>Verify Mod</span><span class="menu-count">Ctrl+Shift+B</span></button>
@@ -224,6 +246,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" id="menuViewModeVisual" role="menuitem"><span>Visual Mode</span><span class="menu-count">Alt+1</span></button>
           <button type="button" id="menuViewModeSplit" role="menuitem"><span>Split Mode</span><span class="menu-count">Alt+2</span></button>
           <button type="button" id="menuViewModeCode" role="menuitem"><span>Code Mode</span><span class="menu-count">Alt+3</span></button>
+          <button type="button" id="menuViewSplitCodeRight" role="menuitemcheckbox" aria-checked="false"><span>Split Code Editor Right</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+\</span></button>
           <div class="menu-sep"></div>
           <button type="button" id="menuViewExplorer" role="menuitemcheckbox" aria-checked="true"><span>Explorer</span><span class="df-menu-check" aria-hidden="true"></span><span class="menu-count">Ctrl+B</span></button>
           <button type="button" id="menuViewViewport" role="menuitemcheckbox" aria-checked="true"><span>3D Stage</span><span class="df-menu-check" aria-hidden="true"></span></button>
@@ -410,6 +433,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <div class="df-dock-actions">
             <button type="button" class="df-icon-btn" id="btnEditorUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="ui-icon"><use href="#icon-undo-2"></use></svg></button>
             <button type="button" class="df-icon-btn" id="btnEditorRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="ui-icon"><use href="#icon-redo-2"></use></svg></button>
+            <button type="button" class="df-icon-btn" id="btnSplitCodeRight" aria-pressed="false" title="Split Code Editor Right (Ctrl+\)" aria-label="Split Code Editor Right"><svg class="ui-icon"><use href="#icon-columns-2"></use></svg></button>
             <button type="button" class="btn st-btn small" id="btnSaveFile" disabled title="Save file (Ctrl+S)">Save</button>
           </div>
         </div>
@@ -504,6 +528,22 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             <pre id="codeHighlight" aria-hidden="true"></pre>
             <textarea id="codeTextarea" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Declaration and script editor"></textarea>
           </div>
+          <div class="df-splitter df-splitter-col" id="splitCodeInner" role="separator" aria-orientation="vertical" aria-label="Resize split code editor" tabindex="0" hidden></div>
+          <div class="df-secondary-code-pane" id="secondaryCodePane" hidden>
+            <div class="df-sec-code-head">
+              <select id="secondaryCodeTargetSelect" class="df-tool-select df-sec-target-select" aria-label="Secondary code target" title="Choose live compiled preview or companion file"></select>
+              <span class="df-dirty-dot" id="secondaryDirtyDot" title="Unsaved changes" hidden></span>
+              <span class="df-sec-code-meta" id="secondaryCodeMeta"></span>
+              <div class="spacer"></div>
+              <button type="button" class="btn st-btn small" id="btnSaveSecondaryFile" hidden disabled title="Save secondary file (Ctrl+S)">Save</button>
+              <button type="button" class="df-icon-btn" id="btnCloseSecondaryCode" title="Close split code pane (Ctrl+\)" aria-label="Close split code pane"><svg class="ui-icon"><use href="#icon-x"></use></svg></button>
+            </div>
+            <div class="df-sec-code-body" id="secondaryCodeBody">
+              <div class="df-sec-gutter"><div id="secondaryCodeGutter">1</div></div>
+              <pre class="df-sec-highlight" id="secondaryCodeHighlight" aria-hidden="true"></pre>
+              <textarea class="df-sec-textarea" id="secondaryCodeTextarea" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Secondary split code editor"></textarea>
+            </div>
+          </div>
         </div>
 
         <div class="df-tab-pane" id="paneProps" role="tabpanel" aria-labelledby="subTabProps" hidden>
@@ -572,6 +612,10 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <button type="button" class="df-dock-tab" id="dockTabOutput" data-dock-tab="output" role="tab" aria-selected="false">
             <svg class="ui-icon"><use href="#icon-terminal"></use></svg><span>Build Output</span>
           </button>
+          <button type="button" class="df-dock-tab" id="dockTabSearch" data-dock-tab="search" role="tab" aria-selected="false">
+            <svg class="ui-icon"><use href="#icon-search"></use></svg><span>Search</span>
+            <span class="df-problems-summary" id="searchSummaryText"></span>
+          </button>
         </div>
         <div class="spacer"></div>
         <div class="df-dock-actions">
@@ -599,6 +643,21 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
           <div class="list-empty">Use Tools &gt; Verify Mod (Ctrl+Shift+B) to check declarations, assets, budgets, and co-op scripts.</div>
         </div>
         <div class="df-output-log" id="buildOutputLog" role="log" aria-label="Build output" hidden></div>
+        <div class="df-mod-search-pane" id="problemsSearchPane" role="region" aria-label="Find in mod and references" hidden>
+          <div class="df-mod-search-bar">
+            <input type="text" id="modSearchInput" class="mono" placeholder="Search across mod files..." aria-label="Search across mod files">
+            <button type="button" class="ci-find-toggle" id="modSearchCase" title="Match Case" aria-pressed="false">Aa</button>
+            <button type="button" class="ci-find-toggle" id="modSearchWord" title="Whole Word" aria-pressed="false">ab</button>
+            <button type="button" class="ci-find-toggle" id="modSearchRegex" title="Use Regex" aria-pressed="false">.*</button>
+            <input type="text" id="modReplaceInput" class="mono" placeholder="Replace..." aria-label="Replace text">
+            <input type="text" id="modSearchGlob" class="mono df-mod-glob-input" placeholder="*.decl, *.lua" aria-label="File filter" title="File filter (e.g. *.decl, *.lua)">
+            <button type="button" class="btn st-btn small" id="btnModSearchRun">Search</button>
+            <button type="button" class="btn st-btn small" id="btnModReplaceAll">Replace All</button>
+          </div>
+          <div class="df-mod-search-results" id="modSearchResults">
+            <div class="list-empty">Search across all mod files (Ctrl+Shift+F) or place the cursor on a symbol and press Shift+F12 to find all references.</div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

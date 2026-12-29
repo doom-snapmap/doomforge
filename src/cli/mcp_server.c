@@ -514,18 +514,27 @@ static const char k_mcp_tools_list_json[] =
     "},"
     "{"
       "\"name\":\"doomforge_code_intel\","
-      "\"description\":\"Phase 8 Smart Code Intelligence across all 263 DOOM 2016 decl schemas, 45+ Rule-46/Frontier archetypes, 860 Snapmap+ Lua 5.4 engine APIs + 17 SDK kits, Valve-220 .map FGD entities, .fga vector fields, and live .md6 rig joints/sockets/submeshes/clips: context-aware completions, signature help, hover docs, Ctrl+Click definition & visual-node resolution, rig symbol extraction, Tier-A < 8 ms unsaved buffer linting, and atomic CST quick-fix application.\","
+      "\"description\":\"Phase 8 Smart Code Intelligence across all 263 DOOM 2016 decl schemas, 16 custom-lexer grammars, 287 idSSObject SuperScript classes, 47+ Format-2/Frontier archetypes, 860 Snapmap+ Lua 5.4 engine APIs + 17 SDK kits, Valve-220 .map FGD entities, .fga vector fields, .md6rig/.vmtr/.lang, cooked DOOM 2016 binary decompilation, document symbols, mod-wide search/replace, find-references, safe symbol rename, and deterministic formatting.\","
       "\"inputSchema\":{"
         "\"type\":\"object\","
         "\"properties\":{"
-          "\"action\":{\"type\":\"string\",\"enum\":[\"complete\",\"hover\",\"signature\",\"resolve_def\",\"rig_symbols\",\"lint_fast\",\"apply_fix\",\"bootstrap\"],\"description\":\"Code intelligence query or quick-fix action.\"},"
+          "\"action\":{\"type\":\"string\",\"enum\":[\"complete\",\"hover\",\"signature\",\"resolve_def\",\"rig_symbols\",\"lint_fast\",\"apply_fix\",\"bootstrap\",\"symbols\",\"search_mod\",\"references\",\"rename\",\"format\",\"decompile_binary\"],\"description\":\"Code intelligence query, binary decompile, search/refactor, format, or quick-fix action.\"},"
           "\"mod_dir\":{\"type\":\"string\",\"description\":\"Mod workspace directory for live asset/symbol indexing.\"},"
-          "\"rel_path\":{\"type\":\"string\",\"description\":\"Mod-relative file path (e.g. entities/marauder.decl, scripts/main.lua).\"},"
+          "\"rel_path\":{\"type\":\"string\",\"description\":\"Mod-relative file path or stock DOOM 2016 resource path.\"},"
           "\"buffer_text\":{\"type\":\"string\",\"description\":\"Optional unsaved editor buffer contents (reads rel_path from disk when omitted).\"},"
           "\"line\":{\"type\":\"integer\",\"description\":\"1-based cursor line number.\"},"
           "\"col\":{\"type\":\"integer\",\"description\":\"1-based cursor column number.\"},"
           "\"active_rig\":{\"type\":\"string\",\"description\":\"Optional active .md6.decl, .bmd6skl, or .bmd6model path for joint/tag completion.\"},"
-          "\"fix\":{\"description\":\"Quick-fix JSON object or JSON string for action=apply_fix.\"}"
+          "\"fix\":{\"description\":\"Quick-fix JSON object or JSON string for action=apply_fix.\"},"
+          "\"query\":{\"type\":\"string\",\"description\":\"Search query string or regular expression for action=search_mod.\"},"
+          "\"replace\":{\"type\":\"string\",\"description\":\"Replacement text for action=search_mod.\"},"
+          "\"case_sensitive\":{\"type\":\"boolean\",\"description\":\"Case-sensitive matching for action=search_mod.\"},"
+          "\"whole_word\":{\"type\":\"boolean\",\"description\":\"Whole-word matching for action=search_mod.\"},"
+          "\"use_regex\":{\"type\":\"boolean\",\"description\":\"ECMAScript regular expression mode for action=search_mod.\"},"
+          "\"file_glob\":{\"type\":\"string\",\"description\":\"Optional comma-separated file glob filter (e.g. *.decl,scripts/*.lua) for action=search_mod.\"},"
+          "\"apply_replace\":{\"type\":\"boolean\",\"description\":\"Write replacements transactionally via undo journal for action=search_mod.\"},"
+          "\"new_name\":{\"type\":\"string\",\"description\":\"New identifier, tag, or declaration slug for action=rename.\"},"
+          "\"preview_only\":{\"type\":\"boolean\",\"description\":\"Compute rename impact without mutating files on disk for action=rename.\"}"
         "},"
         "\"required\":[\"action\"]"
       "}"
@@ -940,10 +949,16 @@ static void handle_tools_call(df_core_ctx_t *core, df_code_intel_ctx_t *ci_ctx,
                 df_json_serialize(fix_v, &fix_jb, 0, 0);
                 fix_str = fix_jb.p;
             }
+        } else if (args && args->type == DF_JSON_OBJECT &&
+                   (_stricmp(act, "search_mod") == 0 || _stricmp(act, "search-mod") == 0 ||
+                    _stricmp(act, "rename") == 0 || _stricmp(act, "rename_symbol") == 0 ||
+                    _stricmp(act, "rename-symbol") == 0)) {
+            df_json_serialize(args, &fix_jb, 0, 0);
+            fix_str = fix_jb.p;
         }
         ok = df_cli_do_code_intel(core, ci_ctx, act, mdir, rpath, btxt,
                                   line_no, col_no, rig, fix_str,
-                                  df_json_bool(args, "apply_fixes", 0),
+                                  df_json_bool(args, "apply_fixes", df_json_bool(args, "apply_replace", 0)),
                                   &payload, &diags);
         df_jbuf_free(&fix_jb);
         wrap_mcp_tool_result(rpc_out, id_val, payload.p, !ok);

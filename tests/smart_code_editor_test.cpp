@@ -160,6 +160,10 @@ static void write_fixture_file(const std::string &mod_dir, const char *rel, cons
 static void test_ascii_and_css_token_discipline(const std::string &repo_root)
 {
     static const char *const kOwnedFiles[] = {
+        "tools\\gen_snapmap_decl_catalog.ps1",
+        "src\\common\\snapmap_decl_catalog.gen.inc",
+        "src\\codeintel\\superscript_catalog.inc",
+        "src\\codeintel\\code_intel_formats.cpp",
         "src\\codeintel\\code_intel_nav.cpp",
         "src\\ui\\ui_phase8_rpc.cpp",
         "src\\ui\\web\\index.html",
@@ -342,6 +346,56 @@ static void test_phase8_rpc_bridge_and_stock_override(const char *explicit_doom)
           df_ui_phase8_last_post_json().find("CI_FORMAT2_COMPILE_ERR") != std::string::npos,
           "codeIntelLintFast surfaces real sh_sdk_compile Format-2 mistake as CI_FORMAT2_COMPILE_ERR");
 
+    /* 7. Split targetPane Compile Preview + Symbols + SearchMod + References + Rename + Format RPCs */
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelCompilePreview\",\"targetPane\":\"split\",\"relPath\":\"entities/test_imp.decl\","
+        "\"text\":\"{\\n    type enemy\\n    name \\\"Sentinel Striker\\\"\\n    standin imp\\n}\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"targetPane\":\"split\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("\"changed\":true") != std::string::npos,
+          "codeIntelCompilePreview echoes targetPane=split for live side-by-side preview");
+
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelSymbols\",\"reqId\":41,\"relPath\":\"scripts/main.lua\",\"text\":\"api = 1\\nlocal function local_helper(x) return x end\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelSymbolsResult\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("local_helper") != std::string::npos,
+          "codeIntelSymbols returns symbol outline");
+
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelSearchMod\",\"reqId\":42,\"query\":\"Plasma Burst\",\"applyReplace\":false}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelSearchModResult\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("weapons/plasma_burst.decl") != std::string::npos,
+          "codeIntelSearchMod finds cross-file text matches");
+
+    {
+        DfJWriter jw;
+        jw.raw("{\"cmd\":\"codeIntelReferences\",\"reqId\":43,\"relPath\":\"scripts/main.lua\",\"line\":7,\"col\":15,\"text\":");
+        jw.str(main_lua);
+        jw.ch('}');
+        df_ui_handle_web_message(&app, jw.buf);
+        CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelReferencesResult\"") != std::string::npos &&
+              df_ui_phase8_last_post_json().find("local_helper") != std::string::npos,
+              "codeIntelReferences resolves definition and usages");
+    }
+
+    {
+        DfJWriter jw;
+        jw.raw("{\"cmd\":\"codeIntelRename\",\"reqId\":44,\"relPath\":\"scripts/main.lua\",\"line\":7,\"col\":15,"
+               "\"newName\":\"helper_v2\",\"previewOnly\":true,\"text\":");
+        jw.str(main_lua);
+        jw.ch('}');
+        df_ui_handle_web_message(&app, jw.buf);
+        CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelRenameResult\"") != std::string::npos &&
+              df_ui_phase8_last_post_json().find("helper_v2") != std::string::npos,
+              "codeIntelRename returns rename preview");
+    }
+
+    df_ui_handle_web_message(&app,
+        "{\"cmd\":\"codeIntelFormat\",\"reqId\":45,\"relPath\":\"weapons/plasma_burst.decl\","
+        "\"text\":\"// Comment\\n{\\ntype weapon\\nname \\\"Plasma\\\"\\n}\\n\"}");
+    CHECK(df_ui_phase8_last_post_json().find("\"kind\":\"codeIntelFormatResult\"") != std::string::npos &&
+          df_ui_phase8_last_post_json().find("    type weapon") != std::string::npos,
+          "codeIntelFormat indents .decl deterministically while keeping comments");
+
     df_ui_phase8_on_shutdown(&app);
     df_core_shutdown(&app.core);
     remove_tree_ascii(mod_dir);
@@ -429,6 +483,13 @@ static void run_headless_editor_theme_pass(const std::string &work_root,
           "Multi-language lexers (.decl, .lua, .map, .fga, .json) verified");
     CHECK(receipt.find("\"phase8PaletteOk\":true") != std::string::npos,
           "All 11 Phase 8 Ctrl+K Command Palette studio & editor actions verified");
+    CHECK(receipt.find("\"editMenuPresent\":true") != std::string::npos &&
+          receipt.find("\"dynamicArchetypesHydrated\":true") != std::string::npos &&
+          receipt.find("\"multiCursorOk\":true") != std::string::npos &&
+          receipt.find("\"overviewRulerPresent\":true") != std::string::npos &&
+          receipt.find("\"splitCodePaneOk\":true") != std::string::npos &&
+          receipt.find("\"searchDockTabPresent\":true") != std::string::npos,
+          "Verified 4-pillar IDE upgrade (Edit menu, dynamic C++ archetypes, multi-cursor, overview ruler, split Code mode, Search dock)");
 
     std::string shot_name = std::string("doomforge_phase8_code_intel_") + theme + ".png";
     CHECK(verify_png_1440x900(shot_dir + "\\" + shot_name),

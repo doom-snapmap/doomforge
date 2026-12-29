@@ -54,6 +54,8 @@ try {
 
     & (Join-Path $repo "tools\gen_snapmap_lua_catalog.ps1") -Check
     if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_lua_catalog.ps1 -Check failed" }
+    & (Join-Path $repo "tools\gen_snapmap_decl_catalog.ps1") -Check
+    if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_decl_catalog.ps1 -Check failed" }
 
     & (Join-Path $repo "build.ps1")
     if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed" }

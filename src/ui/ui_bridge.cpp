@@ -14,6 +14,7 @@
 #include "../mounts/df_mounts.h"
 #include "../vscript/df_vscript.h"
 #include "../composer/df_composer.h"
+#include "../codeintel/df_code_intel.h"
 #include "../cook/model/df_model_ext.h"
 
 #include <shellapi.h>
@@ -530,6 +531,34 @@ static bool ends_with_ci(const std::string &s, const char *suf)
     return _stricmp(s.c_str() + s.size() - sl, suf) == 0;
 }
 
+static bool is_decl_like_rel_path(const std::string &rel)
+{
+    static const char *const k_decl_exts[] = {
+        ".decl", ".tdef", ".ebolt", ".flare", ".ribbon", ".vo", ".walkik",
+        ".def", ".m2", ".af", ".aweb", ".md6def", ".prt", ".fx", ".env",
+        ".cloth", ".break", ".skin", ".sndshd", ".vset", ".vmtr"
+    };
+    for (const char *ext : k_decl_exts) {
+        if (ends_with_ci(rel, ext)) return true;
+    }
+    return false;
+}
+
+static bool is_known_binary_rel_path(const std::string &rel)
+{
+    if (rel.find(".baas_") != std::string::npos) return true;
+    static const char *const k_bin_exts[] = {
+        ".bmodel", ".bmd6model", ".bmd6skl", ".bmd6anim", ".dmodel", ".pmodel",
+        ".bimage", ".mega2", ".bnk", ".wem", ".wav", ".bcm", ".sbsp",
+        ".ambientsh", ".bswf", ".dat", ".idf", ".png", ".tga", ".jpg", ".jpeg",
+        ".bmp", ".hdr", ".exr", ".glb", ".fbx", ".ttf", ".otf", ".zip", ".rawmap"
+    };
+    for (const char *ext : k_bin_exts) {
+        if (ends_with_ci(rel, ext)) return true;
+    }
+    return false;
+}
+
 static std::string classify_file_category(const std::string &rel)
 {
     if (_strnicmp(rel.c_str(), ".studio/sources/", 16) == 0) return "source";
@@ -539,10 +568,10 @@ static std::string classify_file_category(const std::string &rel)
         _strnicmp(rel.c_str(), ".studio/actors/", 15) == 0 ||
         _strnicmp(rel.c_str(), ".studio/weapons/", 16) == 0 ||
         _strnicmp(rel.c_str(), ".studio/fx/", 11) == 0) return "recipe";
-    if (ends_with_ci(rel, ".decl")) return "decl";
+    if (is_decl_like_rel_path(rel)) return "decl";
     if (ends_with_ci(rel, ".lua")) return "lua";
-    if (ends_with_ci(rel, ".json")) return "json";
-    if (ends_with_ci(rel, ".fga") || ends_with_ci(rel, ".map")) return "source";
+    if (ends_with_ci(rel, ".json") || ends_with_ci(rel, ".md6rig")) return "json";
+    if (ends_with_ci(rel, ".fga") || ends_with_ci(rel, ".map") || ends_with_ci(rel, ".lang")) return "source";
     if (ends_with_ci(rel, ".bmodel") || ends_with_ci(rel, ".bmd6model") ||
         ends_with_ci(rel, ".bmd6skl") || ends_with_ci(rel, ".bmd6anim") ||
         ends_with_ci(rel, ".dmodel") || ends_with_ci(rel, ".pmodel")) return "model";
@@ -551,20 +580,22 @@ static std::string classify_file_category(const std::string &rel)
     if (ends_with_ci(rel, ".bnk") || ends_with_ci(rel, ".wem") || ends_with_ci(rel, ".wav")) return "audio";
     if (ends_with_ci(rel, ".bcm") || ends_with_ci(rel, ".sbsp") ||
         ends_with_ci(rel, ".ambientsh") || rel.find(".baas_") != std::string::npos) return "world";
-    if (ends_with_ci(rel, ".bswf")) return "swf";
+    if (ends_with_ci(rel, ".bswf") || ends_with_ci(rel, ".dat") || ends_with_ci(rel, ".idf")) return "swf";
     return "other";
 }
 
 static bool is_text_editable_file(const std::string &rel, const std::vector<uint8_t> &bytes)
 {
-    if (ends_with_ci(rel, ".decl") || ends_with_ci(rel, ".lua") ||
-        ends_with_ci(rel, ".json") || ends_with_ci(rel, ".md") ||
+    if (is_decl_like_rel_path(rel) || ends_with_ci(rel, ".lua") ||
+        ends_with_ci(rel, ".json") || ends_with_ci(rel, ".md6rig") ||
+        ends_with_ci(rel, ".lang") || ends_with_ci(rel, ".md") ||
         ends_with_ci(rel, ".txt") || ends_with_ci(rel, ".cfg") ||
         ends_with_ci(rel, ".gitignore") || ends_with_ci(rel, ".fgd") ||
         ends_with_ci(rel, ".obj") || ends_with_ci(rel, ".map") ||
         ends_with_ci(rel, ".fga")) {
         return true;
     }
+    if (is_known_binary_rel_path(rel)) return false;
     if (bytes.size() > 262144) return false;
     for (size_t i = 0; i < std::min<size_t>(bytes.size(), 2048); i++) {
         if (bytes[i] == 0) return false;
@@ -1141,23 +1172,27 @@ static void send_file_loaded(DfUiApp *app, const std::string &rel_slash)
     app->open_rel_path = rel_slash;
     bool editable = is_text_editable_file(rel_slash, bytes);
     std::string text;
+    std::string binary_format;
+    std::string hex_preview;
     std::vector<CstFieldPreview> fields;
     if (editable) {
         text.assign(reinterpret_cast<const char *>(bytes.data()), bytes.size());
-        if (ends_with_ci(rel_slash, ".decl") || ends_with_ci(rel_slash, ".json")) {
+        if (is_decl_like_rel_path(rel_slash) || ends_with_ci(rel_slash, ".json") || ends_with_ci(rel_slash, ".md6rig")) {
             extract_cst_inspector_fields(rel_slash, text, fields);
         }
     } else {
-        /* Hex header preview for cooked binary assets */
-        char hdr[256];
-        snprintf(hdr, sizeof(hdr), "// Binary asset: %s (%zu bytes)\n// Hex header:\n", rel_slash.c_str(), bytes.size());
-        text = hdr;
-        size_t lim = std::min<size_t>(bytes.size(), 96);
-        for (size_t i = 0; i < lim; i++) {
-            char hx[8];
-            snprintf(hx, sizeof(hx), "%02X%s", bytes[i], ((i + 1) % 16 == 0) ? "\n" : " ");
-            text += hx;
+        /* Structured DOOM 2016 cooked binary decompilation + formatted hex+ASCII dump */
+        char fmt_buf[64] = {0};
+        char *decomp_c = nullptr;
+        char *hex_c = nullptr;
+        if (df_code_intel_decompile_binary(rel_slash.c_str(), bytes.data(), bytes.size(),
+                                           fmt_buf, sizeof(fmt_buf), &decomp_c, &hex_c)) {
+            binary_format = fmt_buf;
+            if (decomp_c) text = decomp_c;
+            if (hex_c) hex_preview = hex_c;
         }
+        std::free(decomp_c);
+        std::free(hex_c);
     }
 
     DfJWriter jw;
@@ -1166,7 +1201,9 @@ static void send_file_loaded(DfUiApp *app, const std::string &rel_slash)
     jw.key("category"); jw.str(classify_file_category(rel_slash)); jw.ch(',');
     jw.key("size"); jw.u64((unsigned long long)bytes.size()); jw.ch(',');
     jw.key("editable"); jw.boolean(editable); jw.ch(',');
+    jw.key("binaryFormat"); jw.str(binary_format); jw.ch(',');
     jw.key("content"); jw.str(text); jw.ch(',');
+    jw.key("hexPreview"); jw.str(hex_preview); jw.ch(',');
     jw.key("cstFields"); jw.ch('[');
     for (size_t i = 0; i < fields.size(); i++) {
         if (i > 0) jw.ch(',');
@@ -2730,12 +2767,113 @@ void df_ui_handle_web_message(DfUiApp *app, const std::string &utf8_json)
         return;
     }
 
-    /* 5. Read / Create / Save File + Comment-Preserving CST Property Edit */
+    /* 5. Read / Create / Save File (+ Secondary Split-Pane Read/Save) + Comment-Preserving CST Property Edit */
     if (cmd == "readFile") {
         std::string rel;
         if (df_ui_normalize_rel_path(msg.str("relPath", ""), rel)) {
             send_file_loaded(app, rel);
         }
+        return;
+    }
+
+    if (cmd == "readSecondaryFile") {
+        if (app->active_mod_dir.empty()) return;
+        std::string rel_slash;
+        if (!df_ui_normalize_rel_path(msg.str("relPath", ""), rel_slash)) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"toast\",\"tone\":\"err\",\"message\":\"Invalid secondary file path.\"}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+        std::string abs_path = df_ui_join_path(app->active_mod_dir, rel_slash);
+        std::vector<uint8_t> bytes;
+        if (!df_ui_read_file(abs_path, bytes)) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"toast\",\"tone\":\"err\",\"message\":");
+            jw.str("Could not open secondary file: " + rel_slash);
+            jw.ch('}');
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+
+        bool editable = is_text_editable_file(rel_slash, bytes);
+        std::string text;
+        std::string binary_format;
+        std::string hex_preview;
+        if (editable) {
+            text.assign(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+        } else {
+            char fmt_buf[64] = {0};
+            char *decomp_c = nullptr;
+            char *hex_c = nullptr;
+            if (df_code_intel_decompile_binary(rel_slash.c_str(), bytes.data(), bytes.size(),
+                                               fmt_buf, sizeof(fmt_buf), &decomp_c, &hex_c)) {
+                binary_format = fmt_buf;
+                if (decomp_c) text = decomp_c;
+                if (hex_c) hex_preview = hex_c;
+            }
+            std::free(decomp_c);
+            std::free(hex_c);
+        }
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"secondaryFileLoaded\",\"ok\":true,");
+        jw.key("relPath"); jw.str(rel_slash); jw.ch(',');
+        jw.key("category"); jw.str(classify_file_category(rel_slash)); jw.ch(',');
+        jw.key("size"); jw.u64((unsigned long long)bytes.size()); jw.ch(',');
+        jw.key("editable"); jw.boolean(editable); jw.ch(',');
+        jw.key("binaryFormat"); jw.str(binary_format); jw.ch(',');
+        jw.key("content"); jw.str(text); jw.ch(',');
+        jw.key("hexPreview"); jw.str(hex_preview);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
+        return;
+    }
+
+    if (cmd == "saveSecondaryFile") {
+        if (app->active_mod_dir.empty()) return;
+        std::string rel_slash;
+        if (!df_ui_normalize_rel_path(msg.str("relPath", ""), rel_slash)) {
+            DfJWriter jw;
+            jw.raw("{\"kind\":\"secondaryFileSaved\",\"ok\":false,\"relPath\":\"\",\"error\":\"Invalid relative file path.\"}");
+            df_ui_post_json(app, jw.buf);
+            return;
+        }
+        std::string content = msg.str("content", "");
+        std::string rel_win = rel_slash;
+        for (char &c : rel_win) if (c == '/') c = '\\';
+
+        df_diag_list_t diags;
+        df_diag_list_init(&diags);
+        int ok = df_coedit_write_transactional(app->bus, app->active_mod_dir.c_str(), rel_win.c_str(),
+                                               reinterpret_cast<const unsigned char *>(content.data()),
+                                               content.size(), "ide-secondary-editor", &diags);
+        if (!ok) {
+            df_undo_record_write(app->active_mod_dir.c_str(), rel_win.c_str(),
+                                 reinterpret_cast<const unsigned char *>(content.data()),
+                                 content.size(), "ide-secondary-editor", &diags);
+            ok = df_ui_write_file_atomic(df_ui_join_path(app->active_mod_dir, rel_win),
+                                         content.data(), content.size()) ? 1 : 0;
+        }
+        df_diag_list_free(&diags);
+
+        if (ok) {
+            app->pending_bus_events.clear();
+            if (app->code_intel) {
+                df_code_intel_notify_file_changed(app->code_intel, rel_slash.c_str());
+            }
+        }
+
+        size_t undo_cnt = 0;
+        df_undo_count(app->active_mod_dir.c_str(), &undo_cnt);
+
+        DfJWriter jw;
+        jw.raw("{\"kind\":\"secondaryFileSaved\",\"relPath\":");
+        jw.str(rel_slash);
+        jw.raw(",\"ok\":"); jw.boolean(ok != 0);
+        jw.raw(",\"undoCount\":"); jw.u64((unsigned long long)undo_cnt);
+        jw.ch('}');
+        df_ui_post_json(app, jw.buf);
         return;
     }
 

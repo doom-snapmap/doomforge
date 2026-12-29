@@ -362,8 +362,12 @@ static void test_schema_100_percent_coverage(df_code_intel_ctx_t *ctx)
     CHECK(df_json_i64(boot, "declTypeCount", 0) == 263, "indexed all 263 shipped DOOM 2016 decl folders");
     CHECK(df_json_i64(boot, "runtimeDeclTypeCount", 0) == 254, "indexed all 254 core.json runtime decl factories");
     CHECK(df_json_i64(boot, "totalDeclTypeCount", 0) >= 323, "indexed complete 323-entry union of decl types");
-    CHECK(df_json_i64(boot, "customGrammarCount", 0) == 12, "indexed all 12 custom-lexer decl grammars");
-    CHECK(df_json_i64(boot, "archetypeCount", 0) >= 45, "indexed all 45+ Rule-46/Graphics/Frontier archetypes");
+    CHECK(df_json_i64(boot, "customGrammarCount", 0) == 16, "indexed all 16 custom-lexer decl grammars");
+    CHECK(df_json_i64(boot, "superScriptClassCount", 0) == 287, "indexed all 287 DOOM 2016 idSSObject SuperScript classes");
+    CHECK(df_json_i64(boot, "archetypeCount", 0) >= 45, "indexed all 45+ compiler-generated Format-2/Graphics/Frontier archetypes");
+    const df_jval_t *boot_archs = df_json_get(boot, "archetypes");
+    CHECK(boot_archs && boot_archs->type == DF_JSON_ARRAY && boot_archs->count >= 45,
+          "bootstrap exports full archetypes array for zero-duplication JS hydration");
     CHECK(df_json_i64(boot, "luaApiFileCount", 0) == 49, "loaded all 49 src/sdk/api JSON files");
     CHECK(df_json_i64(boot, "luaCallableCount", 0) >= 859, "expanded ~860 concrete Lua engine callables");
     CHECK(df_json_i64(boot, "handleKindCount", 0) == 27, "indexed all 27 Lua handle kinds");
@@ -926,6 +930,234 @@ static void test_navigation_linter_and_quick_fixes(df_code_intel_ctx_t *ctx)
     }
 }
 
+/* =========================================================================
+ * 4. Four-Pillar Verification: Compiler-Exact Format-2, 16 Custom Grammars,
+ *    287 SuperScript Classes, Native Text/Binary Formats & Cross-File IDE APIs
+ * ========================================================================= */
+
+static void test_pillars_decl_formats_binaries_and_crossfile(df_code_intel_ctx_t *ctx, const char *mod_dir)
+{
+    /* A. Compiler-exact `type enemy` standin 12-key enum, chainsaw_fuel 1|3|5|10, yes/no, and `edit { ... }` RTTI switching */
+    {
+        const char *en_standin = "{\n    type enemy\n    standin \"\"\n}\n";
+        df_jval_t *cd_st = parse_and_free(df_code_intel_complete_json(ctx, "entities/e1.decl", en_standin, 3, 14, nullptr, 40));
+        CHECK(items_contain_label(cd_st, "hellknight") && items_contain_label(cd_st, "summoner"),
+              "type enemy standin completes real modenemy.c k_standins 12 keys");
+        df_json_free(cd_st);
+
+        const char *en_fuel = "{\n    type enemy\n    chainsaw_fuel \n}\n";
+        df_jval_t *cd_fl = parse_and_free(df_code_intel_complete_json(ctx, "entities/e1.decl", en_fuel, 3, 19, nullptr, 40));
+        CHECK(items_contain_label(cd_fl, "10") && items_contain_label(cd_fl, "3"),
+              "type enemy chainsaw_fuel completes 1, 3, 5, 10");
+        df_json_free(cd_fl);
+
+        const char *en_edit =
+            "{\n"
+            "    type enemy\n"
+            "    standin hellknight\n"
+            "    edit {\n"
+            "        renderModel\n"
+            "    }\n"
+            "}\n";
+        df_jval_t *cd_ed = parse_and_free(df_code_intel_complete_json(ctx, "entities/e1.decl", en_edit, 5, 20, nullptr, 60));
+        CHECK(items_contain_label(cd_ed, "renderModelInfo"),
+              "Format-2 edit { ... } escape hatch switches to DOOM 2016 idAI2/idEntity RTTI fields");
+        df_json_free(cd_ed);
+
+        const char *prop_hov = "{\n    type prop\n    scale { 1, 1, 1 }\n}\n";
+        char *hv_raw = df_code_intel_hover_json(ctx, "entities/p1.decl", prop_hov, 3, 7);
+        CHECK(hv_raw && std::strstr(hv_raw, "Lowers to:") != nullptr && std::strstr(hv_raw, "renderModelInfo.scale") != nullptr,
+              "Format-2 prop field hover displays exact lowered DOOM 2016 edit.* path");
+        std::free(hv_raw);
+    }
+
+    /* B. SuperScript 287 `idSSObject` completion & typo lint + `articulatedFigure` forbidden body lint + 4 new custom grammars */
+    {
+        const char *ss_buf =
+            "{\n"
+            "    inherit = \"ai/demon/imp_coop\";\n"
+            "    edit = {\n"
+            "        superScriptObjects = {\n"
+            "            num = 1;\n"
+            "            item[0] = \"horde_enemy_\";\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_jval_t *cd_ss = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ai/custom.def", ss_buf, 6, 36, nullptr, 40));
+        CHECK(items_contain_label(cd_ss, "horde_enemy_tracking"),
+              "superScriptObjects completes horde_enemy_tracking on .def native extension");
+        df_json_free(cd_ss);
+
+        const char *bad_ss =
+            "{\n"
+            "    edit = {\n"
+            "        superScriptObjects = {\n"
+            "            num = 1;\n"
+            "            item[0] = \"horde_enemy_trackng\";\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "decls/entitydef/ai/custom.def", bad_ss, &dl);
+        const df_diag_t *d_ss = find_diag_code(&dl, "CI_DECL_UNKNOWN_SUPERSCRIPT");
+        CHECK(d_ss != nullptr && d_ss->has_fix != 0,
+              "caught unknown SuperScript class typo with nearest-match quick-fix");
+        df_diag_list_free(&dl);
+
+        const char *bad_af =
+            "settings {\n"
+            "    model \"meshes/characters/marauder_test.md6\"\n"
+            "}\n"
+            "body \"origin\" {\n"
+            "    joint \"spine_0\"\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "decls/articulatedfigure/marauder.af", bad_af, &dl);
+        CHECK(find_diag_code(&dl, "CI_AF_FORBIDDEN_BODY_NAME") != nullptr,
+              "articulatedFigure .af linter forbids body named \"origin\"");
+        df_diag_list_free(&dl);
+
+        for (const char *ext_path : { "decls/cloth/cape.cloth", "decls/particle/sparks.prt", "decls/fx/blast.fx", "decls/env/hell.env" }) {
+            df_jval_t *cg_doc = parse_and_free(df_code_intel_complete_json(ctx, ext_path, "{\n    \n}\n", 2, 5, nullptr, 40));
+            const df_jval_t *items = cg_doc ? df_json_get(cg_doc, "items") : nullptr;
+            CHECK(items && items->count > 0, ext_path);
+            df_json_free(cg_doc);
+        }
+    }
+
+    /* C. `.md6rig` live `.bmd6skl` joint completion, `.vmtr`, `#str_*`, and `.fga` vector-field linter */
+    {
+        const char *rig_json =
+            "{\n"
+            "  \"groups\": [{\n"
+            "    \"name\": \"Default\",\n"
+            "    \"layer\": 0,\n"
+            "    \"components\": [{\n"
+            "      \"joint\": \"\"\n"
+            "    }]\n"
+            "  }]\n"
+            "}\n";
+        df_jval_t *cd_rig = parse_and_free(df_code_intel_complete_json(
+            ctx, "meshes/characters/marauder_dynamics.md6rig", rig_json, 6, 17,
+            "meshes/characters/marauder_test.md6.decl", 40));
+        CHECK(items_contain_label(cd_rig, "head_joint") || items_contain_label(cd_rig, "spine_0"),
+              ".md6rig completes live .bmd6skl skeleton joints on \"joint\"");
+        df_json_free(cd_rig);
+
+        df_jval_t *cd_vmtr = parse_and_free(df_code_intel_complete_json(ctx, "materials/wall.vmtr", "{\n    \n}\n", 2, 5, nullptr, 40));
+        CHECK(cd_vmtr && df_json_get(cd_vmtr, "items") && df_json_get(cd_vmtr, "items")->count > 0,
+              ".vmtr virtual material file offers keyword completions");
+        df_json_free(cd_vmtr);
+
+        const char *bad_fga = "2, 2, 2,\n-10, -10, -10,\n10, 10, 10,\n1, 0, 0,\n0, 1, 0,\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "fga/vortex.fga", bad_fga, &dl) == 0 &&
+              find_diag_code(&dl, "CI_FGA_COUNT_MISMATCH") != nullptr,
+              ".fga linter flags vector tuple count mismatch against 2x2x2 = 8 grid");
+        df_diag_list_free(&dl);
+    }
+
+    /* D. Cooked DOOM 2016 Binary Decompiler (`df_code_intel_decompile_binary`) */
+    {
+        std::string skl_path = std::string(mod_dir) + "\\meshes\\characters\\marauder_test.bmd6skl";
+        unsigned char *skl_bytes = nullptr;
+        size_t skl_len = 0;
+        CHECK(df_cli_read_file(skl_path.c_str(), &skl_bytes, &skl_len) != 0, "read cooked .bmd6skl bytes");
+        if (skl_bytes) {
+            char fmt[32] = {0};
+            char *decomp = nullptr;
+            char *hex = nullptr;
+            CHECK(df_code_intel_decompile_binary("meshes/characters/marauder_test.bmd6skl", skl_bytes, skl_len,
+                                                 fmt, sizeof(fmt), &decomp, &hex) == 1,
+                  "df_code_intel_decompile_binary succeeded on .bmd6skl");
+            CHECK(std::strcmp(fmt, "bmd6skl") == 0 && decomp && std::strstr(decomp, "head_joint") != nullptr &&
+                  hex && std::strlen(hex) > 32,
+                  ".bmd6skl decompilation contains structured joint hierarchy (head_joint) and hex dump");
+            std::free(decomp);
+            std::free(hex);
+            std::free(skl_bytes);
+        }
+
+        const unsigned char synth_bnk[] = {
+            'B','K','H','D', 8,0,0,0, 113,0,0,0, 0x78,0x56,0x34,0x12,
+            'H','I','R','C', 4,0,0,0, 0,0,0,0
+        };
+        char bfmt[32] = {0};
+        char *bdec = nullptr;
+        char *bhex = nullptr;
+        CHECK(df_code_intel_decompile_binary("sound/test.bnk", synth_bnk, sizeof(synth_bnk),
+                                             bfmt, sizeof(bfmt), &bdec, &bhex) == 1 &&
+              std::strcmp(bfmt, "bnk") == 0 && bdec && std::strstr(bdec, "113") != nullptr,
+              "df_code_intel_decompile_binary decompiled Wwise v113 .bnk soundbank");
+        std::free(bdec);
+        std::free(bhex);
+    }
+
+    /* E. Cross-File Symbols, Search in Mod, References, Multi-File Rename, Formatter & Unit-Slice Lua Asset Lint */
+    {
+        const char *sym_decl = "{\n    type enemy\n    name \"Marauder\"\n    standin hellknight\n}\n";
+        df_jval_t *syms = parse_and_free(df_code_intel_document_symbols_json(ctx, "entities/ai/demon/marauder.decl", sym_decl));
+        const df_jval_t *sarr = syms ? df_json_get(syms, "symbols") : nullptr;
+        CHECK(sarr && sarr->type == DF_JSON_ARRAY && sarr->count >= 1,
+              "df_code_intel_document_symbols_json extracts .decl symbols");
+        df_json_free(syms);
+
+        df_jval_t *srch = parse_and_free(df_code_intel_search_mod_json(ctx, "Marauder", nullptr, 0, 0, 0, nullptr, 0));
+        CHECK(srch && df_json_i64(srch, "matchCount", 0) >= 2,
+              "df_code_intel_search_mod_json finds matches across mod workspace");
+        df_json_free(srch);
+
+        const char *ref_lua =
+            "api = 1\n"
+            "local util = require(\"lib/wave_util\")\n"
+            "util.scale_budget(3, 100)\n";
+        df_jval_t *refs = parse_and_free(df_code_intel_find_references_json(ctx, "scripts/caller.lua", ref_lua, 3, 9));
+        CHECK(refs && df_json_bool(refs, "ok", 0) == 1 && df_json_i64(refs, "count", 0) >= 2,
+              "df_code_intel_find_references_json finds cross-file definition + caller references");
+        df_json_free(refs);
+
+        df_jval_t *ren = parse_and_free(df_code_intel_rename_symbol_json(
+            ctx, "scripts/caller.lua", ref_lua, 3, 9, "compute_wave_budget", 1));
+        CHECK(ren && df_json_bool(ren, "ok", 0) == 1 && df_json_i64(ren, "editCount", 0) >= 2,
+              "df_code_intel_rename_symbol_json previews multi-file symbol rename");
+        df_json_free(ren);
+
+        const char *unformatted_decl =
+            "// Keep top comment\n"
+            "{\n"
+            "edit={\n"
+            "list={\n"
+            "num=2;\n"
+            "item[1]=\"second\";\n"
+            "item[0]=\"first\";\n"
+            "}\n"
+            "}\n"
+            "}\n";
+        df_jval_t *fmtd = parse_and_free(df_code_intel_format_document_json(ctx, "decls/entitydef/fmt.decl", unformatted_decl));
+        const char *ftxt = fmtd ? df_json_str(fmtd, "formattedText", "") : "";
+        const char *p0 = std::strstr(ftxt, "item[0]");
+        const char *p1 = std::strstr(ftxt, "item[1]");
+        CHECK(fmtd && df_json_bool(fmtd, "ok", 0) == 1 &&
+              std::strstr(ftxt, "// Keep top comment") != nullptr &&
+              p0 != nullptr && p1 != nullptr && p0 < p1,
+              "df_code_intel_format_document_json preserves comments and naturalizes item[0] before item[1]");
+        df_json_free(fmtd);
+
+        const char *bad_ref_lua =
+            "api = 1\n"
+            "owns(\"entities/ai/demon/maraudr\")\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "scripts/slice_check.lua", bad_ref_lua, &dl);
+        const df_diag_t *d_ref = find_diag_code(&dl, "CI_LUA_UNKNOWN_ASSET_REF");
+        CHECK(d_ref != nullptr && d_ref->has_fix != 0,
+              "Lua unit-slice linter catches typo in owns(\"entities/ai/demon/maraudr\") with quick-fix");
+        df_diag_list_free(&dl);
+    }
+}
+
 int main()
 {
     char tmp_base[MAX_PATH] = {0};
@@ -947,6 +1179,7 @@ int main()
     test_schema_100_percent_coverage(ctx);
     test_completions_sig_hover_and_perf(ctx);
     test_navigation_linter_and_quick_fixes(ctx);
+    test_pillars_decl_formats_binaries_and_crossfile(ctx, mod_dir);
 
     df_code_intel_shutdown(ctx);
     df_diag_list_free(&diags);

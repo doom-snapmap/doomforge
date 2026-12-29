@@ -79,6 +79,62 @@ char *df_code_intel_apply_fix_json(df_code_intel_ctx_t *ctx,
                                    const char *fix_json,
                                    df_diag_list_t *diags);
 
+/* Decompile any DOOM 2016 cooked binary buffer (.bmd6skl, .bmd6model, .bmd6anim,
+ * .bmodel, .dmodel, .pmodel, .bimage, .mega2, .bcm, .baas_*, .sbsp, .ambientsh,
+ * .bswf, .bnk, .wem, .wav, .dat idf+ font) into structured human-readable DOOM 2016
+ * inspection text + formatted hex+ASCII dump. Caller frees *out_decompiled and *out_hex with free(). */
+int df_code_intel_decompile_binary(const char *rel_or_stock_path,
+                                   const uint8_t *bytes,
+                                   size_t len,
+                                   char *out_format,
+                                   size_t format_cap,
+                                   char **out_decompiled,
+                                   char **out_hex);
+
+/* Fast (< 5 ms) document outline symbols across .decl (and 19 native DOOM 2016 decl extensions),
+ * .lua, .json/.md6rig, .map, .fga, .vmtr, and .lang. Caller frees returned JSON with free(). */
+char *df_code_intel_document_symbols_json(df_code_intel_ctx_t *ctx,
+                                          const char *rel_path,
+                                          const char *buffer_text);
+
+/* Project-wide search and optional transactional undo-backed replace across editable mod files.
+ * Caller frees returned JSON with free(). */
+char *df_code_intel_search_mod_json(df_code_intel_ctx_t *ctx,
+                                    const char *query,
+                                    const char *replace_opt,
+                                    int case_sensitive,
+                                    int whole_word,
+                                    int use_regex,
+                                    const char *file_glob_opt,
+                                    int apply_replace);
+
+/* Find all definitions and references of the decl/asset ID, socket tag, clip alias, Toybox tile ID,
+ * #str_ localization key, or Lua function/module symbol at (line_1based, col_1based).
+ * Caller frees returned JSON with free(). */
+char *df_code_intel_find_references_json(df_code_intel_ctx_t *ctx,
+                                         const char *rel_path,
+                                         const char *buffer_text,
+                                         int line_1based,
+                                         int col_1based);
+
+/* Safely rename a Lua local/module function, .md6 socket tag / clip alias, or mod decl/entity slug
+ * across buffer_text and all referencing .decl, .lua, and editor/toybox.json files in the mod.
+ * Caller frees returned JSON with free(). */
+char *df_code_intel_rename_symbol_json(df_code_intel_ctx_t *ctx,
+                                       const char *rel_path,
+                                       const char *buffer_text,
+                                       int line_1based,
+                                       int col_1based,
+                                       const char *new_name,
+                                       int preview_only);
+
+/* Comment-preserving deterministic formatter for .decl (4-space indentation, clean key = val;
+ * spacing, naturalized contiguous item[K] ordering), .lua (4-space block indentation), and
+ * .json/.md6rig (2-space pretty JSON). Caller frees returned JSON with free(). */
+char *df_code_intel_format_document_json(df_code_intel_ctx_t *ctx,
+                                         const char *rel_path,
+                                         const char *buffer_text);
+
 #ifdef __cplusplus
 }
 #endif

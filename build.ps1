@@ -60,6 +60,22 @@ if (-not (Test-Path (Join-Path $spSrc "migrator\sources.txt"))) {
     throw "third_party\snapmap_format is missing; run tools\sync_format_sdk.ps1 -SourceRoot <snapmap-plus>"
 }
 
+# 0. Regenerate Format-2 Lua & Decl catalogs only when missing or older than SYNC_MANIFEST.json
+$syncManifest = Join-Path $here "third_party\snapmap_format\SYNC_MANIFEST.json"
+$manifestTime = if (Test-Path -LiteralPath $syncManifest) { (Get-Item -LiteralPath $syncManifest).LastWriteTimeUtc } else { [DateTime]::MinValue }
+$luaInc = Join-Path $here "src\common\snapmap_lua_catalog.gen.inc"
+$genLuaCat = Join-Path $here "tools\gen_snapmap_lua_catalog.ps1"
+if ((Test-Path -LiteralPath $genLuaCat) -and ((-not (Test-Path -LiteralPath $luaInc)) -or ((Get-Item -LiteralPath $luaInc).LastWriteTimeUtc -lt $manifestTime))) {
+    & $genLuaCat
+    if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_lua_catalog.ps1 failed" }
+}
+$declInc = Join-Path $here "src\common\snapmap_decl_catalog.gen.inc"
+$genDeclCat = Join-Path $here "tools\gen_snapmap_decl_catalog.ps1"
+if ((Test-Path -LiteralPath $genDeclCat) -and ((-not (Test-Path -LiteralPath $declInc)) -or ((Get-Item -LiteralPath $declInc).LastWriteTimeUtc -lt $manifestTime))) {
+    & $genDeclCat
+    if ($LASTEXITCODE -ne 0) { throw "gen_snapmap_decl_catalog.ps1 failed" }
+}
+
 # 1. libsnapmap_core (from vendored third_party/snapmap_format)
 $coreList = @(Get-Content (Join-Path $spSrc "migrator\sources.txt") | Where-Object { $_.Trim() -ne "" })
 $coreExtra = @(
