@@ -1,6 +1,6 @@
 {
     "upstream_repo":  "doom-snapmap/snapmap-plus",
-    "upstream_commit":  "7251cbe0789b44f576eb42ee409cfab9f8581bb2",
+    "upstream_commit":  "315ab6ab77091651bb56b5f13da1b8ba50f941ee",
     "file_count":  435,
-    "total_bytes":  20787787
+    "total_bytes":  20785164
 }
