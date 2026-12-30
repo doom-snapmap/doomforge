@@ -861,15 +861,20 @@ $schemaSlicePath = Join-Path $repo "third_party\snapmap_format\src\ui\webview\sc
 $rpRows = New-Object System.Collections.Generic.List[object]
 $baseListRows = New-Object System.Collections.Generic.List[object]
 if (Test-Path -LiteralPath $schemaSlicePath) {
-    Add-Type -AssemblyName System.Web.Extensions
     $rawSlice = [IO.File]::ReadAllText($schemaSlicePath)
     $jStart = $rawSlice.IndexOf('{')
     $jEnd = $rawSlice.LastIndexOf('}')
     if ($jStart -ge 0 -and $jEnd -gt $jStart) {
-        $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-        $ser.MaxJsonLength = [int]::MaxValue
-        $ser.RecursionLimit = 64
-        $schemaObj = $ser.DeserializeObject($rawSlice.Substring($jStart, $jEnd - $jStart + 1))
+        $jsonBody = $rawSlice.Substring($jStart, $jEnd - $jStart + 1)
+        if ($PSVersionTable.PSVersion.Major -ge 6) {
+            $schemaObj = ConvertFrom-Json -InputObject $jsonBody -AsHashtable -Depth 64
+        } else {
+            Add-Type -AssemblyName System.Web.Extensions
+            $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+            $ser.MaxJsonLength = [int]::MaxValue
+            $ser.RecursionLimit = 64
+            $schemaObj = $ser.DeserializeObject($jsonBody)
+        }
         if ($schemaObj.ContainsKey("renderParms") -and $schemaObj["renderParms"]) {
             $rpMap = $schemaObj["renderParms"]
             foreach ($rpName in ($rpMap.Keys | Sort-Object { $_ } -Culture "")) {
