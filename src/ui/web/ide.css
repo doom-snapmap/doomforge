@@ -2260,6 +2260,29 @@
   color: var(--infoText);
 }
 
+.df-prob-crash {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--danger) 48%, var(--border));
+  background: var(--dangerBg);
+  color: var(--dangerText);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.df-prob-row.is-play-crash {
+  background: color-mix(in srgb, var(--dangerBg) 24%, transparent);
+}
+
+.df-prob-row.is-play-crash:hover {
+  background: color-mix(in srgb, var(--dangerBg) 42%, var(--panel2));
+}
+
 .df-prob-layer {
   flex: none;
   font-size: 10.5px;

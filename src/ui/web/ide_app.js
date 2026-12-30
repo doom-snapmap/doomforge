@@ -337,6 +337,9 @@
           setDirtyState(state.openEditable && cur !== state.savedContent);
           scheduleSecondaryCompiledRefresh();
         },
+        onDiagnosticsChange: function () {
+          renderProblemsList();
+        },
         onCursorChange: function (ln, col, cursorCount) {
           if (byId('cursorLineCol')) {
             byId('cursorLineCol').textContent = 'Ln ' + ln + ', Col ' + col +
@@ -2378,30 +2381,73 @@
     renderProblemsList();
   }
 
+  function isPlayCrashProblem(d) {
+    if (!d) return false;
+    var c = String(d.code || '');
+    if (c === 'CI_DECL_LIST_SPARSE_HOLE' || c === 'CI_DECL_NULL_RENDERPARM') return true;
+    return /^Play crash:/i.test(String(d.message || ''));
+  }
+
   function renderProblemsList() {
     var host = byId('problemsList');
     var sumEl = byId('problemsSummaryText');
     var tabEl = byId('dockTabProblems');
     var res = state.lastVerify;
+    var liveRaw = (codeIntel && typeof codeIntel.getMergedDiagnostics === 'function' && state.openRelPath)
+      ? codeIntel.getMergedDiagnostics()
+      : [];
 
-    if (!res) {
+    if (!res && (!liveRaw || !liveRaw.length)) {
       if (sumEl) {
         sumEl.textContent = '';
         sumEl.className = 'df-problems-summary';
+      }
+      if (tabEl) {
+        tabEl.classList.remove('has-errors', 'has-warnings');
       }
       state.lastFixCount = 0;
       syncDockActions();
       return;
     }
 
-    var diags = res.diagnostics || [];
-    var errCnt = 0, warnCnt = 0, fixCnt = 0;
+    var verifyDiags = res ? (res.diagnostics || []) : [];
+    var diags = verifyDiags.slice();
+    var seenVerify = Object.create(null);
+    var verifyFixCnt = 0;
+    for (var k = 0; k < verifyDiags.length; k++) {
+      var vd = verifyDiags[k];
+      var vFile = String(vd.file || '').replace(/\\/g, '/').toLowerCase();
+      seenVerify[vFile + '|' + (vd.line || 1) + '|' + (vd.code || '')] = true;
+      if (vd.hasFix) verifyFixCnt++;
+    }
+    if (liveRaw && liveRaw.length && state.openRelPath) {
+      var openLow = String(state.openRelPath).replace(/\\/g, '/').toLowerCase();
+      for (var li = 0; li < liveRaw.length; li++) {
+        var ld = liveRaw[li];
+        if (!ld || ld.verifyDiagIndex >= 0) continue;
+        var lKey = openLow + '|' + (ld.line || 1) + '|' + (ld.code || '');
+        if (seenVerify[lKey]) continue;
+        seenVerify[lKey] = true;
+        diags.push({
+          severity: ld.severity || 'warning',
+          code: ld.code || '',
+          layer: ld.layer || 2,
+          file: state.openRelPath,
+          line: ld.line || 1,
+          message: ld.message || '',
+          hasFix: !!ld.hasFix,
+          fix: ld.fix || null,
+          _liveCiDiag: ld
+        });
+      }
+    }
+
+    var errCnt = 0, warnCnt = 0;
     for (var i = 0; i < diags.length; i++) {
       if (diags[i].severity === 'error') errCnt++;
       else if (diags[i].severity === 'warning') warnCnt++;
-      if (diags[i].hasFix) fixCnt++;
     }
-    state.lastFixCount = fixCnt;
+    state.lastFixCount = verifyFixCnt;
 
     if (sumEl) {
       if (diags.length === 0) {
@@ -2430,6 +2476,7 @@
       if (state.problemFilter === 'fixable') return !!d.hasFix;
       return true;
     });
+    state._visibleProblems = visible;
 
     if (!visible.length) {
       host.innerHTML = '<div class="list-empty">' +
@@ -2443,24 +2490,32 @@
     host.innerHTML = '';
     for (var vi = 0; vi < visible.length; vi++) {
       var d = visible[vi];
+      var isCrash = isPlayCrashProblem(d);
       var row = document.createElement('div');
-      row.className = 'df-prob-row';
+      row.className = 'df-prob-row' + (isCrash ? ' is-play-crash' : '');
       row.setAttribute('data-diag-code', d.code || '');
       row.title = 'Layer ' + d.layer + (d.code ? (' - ' + d.code) : '');
 
       var sevCls = d.severity === 'error' ? 'err' : (d.severity === 'warning' ? 'warn' : 'info');
       var sevIcon = d.severity === 'error' ? '#icon-triangle-alert' : '#icon-circle-info';
       var locText = (d.file ? d.file : 'mod.json') + (d.line > 0 ? ':' + d.line : '');
+      var displayMsg = isCrash ? String(d.message || '').replace(/^Play crash:\s*/i, '') : String(d.message || '');
 
       var html =
         '<span class="df-prob-sev ' + sevCls + '"><svg class="ui-icon"><use href="' + sevIcon + '"></use></svg></span>' +
-        '<span class="df-prob-msg" title="' + escapeHtml(d.message) + '">' + escapeHtml(d.message) + '</span>' +
+        (isCrash ? '<span class="df-prob-crash">Play crash</span>' : '') +
+        '<span class="df-prob-msg" title="' + escapeHtml(d.message) + '">' + escapeHtml(displayMsg) + '</span>' +
         '<span class="df-prob-layer">Layer ' + escapeHtml(d.layer) + '</span>' +
         '<button type="button" class="st-link df-prob-loc" data-open-file="' + escapeHtml(d.file || '') + '" data-open-line="' + (d.line || 1) + '">' + escapeHtml(locText) + '</button>';
 
       if (d.hasFix) {
-        html += '<button type="button" class="btn st-btn small btn-quick-fix" data-fix-idx="' + d.index + '" title="' +
-                escapeHtml((d.fix && d.fix.summary) || 'Apply automatic fix') + '">Fix</button>';
+        if (d._liveCiDiag) {
+          html += '<button type="button" class="btn st-btn small btn-ci-quick-fix" data-ci-fix-idx="' + vi + '" title="' +
+                  escapeHtml((d.fix && d.fix.summary) || 'Apply automatic fix') + '">Fix</button>';
+        } else {
+          html += '<button type="button" class="btn st-btn small btn-quick-fix" data-fix-idx="' + d.index + '" title="' +
+                  escapeHtml((d.fix && d.fix.summary) || 'Apply automatic fix') + '">Fix</button>';
+        }
       }
 
       row.innerHTML = html;
@@ -6918,6 +6973,15 @@
       post({ cmd: 'applyQuickFix', fixAll: true });
     });
     byId('problemsList').addEventListener('click', function (e) {
+      var ciFixBtn = e.target && e.target.closest ? e.target.closest('.btn-ci-quick-fix') : null;
+      if (ciFixBtn) {
+        var ciIdx = parseInt(ciFixBtn.getAttribute('data-ci-fix-idx'), 10);
+        var vis = state._visibleProblems || [];
+        if (codeIntel && vis[ciIdx] && vis[ciIdx]._liveCiDiag) {
+          codeIntel.applyDiagnosticFix(vis[ciIdx]._liveCiDiag);
+        }
+        return;
+      }
       var fixBtn = e.target && e.target.closest ? e.target.closest('.btn-quick-fix') : null;
       if (fixBtn) {
         var idx = parseInt(fixBtn.getAttribute('data-fix-idx'), 10);

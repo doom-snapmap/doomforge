@@ -828,9 +828,9 @@ static void test_navigation_linter_and_quick_fixes(df_code_intel_ctx_t *ctx)
         CHECK(df_code_intel_lint_fast(ctx, "decls/projectile/axe.decl", bad_proj.c_str(), &dl) == 0,
               "caught C++ RTTI typo and list-count mismatch");
         const df_diag_t *d_typo = find_diag_code(&dl, "CI_DECL_FIELD_TYPO");
-        const df_diag_t *d_list = find_diag_code(&dl, "CI_DECL_LIST_COUNT_MISMATCH");
+        const df_diag_t *d_list = find_diag_code(&dl, "CI_DECL_LIST_SPARSE_HOLE");
         CHECK(d_typo != nullptr, "caught damgeDecl -> damageDecl Levenshtein <= 2 typo on idDeclProjectile");
-        CHECK(d_list != nullptr, "caught num = 5 vs 2 item[...] list-count mismatch");
+        CHECK(d_list != nullptr, "caught num = 5 vs 2 item[...] sparse hole");
         std::string fixed1 = apply_diag_fix("decls/projectile/axe.decl", bad_proj, d_typo);
         std::string fixed2 = apply_diag_fix("decls/projectile/axe.decl", fixed1, d_list);
         df_diag_list_free(&dl);
@@ -1158,6 +1158,485 @@ static void test_pillars_decl_formats_binaries_and_crossfile(df_code_intel_ctx_t
     }
 }
 
+static bool json_items_has_label(const df_jval_t *comp_root, const char *want_label)
+{
+    const df_jval_t *items = comp_root ? df_json_get(comp_root, "items") : nullptr;
+    if (!items || items->type != DF_JSON_ARRAY) return false;
+    for (size_t i = 0; i < items->count; i++) {
+        const char *lbl = df_json_str(items->items[i], "label", "");
+        if (_stricmp(lbl, want_label) == 0) return true;
+    }
+    return false;
+}
+
+static void test_kz58vk7g_semantic_decl_intelligence(df_code_intel_ctx_t *ctx, const std::string &mod_dir)
+{
+    auto apply_diag_fix = [&](const char *rel, const std::string &src, const df_diag_t *d) -> std::string {
+        CHECK(d != nullptr && d->has_fix != 0, "diagnostic carries machine-applicable quick-fix");
+        if (!d || !d->has_fix) return src;
+        df_jbuf_t fb;
+        df_jbuf_init(&fb);
+        df_jbuf_raw(&fb, "{\"kind\":"); df_jbuf_str(&fb, d->fix.kind);
+        df_jbuf_raw(&fb, ",\"target_path\":"); df_jbuf_str(&fb, d->fix.target_path);
+        df_jbuf_raw(&fb, ",\"selector\":"); df_jbuf_str(&fb, d->fix.selector);
+        df_jbuf_raw(&fb, ",\"replacement\":"); df_jbuf_str(&fb, d->fix.replacement);
+        df_jbuf_raw(&fb, "}");
+        df_diag_list_t fdiags;
+        df_diag_list_init(&fdiags);
+        char *patched = df_code_intel_apply_fix_json(ctx, rel, src.c_str(), fb.p, &fdiags);
+        df_jbuf_free(&fb);
+        df_diag_list_free(&fdiags);
+        CHECK(patched != nullptr, "df_code_intel_apply_fix_json returned patched text");
+        std::string res = patched ? patched : src;
+        std::free(patched);
+        return res;
+    };
+
+    /* 1. Verify C++ RTTI `rtti_resolve_list_element` unwraps idList<Struct> & idList<idStr> */
+    {
+        const dfci::GlobalSchema &gs = dfci::global_schema();
+        int rmi_sid = gs.struct_by_lower.at("idrendermodelinfo");
+        dfci::CiStructFieldView fv_rp;
+        CHECK(dfci::rtti_lookup_struct_field(rmi_sid, "renderParms", fv_rp),
+              "found idRenderModelInfo::renderParms in RTTI schema");
+        dfci::CiListElemInfo le_rp;
+        CHECK(dfci::rtti_resolve_list_element(fv_rp, le_rp) &&
+              le_rp.is_dynamic_idlist &&
+              le_rp.elem_kind == dfci::CI_FK_STRUCT &&
+              le_rp.target_id >= 0 &&
+              std::strcmp(dfci::rtti_struct_name(le_rp.target_id), "idRenderParm") == 0,
+              "rtti_resolve_list_element unwraps idList<idRenderParm> -> idRenderParm struct");
+
+        int ac_sid = gs.struct_by_lower.at("idactor_idactorconstant");
+        dfci::CiStructFieldView fv_ap;
+        dfci::CiListElemInfo le_ap;
+        CHECK(dfci::rtti_lookup_struct_field(ac_sid, "aimPointJoints", fv_ap) &&
+              dfci::rtti_resolve_list_element(fv_ap, le_ap) &&
+              le_ap.is_dynamic_idlist &&
+              le_ap.elem_kind == dfci::CI_FK_STRUCT &&
+              le_ap.target_id >= 0 &&
+              std::strcmp(dfci::rtti_struct_name(le_ap.target_id), "idActor_idActorConstant_aimPointJoint_t") == 0,
+              "rtti_resolve_list_element unwraps idList<aimPointJoint_t>");
+
+        int ae_sid = gs.struct_by_lower.at("idactor_idactoreditable");
+        dfci::CiStructFieldView fv_rd;
+        dfci::CiListElemInfo le_rd;
+        CHECK(dfci::rtti_lookup_struct_field(ae_sid, "radiusDamageJoints", fv_rd) &&
+              dfci::rtti_resolve_list_element(fv_rd, le_rd) &&
+              le_rd.is_dynamic_idlist &&
+              le_rd.elem_kind == dfci::CI_FK_STRING,
+              "rtti_resolve_list_element preserves idList<idStr> as CI_FK_STRING");
+    }
+
+    /* 2. All 6 KZ58VK7G `renderParms` inheritance-aware slot & `num` solver cases */
+    {
+        /* Case 2A: Valid inherited override (`snapmaps/volume/blocking` base num = 3 + `item[3..5]; num = 6;`) */
+        const char *valid_ext =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                num = 6;\n"
+            "                item[3] = { parm = \"virtualmapping\"; value = \"{ 8, 8, 0, 0 }\"; }\n"
+            "                item[4] = { parm = \"ramp1\"; value = \"{ 0, 1, 0, 0 }\"; }\n"
+            "                item[5] = { parm = \"bloommaskscale\"; value = \"1\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_valid.decl", valid_ext, &dl) == 1 &&
+              dl.count == 0,
+              "KZ58VK7G Case 1: valid inherited renderParms (item[3..5]; num = 6;) has zero false positives");
+        df_diag_list_free(&dl);
+
+        /* Case 2B: `{ num = 6; }` with `item[3..5]` deleted -> NULL slots Play crash + quick-fix */
+        const std::string hole_deleted =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = { num = 6; }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole1.decl", hole_deleted.c_str(), &dl) == 0,
+              "KZ58VK7G Case 2: { num = 6; } flagged as error");
+        const df_diag_t *d_h1 = find_diag_code(&dl, "CI_DECL_LIST_SPARSE_HOLE");
+        CHECK(d_h1 != nullptr && d_h1->severity == DF_SEV_ERROR &&
+              std::strstr(d_h1->message, "Play crash: missing item[3..5] in renderParms (num = 6, inherited = 3); unpopulated slots dereference NULL on Play.") != nullptr,
+              "KZ58VK7G Case 2: exact Play crash sparse-hole diagnostic on single-line { num = 6; }");
+        std::string fixed_h1 = apply_diag_fix("decls/entitydef/kz_hole1.decl", hole_deleted, d_h1);
+        df_diag_list_free(&dl);
+
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole1.decl", fixed_h1.c_str(), &dl) == 1 &&
+              dl.count == 0 && fixed_h1.find("num = 3;") != std::string::npos,
+              "KZ58VK7G Case 2: quick-fix lowers num to 3 and lints clean");
+        df_diag_list_free(&dl);
+
+        /* Case 2C: `{ item[0..2] = ...; num = 6; }` -> overwrote 0..2, left 3..5 NULL */
+        const std::string hole_overwrote =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                item[0] = { parm = \"color2\"; value = \"{ 1, 0, 0, 1 }\"; }\n"
+            "                item[1] = { parm = \"ramp1\"; value = \"{ 0, 1, 0, 0 }\"; }\n"
+            "                item[2] = { parm = \"bloommaskscale\"; value = \"1\"; }\n"
+            "                num = 6;\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole2.decl", hole_overwrote.c_str(), &dl) == 0,
+              "KZ58VK7G Case 3: { item[0..2]; num = 6; } flagged as error");
+        const df_diag_t *d_h2 = find_diag_code(&dl, "CI_DECL_LIST_SPARSE_HOLE");
+        CHECK(d_h2 != nullptr && std::strstr(d_h2->message, "missing item[3..5]") != nullptr,
+              "KZ58VK7G Case 3: identifies unpopulated item[3..5]");
+        std::string fixed_h2 = apply_diag_fix("decls/entitydef/kz_hole2.decl", hole_overwrote, d_h2);
+        df_diag_list_free(&dl);
+
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole2.decl", fixed_h2.c_str(), &dl) == 1 &&
+              dl.count == 0 && fixed_h2.find("num = 3;") != std::string::npos,
+              "KZ58VK7G Case 3: quick-fix sets num = 3 and lints clean");
+        df_diag_list_free(&dl);
+
+        /* Case 2D: `{ item[4..6] = ...; num = 7; }` -> interior hole at `item[3]` + reindex quick-fix */
+        const std::string hole_interior =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                item[4] = { parm = \"virtualmapping\"; value = \"{ 8, 8, 0, 0 }\"; }\n"
+            "                item[5] = { parm = \"ramp1\"; value = \"{ 0, 1, 0, 0 }\"; }\n"
+            "                item[6] = { parm = \"bloommaskscale\"; value = \"1\"; }\n"
+            "                num = 7;\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole3.decl", hole_interior.c_str(), &dl) == 0,
+              "KZ58VK7G Case 4: { item[4..6]; num = 7; } flagged for missing item[3]");
+        const df_diag_t *d_h3 = find_diag_code(&dl, "CI_DECL_LIST_SPARSE_HOLE");
+        CHECK(d_h3 != nullptr && std::strstr(d_h3->message, "missing item[3] in renderParms (num = 7, inherited = 3)") != nullptr,
+              "KZ58VK7G Case 4: exact missing item[3] Play crash message");
+        std::string fixed_h3 = apply_diag_fix("decls/entitydef/kz_hole3.decl", hole_interior, d_h3);
+        df_diag_list_free(&dl);
+
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_hole3.decl", fixed_h3.c_str(), &dl) == 1 &&
+              dl.count == 0 &&
+              fixed_h3.find("item[3]") != std::string::npos &&
+              fixed_h3.find("item[5]") != std::string::npos &&
+              fixed_h3.find("num = 6;") != std::string::npos,
+              "KZ58VK7G Case 4: reindex_list quick-fix compacts item[4..6] -> item[3..5] with num = 6");
+        df_diag_list_free(&dl);
+
+        /* Case 2E: Orphan `{ item[0..2] = ...; }` without `num` (and `num = 0`) */
+        const std::string orphan_no_num =
+            "{\n"
+            "    class = \"idProp_Coop\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                item[0] = { parm = \"color2\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "                item[1] = { parm = \"ramp1\"; value = \"{ 0, 1, 0, 0 }\"; }\n"
+            "                item[2] = { parm = \"bloommaskscale\"; value = \"1\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "decls/entitydef/kz_orphan.decl", orphan_no_num.c_str(), &dl);
+        const df_diag_t *d_orph = find_diag_code(&dl, "CI_DECL_LIST_ORPHAN_ITEM");
+        CHECK(d_orph != nullptr && d_orph->severity == DF_SEV_WARNING && d_orph->has_fix != 0,
+              "KZ58VK7G Case 5: { item[0..2]; } without num emits CI_DECL_LIST_ORPHAN_ITEM warning with fix");
+        std::string fixed_orph = apply_diag_fix("decls/entitydef/kz_orphan.decl", orphan_no_num, d_orph);
+        df_diag_list_free(&dl);
+
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_orphan.decl", fixed_orph.c_str(), &dl) == 1 &&
+              dl.count == 0 && fixed_orph.find("num = 3;") != std::string::npos,
+              "KZ58VK7G Case 5: insert_list_num quick-fix inserts num = 3; and lints clean");
+        df_diag_list_free(&dl);
+
+        /* Case 2F: `= ! { num = 2; item[0..1] }` reset block on `snapmaps/volume/blocking` */
+        const char *reset_valid =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = ! {\n"
+            "                num = 2;\n"
+            "                item[0] = { parm = \"color2\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "                item[1] = { parm = \"bloommaskscale\"; value = \"1\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_reset_ok.decl", reset_valid, &dl) == 1 &&
+              dl.count == 0,
+              "KZ58VK7G Case 6: `= ! { num = 2; item[0..1] }` reset prefix resets base_num to 0 cleanly");
+        df_diag_list_free(&dl);
+
+        const char *reset_hole =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = ! {\n"
+            "                num = 4;\n"
+            "                item[3] = { parm = \"color2\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_reset_bad.decl", reset_hole, &dl) == 0 &&
+              find_diag_code(&dl, "CI_DECL_LIST_SPARSE_HOLE") != nullptr,
+              "KZ58VK7G Case 6B: `= ! { num = 4; item[3] }` catches missing item[0..2] after `!` reset");
+        df_diag_list_free(&dl);
+
+        /* Multi-hop workspace `.decl` list inheritance (`snapmaps/volume/blocking` (3) -> `entities/vol_ext` (4) -> child (5)) */
+        write_text_file(mod_dir + "\\entities\\vol_ext.decl",
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                num = 4;\n"
+            "                item[3] = { parm = \"virtualmapping\"; value = \"{ 4, 4, 0, 0 }\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n");
+        df_code_intel_notify_file_changed(ctx, "entities/vol_ext.decl");
+
+        const char *multihop_child =
+            "{\n"
+            "    inherit = \"entities/vol_ext\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                num = 5;\n"
+            "                item[4] = { parm = \"ramp1\"; value = \"{ 0, 1, 0, 0 }\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/kz_multihop.decl", multihop_child, &dl) == 1 &&
+              dl.count == 0,
+              "multi-hop workspace entityDef inheritance resolves cumulative base_num = 4 cleanly");
+        df_diag_list_free(&dl);
+    }
+
+    /* 3. Unwrapped `idList<T>` inner field typo, completion, hover & `idDeclRenderParm` catalog + Vec4 value grammar */
+    {
+        const std::string bad_rp =
+            "{\n"
+            "    class = \"idProp_Coop\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                num = 3;\n"
+            "                item[0] = { pram = \"color2\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "                item[1] = { parm = \"colr2\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "                item[2] = { parm = \"virtualmapping\"; value = \"8, 8, 0, 0\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/rp_lint.decl", bad_rp.c_str(), &dl) == 0,
+              "caught unwrapped idRenderParm typo, unknown renderParm, and malformed Vec4 tuple");
+        const df_diag_t *d_ftypo = find_diag_code(&dl, "CI_DECL_FIELD_TYPO");
+        const df_diag_t *d_nullp = find_diag_code(&dl, "CI_DECL_NULL_RENDERPARM");
+        const df_diag_t *d_badv  = find_diag_code(&dl, "CI_DECL_RENDERPARM_VALUE");
+        CHECK(d_ftypo != nullptr && std::strstr(d_ftypo->message, "idRenderParm") != nullptr,
+              "unwrapped item[0] validates against idRenderParm struct (pram -> parm)");
+        CHECK(d_nullp != nullptr && d_nullp->severity == DF_SEV_ERROR &&
+              std::strstr(d_nullp->message, "Play crash: empty or unknown renderParm 'colr2'") != nullptr,
+              "unknown renderParm emits CI_DECL_NULL_RENDERPARM Play crash error");
+        CHECK(d_badv != nullptr && d_badv->severity == DF_SEV_ERROR,
+              "unbraced Vec4 '8, 8, 0, 0' emits CI_DECL_RENDERPARM_VALUE error");
+
+        std::string s1 = apply_diag_fix("decls/entitydef/rp_lint.decl", bad_rp, d_ftypo);
+        std::string s2 = apply_diag_fix("decls/entitydef/rp_lint.decl", s1, d_nullp);
+        std::string s3 = apply_diag_fix("decls/entitydef/rp_lint.decl", s2, d_badv);
+        df_diag_list_free(&dl);
+
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/rp_lint.decl", s3.c_str(), &dl) == 1 &&
+              dl.count == 0 &&
+              s3.find("parm = \"color2\"") != std::string::npos &&
+              s3.find("{ 8, 8, 0, 0 }") != std::string::npos,
+              "all 3 idRenderParm quick-fixes produce a 100% clean decl");
+        df_diag_list_free(&dl);
+
+        /* Also verify empty `parm = ""` and non-numeric Vec4 garbage `value = "not_a_vec4"` */
+        const std::string empty_rp =
+            "{\n"
+            "    class = \"idProp_Coop\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            renderParms = {\n"
+            "                num = 2;\n"
+            "                item[0] = { parm = \"\"; value = \"{ 1, 1, 1, 1 }\"; }\n"
+            "                item[1] = { parm = \"color2\"; value = \"{ 1, foo, 0, 1 }\"; }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        CHECK(df_code_intel_lint_fast(ctx, "decls/entitydef/rp_empty.decl", empty_rp.c_str(), &dl) == 0 &&
+              find_diag_code(&dl, "CI_DECL_NULL_RENDERPARM") != nullptr &&
+              find_diag_code(&dl, "CI_DECL_RENDERPARM_VALUE") != nullptr,
+              "empty parm = \"\" and non-numeric Vec4 tuple both caught");
+        df_diag_list_free(&dl);
+
+        /* Autocomplete inside `renderParms = { | }`, `item[0] = { | }`, `parm = "|"`, and `value = "|"` */
+        const char *ac_container =
+            "{\n    class = \"idProp_Coop\";\n    edit = {\n        renderModelInfo = {\n            renderParms = {\n                \n            }\n        }\n    }\n}\n";
+        df_jval_t *c_cont = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ac.decl", ac_container, 6, 17, nullptr, 40));
+        CHECK(json_items_has_label(c_cont, "num") && json_items_has_label(c_cont, "item[0]") &&
+              !json_items_has_label(c_cont, "parm"),
+              "renderParms container completion offers num & item[0] without leaking inner parm field");
+        df_json_free(c_cont);
+
+        const char *ac_item =
+            "{\n    class = \"idProp_Coop\";\n    edit = {\n        renderModelInfo = {\n            renderParms = {\n                item[0] = {\n                    \n                }\n            }\n        }\n    }\n}\n";
+        df_jval_t *c_item = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ac.decl", ac_item, 7, 21, nullptr, 40));
+        CHECK(json_items_has_label(c_item, "parm") && json_items_has_label(c_item, "value"),
+              "unwrapped item[0] completion offers idRenderParm fields parm and value");
+        df_json_free(c_item);
+
+        const char *ac_parm =
+            "{\n    class = \"idProp_Coop\";\n    edit = {\n        renderModelInfo = {\n            renderParms = {\n                item[0] = {\n                    parm = \"virt\"\n                }\n            }\n        }\n    }\n}\n";
+        df_jval_t *c_parm = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ac.decl", ac_parm, 7, 33, nullptr, 40));
+        CHECK(json_items_has_label(c_parm, "virtualmapping"),
+              "parm = \"virt|\" autocompletes virtualmapping from renderParms catalog");
+        df_json_free(c_parm);
+
+        const char *ac_val =
+            "{\n    class = \"idProp_Coop\";\n    edit = {\n        renderModelInfo = {\n            renderParms = {\n                item[0] = {\n                    parm = \"color2\";\n                    value = \"\"\n                }\n            }\n        }\n    }\n}\n";
+        df_jval_t *c_val = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ac.decl", ac_val, 8, 30, nullptr, 40));
+        CHECK(json_items_has_label(c_val, "{ 1, 1, 1, 1 }") && json_items_has_label(c_val, "{ 0, 0, 0, 0 }"),
+              "value = \"|\" autocompletes Vec4 tuple defaults for sibling parm = \"color2\"");
+        df_json_free(c_val);
+
+        df_jval_t *hov_p = parse_and_free(df_code_intel_hover_json(ctx, "decls/entitydef/ac.decl", ac_val, 7, 23));
+        CHECK(hov_p && std::strstr(df_json_str(hov_p, "title", ""), "idRenderParm::parm") != nullptr,
+              "hover on parm inside item[0] resolves idRenderParm::parm");
+        df_json_free(hov_p);
+    }
+
+    /* 4. Skeleton Joint Cross-Checking (`Lefttupleg` -> `LeftUpLeg`, static `.lwo`) & Non-Editable RTTI Flag (`allowSounds`) */
+    {
+        write_text_file(mod_dir + "\\meshes\\characters\\biped_test.md6rig",
+            "{\n"
+            "  \"joints\": [\"origin\", \"Hips\", \"LeftUpLeg\", \"LeftLeg\", \"RightUpLeg\", \"Head\"]\n"
+            "}\n");
+        df_code_intel_notify_file_changed(ctx, "meshes/characters/biped_test.md6rig");
+
+        const std::string bad_joint_and_flag =
+            "{\n"
+            "    class = \"idAI2\";\n"
+            "    edit = {\n"
+            "        renderModelInfo = {\n"
+            "            model = \"meshes/characters/biped_test.md6rig\";\n"
+            "        }\n"
+            "        bindInfo = {\n"
+            "            bindParent = \"anchor_ent\";\n"
+            "            bindToJoint = \"Lefttupleg\";\n"
+            "        }\n"
+            "        actorConstants = {\n"
+            "            aimPointJoints = {\n"
+            "                num = 1;\n"
+            "                item[0] = {\n"
+            "                    name = \"Lefttupleg\";\n"
+            "                }\n"
+            "            }\n"
+            "        }\n"
+            "        actorEditable = {\n"
+            "            radiusDamageJoints = {\n"
+            "                num = 1;\n"
+            "                item[0] = \"Lefttupleg\";\n"
+            "            }\n"
+            "        }\n"
+            "        flags = {\n"
+            "            allowSounds = false;\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_t dl;
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "decls/entitydef/joint_flag.decl", bad_joint_and_flag.c_str(), &dl);
+
+        int joint_warns = 0;
+        const df_diag_t *first_joint_diag = nullptr;
+        for (size_t i = 0; i < dl.count; i++) {
+            if (dl.items[i].code && std::strcmp(dl.items[i].code, "CI_DECL_UNKNOWN_JOINT") == 0) {
+                joint_warns++;
+                if (!first_joint_diag) first_joint_diag = &dl.items[i];
+            }
+        }
+        CHECK(joint_warns == 3 && first_joint_diag != nullptr &&
+              std::strstr(first_joint_diag->message, "LeftUpLeg") != nullptr,
+              "caught Lefttupleg -> LeftUpLeg on bindToJoint, aimPointJoints.item[0].name, and radiusDamageJoints.item[0]");
+
+        const df_diag_t *d_flag = find_diag_code(&dl, "CI_DECL_NON_EDITABLE_FLAG");
+        CHECK(d_flag != nullptr && d_flag->severity == DF_SEV_WARNING &&
+              std::strstr(d_flag->message, "Flag 'allowSounds' on idEntity::entityFlags_t is not marked __edit/__def and is ignored with a console warning on spawn.") != nullptr,
+              "caught non-editable idEntity::entityFlags_t allowSounds warning");
+
+        std::string fixed_jf = apply_diag_fix("decls/entitydef/joint_flag.decl", bad_joint_and_flag, first_joint_diag);
+        CHECK(fixed_jf.find("bindToJoint = \"LeftUpLeg\";") != std::string::npos,
+              "CI_DECL_UNKNOWN_JOINT quick-fix repairs Lefttupleg -> LeftUpLeg");
+        std::string fixed_jf2 = apply_diag_fix("decls/entitydef/joint_flag.decl", fixed_jf, d_flag);
+        CHECK(fixed_jf2.find("allowSounds") == std::string::npos,
+              "CI_DECL_NON_EDITABLE_FLAG quick-fix removes non-editable allowSounds line");
+        df_diag_list_free(&dl);
+
+        /* Static `.lwo` mesh (0 joints) check */
+        const char *static_lwo_joint =
+            "{\n"
+            "    inherit = \"snapmaps/volume/blocking\";\n"
+            "    edit = {\n"
+            "        bindInfo = {\n"
+            "            bindParent = \"vol_parent\";\n"
+            "            bindToJoint = \"LeftUpLeg\";\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        df_diag_list_init(&dl);
+        df_code_intel_lint_fast(ctx, "decls/entitydef/static_joint.decl", static_lwo_joint, &dl);
+        const df_diag_t *d_static = find_diag_code(&dl, "CI_DECL_STATIC_MODEL_JOINT");
+        CHECK(d_static != nullptr && d_static->severity == DF_SEV_WARNING,
+              "joint binding on static .lwo model emits CI_DECL_STATIC_MODEL_JOINT warning");
+        df_diag_list_free(&dl);
+
+        /* Joint autocomplete on `bindToJoint = "|"` */
+        const char *ac_joint =
+            "{\n    class = \"idProp_Coop\";\n    edit = {\n        renderModelInfo = { model = \"meshes/characters/biped_test.md6rig\"; }\n        bindInfo = { bindToJoint = \"Left\" }\n    }\n}\n";
+        df_jval_t *c_jt = parse_and_free(df_code_intel_complete_json(ctx, "decls/entitydef/ac_jt.decl", ac_joint, 5, 41, nullptr, 40));
+        CHECK(json_items_has_label(c_jt, "LeftUpLeg"),
+              "bindToJoint = \"Left|\" autocompletes LeftUpLeg from active rig");
+        df_json_free(c_jt);
+    }
+}
+
 int main()
 {
     char tmp_base[MAX_PATH] = {0};
@@ -1180,6 +1659,7 @@ int main()
     test_completions_sig_hover_and_perf(ctx);
     test_navigation_linter_and_quick_fixes(ctx);
     test_pillars_decl_formats_binaries_and_crossfile(ctx, mod_dir);
+    test_kz58vk7g_semantic_decl_intelligence(ctx, mod_dir);
 
     df_code_intel_shutdown(ctx);
     df_diag_list_free(&diags);

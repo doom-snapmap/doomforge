@@ -74,6 +74,14 @@ struct CiStructFieldView {
     bool is_array = false;
 };
 
+struct CiListElemInfo {
+    bool is_list = false;
+    bool is_dynamic_idlist = false;
+    uint8_t elem_kind = CI_FK_OTHER;
+    int16_t target_id = -1;     /* struct_id for STRUCT/VEC, enum_id for ENUM, decl_type_id for REF */
+    std::string elem_type_name;
+};
+
 struct CiDeclType {
     std::string key;            /* lowercase folder / decl key */
     std::string canon;          /* canonical engine decl type spelling */
@@ -268,6 +276,8 @@ struct GlobalSchema {
     std::unordered_map<std::string, size_t> custom_grammar_by_name;
     std::vector<CiRenderParm> render_parms;
     std::unordered_map<std::string, size_t> render_parm_by_low;
+    std::unordered_map<std::string, CiListElemInfo> list_elem_by_type;
+    std::unordered_map<std::string, int> stock_base_list_counts;
 
     /* 47+ Rule-46, Graphics SDK & Phase 8 Frontier archetypes + 12 enemy standins + 287 SuperScript classes */
     std::vector<CiArchetype> archetypes;
@@ -327,6 +337,8 @@ bool rtti_struct_is_entity(int struct_id);
 bool rtti_struct_is_decl(int struct_id);
 void rtti_collect_struct_fields(int struct_id, std::vector<CiStructFieldView> &out_fields);
 bool rtti_lookup_struct_field(int struct_id, const std::string &field_name, CiStructFieldView &out_field);
+bool rtti_resolve_list_element(const CiStructFieldView &fv, CiListElemInfo &out_elem);
+bool ci_is_non_editable_entity_flag(const std::string &field_name, const char **out_canon = nullptr);
 const char *rtti_enum_name(int enum_id);
 void rtti_collect_enum_values(int enum_id, std::vector<const char *> &out_vals);
 bool rtti_enum_has_value(int enum_id, const std::string &val);
@@ -424,9 +436,14 @@ struct df_code_intel_ctx_s {
     std::vector<dfci::CiLangStringEntry> mod_strings;
     std::unordered_map<std::string, size_t> mod_string_by_low;
 
-    /* Workspace entityDef class / inherit index for multi-hop inherit -> C++ RTTI struct rollup */
+    /* Workspace entityDef class / inherit / model index & workspace renderParm decls */
     std::unordered_map<std::string, std::string> mod_entity_class_by_id;
     std::unordered_map<std::string, std::string> mod_entity_inherit_by_id;
+    std::unordered_map<std::string, std::string> mod_entity_model_by_id;
+    std::unordered_map<std::string, dfci::CiRenderParm> mod_render_parms;
+    mutable std::unordered_map<std::string, dfci::CiRenderParm> stock_render_parm_cache;
+    mutable std::unordered_set<std::string> stock_render_parm_miss;
+    mutable std::unordered_map<std::string, int> inherited_list_count_cache;
 };
 
 namespace dfci {
@@ -451,6 +468,20 @@ const char *ci_native_decl_type_for_ext(const std::string &ext_low);
 int ci_resolve_inherited_entity_struct(const df_code_intel_ctx_t *ctx_opt,
                                        const std::string &inherit_path,
                                        int depth = 0);
+int ci_resolve_inherited_list_base_num(const df_code_intel_ctx_t *ctx_opt,
+                                       const std::string &decl_type_key,
+                                       const std::string &inherit_path,
+                                       const std::string &edit_dot_path_low,
+                                       int depth = 0);
+std::string ci_resolve_inherited_entity_model(const df_code_intel_ctx_t *ctx_opt,
+                                              const std::string &inherit_path,
+                                              int depth = 0);
+bool ci_lookup_render_parm(const df_code_intel_ctx_t *ctx_opt,
+                           const std::string &parm_name,
+                           CiRenderParm &out_rp);
+std::string ci_suggest_render_parm(const df_code_intel_ctx_t *ctx_opt,
+                                   const std::string &bad_name,
+                                   int max_dist = 4);
 bool ci_is_known_stock_or_mod_asset(const df_code_intel_ctx_t *ctx_opt,
                                     const std::string &asset_ref,
                                     std::string *out_nearest_mod = nullptr);

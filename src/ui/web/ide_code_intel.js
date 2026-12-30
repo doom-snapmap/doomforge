@@ -119,6 +119,70 @@ window.DoomforgeCodeIntel = (function () {
   var ARCHETYPES = [];
   var ARCHETYPE_MAP = Object.create(null);
 
+  var RENDER_PARMS = [
+    { name: 'color', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'color2', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'virtualmapping', kind: 'Vec4', defVal: '{ 0, 0, 0, 0 }' },
+    { name: 'usevirtualmapping', kind: 'Vec4', defVal: '{ 1, 0, 0, 0 }' },
+    { name: 'ramp1', kind: 'Vec4', defVal: '{ 0, 1, 0, 0 }' },
+    { name: 'ramp2', kind: 'Vec4', defVal: '{ 0, 1, 0, 0 }' },
+    { name: 'bloommaskscale', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'bloomcolor', kind: 'Vec4', defVal: '{ 1.0, 1.0, 1.0, 1.0 }' },
+    { name: 'emissive', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'custompatternalbedo0', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'custompatternalbedo1', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'custompattern2albedo0', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'custombloomalbedo', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'customprimaryalbedo', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'customsecondaryalbedo', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'tiling', kind: 'Vec4', defVal: '{ 1, 1, 0, 0 }' },
+    { name: 'uvscale', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'uvoffset', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'alphascale', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'alphatest', kind: 'Vec4', defVal: '{ 1, 1, 1, 1 }' },
+    { name: 'albedomap', kind: 'Tex2D', defVal: 'textures/system/constant_color/white' },
+    { name: 'normalmap', kind: 'Tex2D', defVal: 'textures/system/constant_color/white' },
+    { name: 'specularmap', kind: 'Tex2D', defVal: 'textures/system/constant_color/white' },
+    { name: 'smoothnessmap', kind: 'Tex2D', defVal: 'textures/system/constant_color/white' }
+  ];
+  var RENDER_PARM_MAP = Object.create(null);
+  (function initDefaultRenderParmMap() {
+    for (var i = 0; i < RENDER_PARMS.length; i++) {
+      RENDER_PARM_MAP[RENDER_PARMS[i].name.toLowerCase()] = RENDER_PARMS[i];
+    }
+  })();
+
+  function hydrateRenderParms(rawList) {
+    if (!Array.isArray(rawList) || !rawList.length) return;
+    RENDER_PARMS.length = 0;
+    RENDER_PARM_MAP = Object.create(null);
+    for (var i = 0; i < rawList.length; i++) {
+      var rp = rawList[i];
+      if (!rp || !rp.name) continue;
+      var entry = {
+        name: String(rp.name),
+        kind: String(rp.kind || 'Vec4'),
+        defVal: String(rp.defVal != null ? rp.defVal : '{ 0, 0, 0, 0 }')
+      };
+      var low = entry.name.toLowerCase();
+      if (!RENDER_PARM_MAP[low]) {
+        RENDER_PARM_MAP[low] = entry;
+        RENDER_PARMS.push(entry);
+      }
+    }
+  }
+
+  function isPlayCrashDiag(d) {
+    if (!d) return false;
+    var c = String(d.code || '');
+    if (c === 'CI_DECL_LIST_SPARSE_HOLE' || c === 'CI_DECL_NULL_RENDERPARM') return true;
+    return /^Play crash:/i.test(String(d.message || ''));
+  }
+
+  function stripPlayCrashPrefix(msg) {
+    return String(msg || '').replace(/^Play crash:\s*/i, '');
+  }
+
   function hydrateArchetypes(rawList) {
     ARCHETYPES.length = 0;
     ARCHETYPE_MAP = Object.create(null);
@@ -2624,7 +2688,9 @@ window.DoomforgeCodeIntel = (function () {
       var baseKeys = [
         'type', 'name', 'inherit', 'class', 'edit', 'standin', 'toybox', 'icon', 'script',
         'description', 'model', 'mesh', 'skeleton', 'material', 'collision', 'scale', 'health',
-        'renderParms', 'renderProg', 'stageprogram', 'alphatest', 'twosided', 'color2', 'baseglow',
+        'renderParms', 'renderModels', 'parm', 'value', 'renderProg', 'stageprogram', 'alphatest',
+        'twosided', 'color2', 'baseglow', 'bindInfo', 'bindParent', 'bindToJoint', 'bindToTag',
+        'flags', 'actorConstants', 'actorEditable', 'aimPointJoints', 'radiusDamageJoints',
         'expandInheritance', 'poolCount', 'poolGranularity', 'networkReplicated', 'disableAIPooling',
         'renderModelInfo', 'clipModelInfo', 'monsterType', 'num', 'events', 'duration', 'bounds',
         'renderMemoryKB', 'collisionMemoryKB'
@@ -2819,6 +2885,44 @@ window.DoomforgeCodeIntel = (function () {
             }
           }
 
+          /* Client-side instant `parm = "..."` check inside renderParms item blocks */
+          var pm = noCmt.match(/\bparm\s*=\s*"([^"]*)"/);
+          if (pm) {
+            var pVal = pm[1].trim();
+            var pLowVal = pVal.toLowerCase();
+            if (!pVal || (RENDER_PARMS.length >= 200 && !RENDER_PARM_MAP[pLowVal])) {
+              var qIdx = dline.indexOf('"' + pm[1] + '"');
+              var pStart1 = qIdx >= 0 ? qIdx + 2 : 1;
+              var pEnd1 = qIdx >= 0 ? qIdx + 2 + pm[1].length : (dline.length + 1);
+              var bestParm = !pVal ? 'color2' : '';
+              if (pVal) {
+                var bestPD = 3;
+                for (var rpi = 0; rpi < RENDER_PARMS.length; rpi++) {
+                  var pd = levenshtein(pLowVal, RENDER_PARMS[rpi].name.toLowerCase());
+                  if (pd < bestPD) { bestPD = pd; bestParm = RENDER_PARMS[rpi].name; }
+                }
+              }
+              diags.push({
+                severity: 'error',
+                code: 'CI_DECL_NULL_RENDERPARM',
+                line: dl + 1,
+                startCol: pStart1,
+                endCol: pEnd1,
+                message: 'Play crash: empty or unknown renderParm \'' + pVal + '\' resolves to NULL and crashes idDeclRenderParm::ParseValue on Play' +
+                  (bestParm ? '; did you mean \'' + bestParm + '\'?' : '.'),
+                hasFix: !!bestParm,
+                fix: bestParm ? {
+                  kind: 'replace_range',
+                  line: dl + 1,
+                  startCol: pStart1,
+                  endCol: pEnd1,
+                  replacement: bestParm,
+                  summary: 'Use renderParm \'' + bestParm + '\''
+                } : null
+              });
+            }
+          }
+
           /* Brace & quote balance check */
           var inQ = false;
           for (var c = 0; c < noCmt.length; c++) {
@@ -2859,6 +2963,7 @@ window.DoomforgeCodeIntel = (function () {
     function rebuildMergedDiagnostics() {
       var merged = [];
       var seen = Object.create(null);
+      var authoritativeLineCode = Object.create(null);
       function addList(arr, source) {
         if (!Array.isArray(arr)) return;
         for (var i = 0; i < arr.length; i++) {
@@ -2868,13 +2973,19 @@ window.DoomforgeCodeIntel = (function () {
             var cur = S.relPath.toLowerCase();
             if (df !== cur) continue;
           }
-          var key = (d.line || 1) + '|' + (d.code || '') + '|' + (d.message || '');
+          var lnNum = d.line || 1;
+          var codeStr = d.code || '';
+          var lcKey = lnNum + '|' + codeStr;
+          if (source === 'client' && codeStr && authoritativeLineCode[lcKey]) continue;
+          var key = lcKey + '|' + (d.message || '');
           if (seen[key]) continue;
           seen[key] = true;
+          if (source !== 'client' && codeStr) authoritativeLineCode[lcKey] = true;
           merged.push({
             severity: d.severity || 'warning',
-            code: d.code || '',
-            line: d.line || 1,
+            code: codeStr,
+            layer: d.layer || 2,
+            line: lnNum,
             startCol: d.startCol,
             endCol: d.endCol,
             message: d.message || '',
@@ -2889,6 +3000,7 @@ window.DoomforgeCodeIntel = (function () {
       addList(S.fastDiags, 'client');
       S.mergedDiags = merged;
       renderVirtualViewport(true);
+      if (host.onDiagnosticsChange) host.onDiagnosticsChange(merged);
     }
 
     function scheduleFastLint() {
@@ -2983,6 +3095,48 @@ window.DoomforgeCodeIntel = (function () {
       return inHook;
     }
 
+    function inspectDeclRenderParmsScope(line0, col0) {
+      var stack = [];
+      var lastKey = '';
+      var startL = Math.max(0, line0 - 200);
+      for (var li = startL; li <= line0; li++) {
+        var seg = (li === line0) ? (S.lines[li] || '').slice(0, col0) : (S.lines[li] || '');
+        var noCmt = seg.replace(/\/\/.*$/, '');
+        var inQ = false;
+        for (var ci = 0; ci < noCmt.length; ci++) {
+          var cc = noCmt.charCodeAt(ci);
+          if (cc === 34 && (ci === 0 || noCmt.charCodeAt(ci - 1) !== 92)) { inQ = !inQ; continue; }
+          if (inQ) continue;
+          if (isIdentStart(cc)) {
+            var je = ci + 1;
+            while (je < noCmt.length && (isIdentChar(noCmt.charCodeAt(je)) || noCmt.charCodeAt(je) === 91 || noCmt.charCodeAt(je) === 93)) je++;
+            if (!lastKey) lastKey = noCmt.slice(ci, je);
+            ci = je - 1;
+          } else if (cc === 59) {
+            lastKey = '';
+          } else if (cc === 123) {
+            stack.push(lastKey);
+            lastKey = '';
+          } else if (cc === 125) {
+            if (stack.length) stack.pop();
+            lastKey = '';
+          }
+        }
+      }
+      var top = stack.length ? stack[stack.length - 1] : '';
+      var parent = stack.length >= 2 ? stack[stack.length - 2] : '';
+      var inRpContainer = /^renderParms$/i.test(top);
+      var inRpItem = /^renderParms$/i.test(parent) && /^item\[/i.test(top);
+      var sibParm = '';
+      if (inRpItem) {
+        for (var s = Math.max(0, line0 - 6); s <= Math.min(S.lines.length - 1, line0 + 6); s++) {
+          var pm = (S.lines[s] || '').match(/\bparm\s*=\s*"([^"]+)"/);
+          if (pm) { sibParm = pm[1].trim(); break; }
+        }
+      }
+      return { inContainer: inRpContainer, inItem: inRpItem, siblingParm: sibParm };
+    }
+
     function buildClientCompletions(line0, col0) {
       var ln = S.lines[line0] || '';
       var before = ln.slice(0, col0);
@@ -2990,6 +3144,7 @@ window.DoomforgeCodeIntel = (function () {
       var st = host.getState ? host.getState() : {};
       var modFiles = st.files || [];
       var stockList = (st.stockItems && st.stockItems.length) ? st.stockItems : STOCK_ASSET_FALLBACKS;
+      var rpScope = (S.lang === 'decl') ? inspectDeclRenderParmsScope(line0, col0) : null;
 
       /* Check if cursor is inside a quoted string `"<prefix>` */
       var quoteCount = 0;
@@ -3003,6 +3158,68 @@ window.DoomforgeCodeIntel = (function () {
       if ((quoteCount & 1) === 1 && lastQuoteIdx >= 0) {
         var strPrefix = before.slice(lastQuoteIdx + 1);
         var beforeQuote = before.slice(0, lastQuoteIdx).trim();
+
+        /* Decl `renderParms { item[k] { parm = "|"; value = "|"; } }` instant client completions */
+        if (S.lang === 'decl' && rpScope && rpScope.inItem) {
+          if (/\bparm\s*=\s*$/i.test(beforeQuote)) {
+            for (var rpi = 0; rpi < RENDER_PARMS.length; rpi++) {
+              var rp = RENDER_PARMS[rpi];
+              items.push({
+                label: rp.name,
+                insertText: rp.name,
+                kind: 'property',
+                tone: 'teal',
+                icon: 'sliders',
+                detail: rp.kind + ' (default: ' + rp.defVal + ')',
+                badge: rp.kind,
+                doc: 'DOOM 2016 idDeclRenderParm (' + rp.kind + '), default: ' + rp.defVal
+              });
+            }
+            return {
+              prefix: strPrefix,
+              startCol0: lastQuoteIdx + 1,
+              endCol0: col0,
+              items: rankAndTrimItems(strPrefix, items, 40)
+            };
+          }
+          if (/\bvalue\s*=\s*$/i.test(beforeQuote)) {
+            var rpMeta = rpScope.siblingParm ? RENDER_PARM_MAP[rpScope.siblingParm.toLowerCase()] : null;
+            if (!rpMeta || rpMeta.kind === 'Vec4') {
+              var defTuple = (rpMeta && rpMeta.defVal && rpMeta.defVal.charAt(0) === '{') ? rpMeta.defVal : '{ 0, 0, 0, 0 }';
+              items.push({
+                label: defTuple, insertText: defTuple, kind: 'value', tone: 'teal', icon: 'braces',
+                detail: (rpMeta ? rpMeta.name : 'Vec4') + ' default', badge: 'Vec4',
+                doc: 'DOOM 2016 Vec4 renderParm tuple `{ x, y, z, w }`.'
+              });
+              if (defTuple !== '{ 0, 0, 0, 0 }') {
+                items.push({
+                  label: '{ 0, 0, 0, 0 }', insertText: '{ 0, 0, 0, 0 }', kind: 'value', tone: 'blue', icon: 'braces',
+                  detail: 'Vec4 zero tuple', badge: 'Vec4', doc: 'Zeroed 4-component Vec4 tuple.'
+                });
+              }
+              if (defTuple !== '{ 1, 1, 1, 1 }') {
+                items.push({
+                  label: '{ 1, 1, 1, 1 }', insertText: '{ 1, 1, 1, 1 }', kind: 'value', tone: 'blue', icon: 'braces',
+                  detail: 'Vec4 unit tuple', badge: 'Vec4', doc: 'Unit 4-component Vec4 tuple.'
+                });
+              }
+              if (rpMeta && rpMeta.kind === 'Vec4') {
+                return {
+                  prefix: strPrefix,
+                  startCol0: lastQuoteIdx + 1,
+                  endCol0: col0,
+                  items: rankAndTrimItems(strPrefix, items, 40)
+                };
+              }
+            } else if (rpMeta && rpMeta.defVal) {
+              items.push({
+                label: rpMeta.defVal, insertText: rpMeta.defVal, kind: 'asset', tone: 'teal', icon: 'image',
+                detail: rpMeta.name + ' default (' + rpMeta.kind + ')', badge: rpMeta.kind,
+                doc: 'Default resource for renderParm `' + rpMeta.name + '`.'
+              });
+            }
+          }
+        }
 
         /* Rig joint / socket / tag completion when key mentions joint, tag, submesh, or clip */
         if (/(joint|tag|socket|attach|submesh|bone)/i.test(beforeQuote)) {
@@ -3206,7 +3423,64 @@ window.DoomforgeCodeIntel = (function () {
           };
         }
 
-        /* 3. Active archetype & decl folder fields */
+        /* 3. Active renderParms list / item scope, archetype & decl folder fields */
+        if (rpScope && rpScope.inContainer) {
+          items.push({
+            label: 'num',
+            insertText: 'num = 1;',
+            kind: 'field',
+            tone: 'gold',
+            icon: 'sliders',
+            detail: 'int (idList count)',
+            badge: 'LIST',
+            doc: 'Total `item[0..num-1]` slots in `renderParms` (including inherited base slots).'
+          });
+          items.push({
+            label: 'item[0]',
+            insertText: 'item[0] = {\n    parm = "";\n    value = "{ 0, 0, 0, 0 }";\n}',
+            kind: 'block',
+            tone: 'gold',
+            icon: 'braces',
+            detail: 'idRenderParm (slot 0)',
+            badge: 'LIST',
+            doc: 'Indexed `idRenderParm` (`parm` + `value`) entry inside `renderParms`.'
+          });
+          return {
+            prefix: prefix,
+            startCol0: pStart,
+            endCol0: col0,
+            items: rankAndTrimItems(prefix, items, 40)
+          };
+        }
+        if (rpScope && rpScope.inItem) {
+          items.push({
+            label: 'parm',
+            insertText: 'parm = "";',
+            kind: 'field',
+            tone: 'teal',
+            icon: 'sliders',
+            detail: 'idDeclRenderParm*',
+            badge: 'idRenderParm',
+            doc: 'Shipped or mod `idDeclRenderParm` name (must be non-empty to avoid Play NULL dereference).'
+          });
+          items.push({
+            label: 'value',
+            insertText: 'value = "{ 0, 0, 0, 0 }";',
+            kind: 'field',
+            tone: 'blue',
+            icon: 'sliders',
+            detail: 'idStr (Vec4 / Tex)',
+            badge: 'idRenderParm',
+            doc: 'Shader parameter literal (`{ x, y, z, w }` tuple, scalar, or texture path).'
+          });
+          return {
+            prefix: prefix,
+            startCol0: pStart,
+            endCol0: col0,
+            items: rankAndTrimItems(prefix, items, 40)
+          };
+        }
+
         var fieldSet = inferActiveDeclFieldSet();
         Object.keys(fieldSet).forEach(function (fk) {
           var isArchKw = !!DECL_KEYWORDS[fk];
@@ -3666,8 +3940,12 @@ window.DoomforgeCodeIntel = (function () {
 
       var diagHtml = '';
       for (var i = 0; i < diags.length; i++) {
-        diagHtml += '<div class="ci-hover-diag' + (diags[i].severity === 'error' ? ' err' : '') + '">' +
-          esc(diags[i].message) + '</div>';
+        var crash = isPlayCrashDiag(diags[i]);
+        var dCls = 'ci-hover-diag' + (diags[i].severity === 'error' ? ' err' : '') + (crash ? ' play-crash' : '');
+        var msgTxt = crash ? stripPlayCrashPrefix(diags[i].message) : diags[i].message;
+        diagHtml += '<div class="' + dCls + '">' +
+          (crash ? '<span class="ci-crash-tag">Play crash</span>' : '') +
+          esc(msgTxt) + '</div>';
       }
 
       var actionsHtml = '';
@@ -5242,6 +5520,9 @@ window.DoomforgeCodeIntel = (function () {
           if (Array.isArray(S.bootstrapSchema.archetypes)) {
             hydrateArchetypes(S.bootstrapSchema.archetypes);
           }
+          if (Array.isArray(S.bootstrapSchema.renderParms)) {
+            hydrateRenderParms(S.bootstrapSchema.renderParms);
+          }
           if (typeof S.bootstrapSchema.superScriptClassCount === 'number') {
             S.superScriptClassCount = S.bootstrapSchema.superScriptClassCount;
           }
@@ -5536,10 +5817,32 @@ window.DoomforgeCodeIntel = (function () {
 
     bindEvents();
 
+    function applyDiagnosticFix(diag) {
+      if (!diag || !diag.hasFix) return false;
+      if (diag.verifyDiagIndex >= 0 && host.onApplyVerifyQuickFix) {
+        unfoldAll();
+        host.onApplyVerifyQuickFix(diag.verifyDiagIndex);
+        return true;
+      }
+      if (diag.fix) {
+        unfoldAll();
+        post({
+          cmd: 'codeIntelApplyFix',
+          relPath: S.relPath,
+          text: getCanonicalText(),
+          fixJson: JSON.stringify(diag.fix)
+        });
+        return true;
+      }
+      return false;
+    }
+
     return {
       setDocument: setDocument,
       getCanonicalText: getCanonicalText,
       getProjectedText: function () { return ta ? ta.value : S.projText; },
+      getMergedDiagnostics: function () { return S.mergedDiags ? S.mergedDiags.slice() : []; },
+      applyDiagnosticFix: applyDiagnosticFix,
       setVerifyDiagnostics: function (diags) {
         S.verifyDiags = Array.isArray(diags) ? diags : [];
         rebuildMergedDiagnostics();

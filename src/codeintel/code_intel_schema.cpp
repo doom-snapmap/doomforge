@@ -372,6 +372,246 @@ bool rtti_enum_has_value(int enum_id, const std::string &val)
     return false;
 }
 
+bool ci_is_non_editable_entity_flag(const std::string &field_name, const char **out_canon)
+{
+    static const char *const k_non_editable_flags[] = {
+        "allowSounds",
+        "selected",
+        "isDormant",
+        "spawnedFromConsole",
+        "usingJobsForThink",
+        "sortedForBatching"
+    };
+    for (const char *fl : k_non_editable_flags) {
+        if (_stricmp(field_name.c_str(), fl) == 0) {
+            if (out_canon) *out_canon = fl;
+            return true;
+        }
+    }
+    return false;
+}
+
+static CiListElemInfo build_list_elem_info_for_field(const GlobalSchema &gs,
+                                                     const char *raw_type_cstr,
+                                                     uint8_t field_kind,
+                                                     int16_t field_target_id,
+                                                     bool field_is_array)
+{
+    CiListElemInfo info;
+    std::string rt = ci_trim(raw_type_cstr ? raw_type_cstr : "");
+    if (rt.empty()) return info;
+
+    bool is_tmpl_list = (ci_starts_with(rt, "idList ") || ci_starts_with(rt, "idList<") ||
+                         ci_starts_with(rt, "idStaticList ") || ci_starts_with(rt, "idStaticList<") ||
+                         ci_starts_with(rt, "idGrowableList ") || ci_starts_with(rt, "idGrowableList<") ||
+                         ci_starts_with(rt, "idLazyStaticList ") || ci_starts_with(rt, "idLazyStaticList<"));
+    bool has_c_array = (!is_tmpl_list && rt.find('[') != std::string::npos);
+    if (!field_is_array && !is_tmpl_list && !has_c_array) return info;
+
+    info.is_list = true;
+    info.is_dynamic_idlist = is_tmpl_list;
+
+    bool was_truncated = ci_ends_with_ci(rt, "...");
+    std::string inner;
+    if (is_tmpl_list) {
+        size_t lt = rt.find('<');
+        if (lt != std::string::npos) {
+            int depth = 0;
+            size_t end_p = rt.size();
+            for (size_t i = lt + 1; i < rt.size(); i++) {
+                char c = rt[i];
+                if (c == '<') depth++;
+                else if (c == '>') {
+                    if (depth == 0) { end_p = i; break; }
+                    depth--;
+                } else if (c == ',' && depth == 0) {
+                    end_p = i;
+                    break;
+                }
+            }
+            inner = ci_trim(rt.substr(lt + 1, end_p - (lt + 1)));
+        }
+    } else if (has_c_array) {
+        size_t br = rt.find('[');
+        inner = ci_trim(rt.substr(0, br));
+    } else {
+        inner = rt;
+    }
+
+    if (ci_ends_with_ci(inner, "...")) {
+        was_truncated = true;
+        inner = ci_trim(inner.substr(0, inner.size() - 3));
+    }
+
+    bool had_ptr = false;
+    while (!inner.empty()) {
+        if (ci_starts_with(inner, "const ") || ci_starts_with(inner, "const\t")) {
+            inner = ci_trim(inner.substr(6));
+        } else if (ci_starts_with(inner, "struct ")) {
+            inner = ci_trim(inner.substr(7));
+        } else if (ci_starts_with(inner, "class ")) {
+            inner = ci_trim(inner.substr(6));
+        } else if (ci_starts_with(inner, "enum ")) {
+            inner = ci_trim(inner.substr(5));
+        } else if (inner.back() == '*' || inner.back() == '&') {
+            if (inner.back() == '*') had_ptr = true;
+            inner.pop_back();
+            inner = ci_trim(inner);
+        } else if (ci_ends_with_ci(inner, " const")) {
+            inner = ci_trim(inner.substr(0, inner.size() - 6));
+        } else {
+            break;
+        }
+    }
+
+    /* Collapse spaces around `::` */
+    std::string clean_inner;
+    clean_inner.reserve(inner.size());
+    for (size_t i = 0; i < inner.size(); i++) {
+        if (inner[i] == ' ' && (i + 2 < inner.size() && inner[i + 1] == ':' && inner[i + 2] == ':')) {
+            continue;
+        }
+        if (inner[i] == ' ' && i >= 2 && inner[i - 1] == ':' && inner[i - 2] == ':') {
+            continue;
+        }
+        clean_inner.push_back(inner[i]);
+    }
+    info.elem_type_name = clean_inner;
+
+    /* 1. Direct RTTI schema target_id when already populated */
+    if (field_target_id >= 0) {
+        info.elem_kind = field_kind;
+        info.target_id = field_target_id;
+        return info;
+    }
+
+    /* 2. Recover target_id & elem_kind from normalized C++ element type string */
+    std::string norm;
+    norm.reserve(clean_inner.size());
+    for (size_t i = 0; i < clean_inner.size(); i++) {
+        if (clean_inner[i] == ':' && i + 1 < clean_inner.size() && clean_inner[i + 1] == ':') {
+            norm.push_back('_');
+            i++;
+        } else {
+            norm.push_back(clean_inner[i]);
+        }
+    }
+    std::string low = ci_lower(norm);
+    if (low.empty()) {
+        info.elem_kind = field_kind;
+        return info;
+    }
+
+    if (low == "bool") {
+        info.elem_kind = CI_FK_BOOL;
+        return info;
+    }
+    if (low == "int" || low == "float" || low == "double" || low == "short" || low == "long" ||
+        low == "unsigned int" || low == "char" || low == "unsigned char" ||
+        ci_starts_with(low, "uint") || ci_starts_with(low, "int8") || ci_starts_with(low, "int16") ||
+        ci_starts_with(low, "int32") || ci_starts_with(low, "int64") || low == "idtypesafeTime") {
+        info.elem_kind = CI_FK_NUMBER;
+        return info;
+    }
+    if (low == "idstr" || low == "idatomicstring" || low == "idstrid" || low == "idgameeventstr") {
+        info.elem_kind = CI_FK_STRING;
+        return info;
+    }
+
+    /* Check pointer-to-decl (`const idDeclEntityDef *`, `idMaterial2 *`, `idSoundShader *`) */
+    if (had_ptr || ci_starts_with(low, "iddecl") || low == "idmaterial2" || low == "idmaterial" ||
+        low == "idsoundshader" || low == "idsoundevent") {
+        for (size_t di = 0; di < gs.decl_types.size(); di++) {
+            const CiDeclType &dt = gs.decl_types[di];
+            if (!dt.cpp_struct.empty() && ci_lower(dt.cpp_struct) == low) {
+                info.elem_kind = CI_FK_REF;
+                info.target_id = (int16_t)di;
+                return info;
+            }
+        }
+        if (low == "idmaterial2" || low == "idmaterial") {
+            auto dit = gs.decl_type_by_key.find("material");
+            if (dit != gs.decl_type_by_key.end()) {
+                info.elem_kind = CI_FK_REF;
+                info.target_id = (int16_t)dit->second;
+                return info;
+            }
+        }
+    }
+
+    auto sit = gs.struct_by_lower.find(low);
+    if (sit != gs.struct_by_lower.end()) {
+        if (had_ptr && rtti_struct_is_decl(sit->second)) {
+            info.elem_kind = CI_FK_REF;
+            info.target_id = -1;
+        } else {
+            info.elem_kind = (low == "idvec2" || low == "idvec3" || low == "idvec4" ||
+                              low == "idcolor" || low == "idangles") ? CI_FK_VEC : CI_FK_STRUCT;
+            info.target_id = (int16_t)sit->second;
+        }
+        return info;
+    }
+
+    auto eit = gs.enum_by_lower.find(low);
+    if (eit != gs.enum_by_lower.end()) {
+        info.elem_kind = CI_FK_ENUM;
+        info.target_id = (int16_t)eit->second;
+        return info;
+    }
+
+    /* Unique prefix recovery for 53-char `...`-truncated raw_type entries */
+    if (was_truncated && low.size() >= 10) {
+        int matched_sid = -1;
+        int sid_hits = 0;
+        for (const auto &kv : gs.struct_by_lower) {
+            if (ci_starts_with(kv.first, low)) {
+                matched_sid = kv.second;
+                if (++sid_hits > 1) break;
+            }
+        }
+        if (sid_hits == 1 && matched_sid >= 0) {
+            info.elem_kind = CI_FK_STRUCT;
+            info.target_id = (int16_t)matched_sid;
+            info.elem_type_name = rtti_struct_name(matched_sid);
+            return info;
+        }
+        int matched_eid = -1;
+        int eid_hits = 0;
+        for (const auto &kv : gs.enum_by_lower) {
+            if (ci_starts_with(kv.first, low)) {
+                matched_eid = kv.second;
+                if (++eid_hits > 1) break;
+            }
+        }
+        if (eid_hits == 1 && matched_eid >= 0) {
+            info.elem_kind = CI_FK_ENUM;
+            info.target_id = (int16_t)matched_eid;
+            info.elem_type_name = rtti_enum_name(matched_eid);
+            return info;
+        }
+    }
+
+    info.elem_kind = field_kind;
+    return info;
+}
+
+bool rtti_resolve_list_element(const CiStructFieldView &fv, CiListElemInfo &out_elem)
+{
+    out_elem = CiListElemInfo();
+    const GlobalSchema &gs = global_schema();
+    std::string key = std::string(fv.raw_type ? fv.raw_type : "") + "|" +
+                      std::to_string((int)fv.kind) + "|" +
+                      std::to_string((int)fv.target_id) + "|" +
+                      (fv.is_array ? "1" : "0");
+    auto it = gs.list_elem_by_type.find(key);
+    if (it != gs.list_elem_by_type.end()) {
+        out_elem = it->second;
+        return out_elem.is_list;
+    }
+    out_elem = build_list_elem_info_for_field(gs, fv.raw_type, fv.kind, fv.target_id, fv.is_array);
+    return out_elem.is_list;
+}
+
 /* =========================================================================
  * 12 Custom-Lexer Grammars & 46+ Rule-46/Graphics/Frontier Archetypes
  * ========================================================================= */
@@ -2459,8 +2699,8 @@ static void init_global_schema()
         gs->decl_alias_keys_low.insert(mk);
     }
 
-    /* 4. 250 renderParms & 12 custom-lexer grammars */
-    gs->render_parms.reserve(kNumRenderParms);
+    /* 4. Shipped DOOM 2016 renderParms (1,152+) & 12 custom-lexer grammars */
+    gs->render_parms.reserve(kNumRenderParms + DF_GEN_RENDER_PARM_COUNT + 48);
     for (int i = 0; i < kNumRenderParms; i++) {
         CiRenderParm rp;
         rp.name = k_ci_render_parms[i].name;
@@ -2469,7 +2709,108 @@ static void init_global_schema()
         gs->render_parm_by_low[ci_lower(rp.name)] = gs->render_parms.size();
         gs->render_parms.push_back(std::move(rp));
     }
+#ifdef DF_GEN_RENDER_PARM_COUNT
+    for (size_t i = 0; i < (size_t)DF_GEN_RENDER_PARM_COUNT; i++) {
+        const df_gen_render_parm_t &grp = DF_GEN_RENDER_PARMS[i];
+        if (!grp.name || !grp.name[0]) continue;
+        std::string low = ci_lower(grp.name);
+        if (!gs->render_parm_by_low.count(low)) {
+            CiRenderParm rp;
+            rp.name = grp.name;
+            rp.kind = grp.kind ? grp.kind : "Vec4";
+            rp.def_val = grp.def_val ? grp.def_val : "{ 0, 0, 0, 0 }";
+            gs->render_parm_by_low[low] = gs->render_parms.size();
+            gs->render_parms.push_back(std::move(rp));
+        }
+    }
+#endif
+    static const struct { const char *name; const char *kind; const char *def_val; } k_supp_render_parms[] = {
+        { "virtualmapping",       "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "usevirtualmapping",    "Vec4",  "{ 1, 0, 0, 0 }" },
+        { "ramp1",                "Vec4",  "{ 0, 1, 0, 0 }" },
+        { "ramp2",                "Vec4",  "{ 0, 1, 0, 0 }" },
+        { "rampmap",              "Tex2D", "textures/system/constant_color/white" },
+        { "custompattern2albedo0","Vec4",  "{ 1, 1, 1, 1 }" },
+        { "custompattern2albedo1","Vec4",  "{ 1, 1, 1, 1 }" },
+        { "customemissivealbedo", "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "custombloomcolor",     "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "powerup",              "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "invisibility",         "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "burnaway",             "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "dissolve",             "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "hologramparms",        "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "shieldcolor",          "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "outlinecolor",         "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "emissivecolor",        "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "emissivescale",        "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "tintcolor",            "Vec4",  "{ 1, 1, 1, 1 }" },
+        { "scrollspeed",          "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosA",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosB",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosC",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosD",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosE",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosF",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosG",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosH",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosI",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosJ",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosK",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosL",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosM",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosN",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosO",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosP",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosQ",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosR",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosS",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "wound3PosT",           "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "woundEllipsoidX",      "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "woundEllipsoidY",      "Vec4",  "{ 0, 0, 0, 0 }" },
+        { "woundEllipsoidZ",      "Vec4",  "{ 0, 0, 0, 0 }" }
+    };
+    for (const auto &srp : k_supp_render_parms) {
+        std::string low = ci_lower(srp.name);
+        if (!gs->render_parm_by_low.count(low)) {
+            CiRenderParm rp;
+            rp.name = srp.name;
+            rp.kind = srp.kind;
+            rp.def_val = srp.def_val;
+            gs->render_parm_by_low[low] = gs->render_parms.size();
+            gs->render_parms.push_back(std::move(rp));
+        }
+    }
     populate_custom_grammars(*gs);
+
+    /* 4B. Precompute unwrapped idList<T> / array element types across all 24,618 RTTI fields */
+    for (int i = 0; i < kNumFields; i++) {
+        const CiRawFieldRow &fr = k_ci_fields[i];
+        const char *rt = str_at(fr.type_id);
+        std::string key = std::string(rt) + "|" +
+                          std::to_string((int)fr.kind) + "|" +
+                          std::to_string((int)fr.target_id) + "|" +
+                          (fr.is_array ? "1" : "0");
+        if (gs->list_elem_by_type.count(key)) continue;
+        CiListElemInfo le = build_list_elem_info_for_field(*gs, rt, fr.kind, fr.target_id, fr.is_array != 0);
+        if (le.is_list) {
+            gs->list_elem_by_type.emplace(std::move(key), std::move(le));
+        }
+    }
+
+    /* 4C. Built-in SnapMap base idList counts (83+ offline stock parent entityDefs when archives are not mounted) */
+#ifdef DF_GEN_BASE_LIST_COUNT
+    for (size_t i = 0; i < (size_t)DF_GEN_BASE_LIST_COUNT; i++) {
+        const df_gen_base_list_t &gbl = DF_GEN_BASE_LISTS[i];
+        if (gbl.key && gbl.key[0] && gbl.num > 0) {
+            gs->stock_base_list_counts[gbl.key] = gbl.num;
+        }
+    }
+#endif
+    gs->stock_base_list_counts["entitydef|snapmaps/volume/blocking|rendermodelinfo.renderparms"] = 3;
+    gs->stock_base_list_counts["entitydef|snapmaps/volume/blocking|rendermodels"] = 3;
+    gs->stock_base_list_counts["entitydef|snapmaps/volume/blocking_player|rendermodelinfo.renderparms"] = 3;
+    gs->stock_base_list_counts["entitydef|snapmaps/volume/blocking_ai|rendermodelinfo.renderparms"] = 3;
+    gs->stock_base_list_counts["entitydef|snapmaps/volume/blocking_all|rendermodelinfo.renderparms"] = 3;
 
     /* 5. 46+ Rule-46 / Graphics SDK / Phase 8 Frontier archetypes */
     populate_archetypes(*gs);
@@ -3047,11 +3388,13 @@ static void index_mod_json_strings(const std::string &mod_dir, const std::string
 
 static void extract_decl_class_and_inherit_text(const std::string &txt,
                                                 std::string &out_cls,
-                                                std::string &out_inh)
+                                                std::string &out_inh,
+                                                std::string *out_model = nullptr)
 {
     out_cls.clear();
     out_inh.clear();
-    size_t cap = std::min<size_t>(txt.size(), 8192);
+    if (out_model) out_model->clear();
+    size_t cap = std::min<size_t>(txt.size(), 16384);
     size_t p = 0;
     std::string top_arch, standin, base_d;
     while (p < cap) {
@@ -3085,6 +3428,19 @@ static void extract_decl_class_and_inherit_text(const std::string &txt,
             } else if (base_d.empty() && ci_starts_with_ci(ln, "base") && ln.size() > 4 &&
                        (std::isspace((unsigned char)ln[4]) || ln[4] == '=')) {
                 base_d = pull_val(4);
+            } else if (out_model && out_model->empty()) {
+                for (const char *mk : { "model", "demon_model", "handsModelMD6", "thirdPersonMD6" }) {
+                    size_t kl = std::strlen(mk);
+                    if (ci_starts_with_ci(ln, mk) && ln.size() > kl &&
+                        (std::isspace((unsigned char)ln[kl]) || ln[kl] == '=' || ln[kl] == '"')) {
+                        std::string mv = pull_val(kl);
+                        if (!mv.empty() && mv != "box" && mv != "octahedron" && mv != "dodecahedron" &&
+                            mv != "cylinder" && mv != "cone" && mv != "bone") {
+                            *out_model = mv;
+                            break;
+                        }
+                    }
+                }
             }
         }
         if (e >= cap) break;
@@ -3108,25 +3464,430 @@ static void extract_decl_class_and_inherit_text(const std::string &txt,
     }
 }
 
+static CiRenderParm parse_render_parm_decl_text(const std::string &parm_name, const std::string &txt)
+{
+    CiRenderParm rp;
+    rp.name = parm_name;
+    rp.kind = "Vec4";
+    rp.def_val = "{ 0, 0, 0, 0 }";
+    if (txt.find("PT_TEXTURE_2D") != std::string::npos || txt.find("image2d") != std::string::npos ||
+        txt.find("_2d") != std::string::npos) {
+        rp.kind = "Tex2D";
+        rp.def_val = "textures/system/constant_color/white";
+    } else if (txt.find("PT_TEXTURE_CUBE") != std::string::npos || txt.find("cubemap") != std::string::npos) {
+        rp.kind = "TexCube";
+        rp.def_val = "textures/system/constant_color/black";
+    } else if (txt.find("PT_TEXTURE_3D") != std::string::npos || txt.find("image3d") != std::string::npos) {
+        rp.kind = "Tex3D";
+        rp.def_val = "textures/system/constant_color/black";
+    } else if (txt.find("PT_PROGRAM") != std::string::npos) {
+        rp.kind = "Prog";
+        rp.def_val = "skinvmtr";
+    }
+    return rp;
+}
+
 static void index_decl_entity_inheritance(const std::string &mod_dir, const std::string &rel_path,
                                           df_code_intel_ctx_t *ctx)
 {
     const CiDeclType *dt = resolve_decl_type_for_path(rel_path);
+    if (dt && dt->key == "renderparm") {
+        std::string txt;
+        if (!ci_read_file_text(ci_path_join(mod_dir, rel_path), txt)) return;
+        std::string stem = ci_strip_ext(ci_to_forward(rel_path));
+        if (ci_starts_with_ci(stem, "generated/")) stem.erase(0, 10);
+        if (ci_starts_with_ci(stem, "decls/renderparm/")) stem.erase(0, 17);
+        if (!stem.empty()) {
+            ctx->mod_render_parms[ci_lower(stem)] = parse_render_parm_decl_text(stem, txt);
+        }
+        return;
+    }
     if (dt && dt->key != "entitydef") return;
     std::string txt;
     if (!ci_read_file_text(ci_path_join(mod_dir, rel_path), txt)) return;
-    std::string cls, inh;
-    extract_decl_class_and_inherit_text(txt, cls, inh);
-    if (cls.empty() && inh.empty()) return;
+    std::string cls, inh, mdl;
+    extract_decl_class_and_inherit_text(txt, cls, inh, &mdl);
+    if (cls.empty() && inh.empty() && mdl.empty()) return;
 
     std::string stem = ci_lower(ci_strip_ext(ci_to_forward(rel_path)));
     std::vector<std::string> keys = { stem, ci_lower(ci_to_forward(rel_path)) };
     if (ci_starts_with(stem, "entities/")) keys.push_back(stem.substr(9));
     else if (ci_starts_with(stem, "decls/entitydef/")) keys.push_back(stem.substr(16));
+    else if (ci_starts_with(stem, "generated/decls/entitydef/")) keys.push_back(stem.substr(26));
     for (const std::string &k : keys) {
         if (!cls.empty()) ctx->mod_entity_class_by_id[k] = cls;
         if (!inh.empty()) ctx->mod_entity_inherit_by_id[k] = inh;
+        if (!mdl.empty()) ctx->mod_entity_model_by_id[k] = mdl;
     }
+}
+
+bool ci_lookup_render_parm(const df_code_intel_ctx_t *ctx_opt,
+                           const std::string &parm_name,
+                           CiRenderParm &out_rp)
+{
+    out_rp = CiRenderParm();
+    std::string clean = ci_trim(parm_name);
+    if (clean.empty()) return false;
+    std::string low = ci_lower(clean);
+
+    if (ctx_opt) {
+        auto mit = ctx_opt->mod_render_parms.find(low);
+        if (mit != ctx_opt->mod_render_parms.end()) {
+            out_rp = mit->second;
+            return true;
+        }
+    }
+
+    const GlobalSchema &gs = global_schema();
+    auto git = gs.render_parm_by_low.find(low);
+    if (git != gs.render_parm_by_low.end()) {
+        out_rp = gs.render_parms[git->second];
+        return true;
+    }
+
+    if (ctx_opt && ctx_opt->core && ctx_opt->core->initialized && ctx_opt->core->has_doom_install) {
+        auto cit = ctx_opt->stock_render_parm_cache.find(low);
+        if (cit != ctx_opt->stock_render_parm_cache.end()) {
+            out_rp = cit->second;
+            return true;
+        }
+        if (ctx_opt->stock_render_parm_miss.count(low)) return false;
+
+        std::string req = "generated/decls/renderparm/" + low + ".decl";
+        uint8_t *raw = nullptr;
+        size_t rlen = 0;
+        if (df_core_stock_read(ctx_opt->core, req.c_str(), &raw, &rlen) && raw && rlen > 0) {
+            std::string stxt(reinterpret_cast<const char *>(raw), rlen);
+            std::free(raw);
+            CiRenderParm parsed = parse_render_parm_decl_text(clean, stxt);
+            ctx_opt->stock_render_parm_cache[low] = parsed;
+            out_rp = std::move(parsed);
+            return true;
+        }
+        if (raw) std::free(raw);
+        ctx_opt->stock_render_parm_miss.insert(low);
+    }
+
+    return false;
+}
+
+std::string ci_suggest_render_parm(const df_code_intel_ctx_t *ctx_opt,
+                                   const std::string &bad_name,
+                                   int max_dist)
+{
+    std::string clean = ci_trim(bad_name);
+    if (clean.empty()) return "color2";
+    const GlobalSchema &gs = global_schema();
+    std::string best;
+    int best_d = max_dist + 1;
+    if (ctx_opt) {
+        for (const auto &kv : ctx_opt->mod_render_parms) {
+            int d = ci_levenshtein(clean, kv.second.name, max_dist);
+            if (d < best_d) { best_d = d; best = kv.second.name; }
+        }
+    }
+    for (const auto &rp : gs.render_parms) {
+        int d = ci_levenshtein(clean, rp.name, max_dist);
+        if (d < best_d) { best_d = d; best = rp.name; }
+    }
+    return best;
+}
+
+static void extract_decl_edit_list_info_text(const std::string &txt,
+                                             const std::string &want_dot_path_low,
+                                             bool &out_found_block,
+                                             bool &out_had_reset_bang,
+                                             int &out_num_declared,
+                                             int &out_max_item_plus_one,
+                                             std::string &out_parent_inherit)
+{
+    out_found_block = false;
+    out_had_reset_bang = false;
+    out_num_declared = -1;
+    out_max_item_plus_one = 0;
+    out_parent_inherit.clear();
+
+    std::string cls_unused;
+    extract_decl_class_and_inherit_text(txt, cls_unused, out_parent_inherit);
+
+    struct MiniFrame {
+        std::string key_low;
+        std::string dot_path;
+        bool in_edit = false;
+        bool is_target = false;
+    };
+    std::vector<MiniFrame> stack;
+    std::string cur_stmt;
+    bool in_q = false;
+    bool in_line_cmt = false;
+    bool in_blk_cmt = false;
+
+    auto split_stmt = [](const std::string &raw_st, std::string &out_key, std::string &out_rhs, bool &out_bang) {
+        out_key.clear();
+        out_rhs.clear();
+        out_bang = false;
+        std::string t = ci_trim(raw_st);
+        if (t.empty()) return;
+        size_t ke = 0;
+        if (std::isalpha((unsigned char)t[0]) || t[0] == '_') {
+            while (ke < t.size() && (std::isalnum((unsigned char)t[ke]) || t[ke] == '_' ||
+                                     t[ke] == '[' || t[ke] == ']')) {
+                ke++;
+            }
+            out_key = t.substr(0, ke);
+        }
+        std::string r = ci_trim(t.substr(ke));
+        if (!r.empty() && r[0] == '=') r = ci_trim(r.substr(1));
+        if (!r.empty() && r[0] == '!') {
+            out_bang = true;
+            r = ci_trim(r.substr(1));
+        }
+        out_rhs = r;
+    };
+
+    for (size_t i = 0; i < txt.size(); i++) {
+        char c = txt[i];
+        if (in_line_cmt) {
+            if (c == '\n') in_line_cmt = false;
+            continue;
+        }
+        if (in_blk_cmt) {
+            if (c == '*' && i + 1 < txt.size() && txt[i + 1] == '/') { in_blk_cmt = false; i++; }
+            continue;
+        }
+        if (in_q) {
+            cur_stmt.push_back(c);
+            if (c == '\\' && i + 1 < txt.size()) { cur_stmt.push_back(txt[++i]); continue; }
+            if (c == '"' || c == '\n') in_q = false;
+            continue;
+        }
+        if (c == '/' && i + 1 < txt.size() && txt[i + 1] == '/') { in_line_cmt = true; i++; continue; }
+        if (c == '/' && i + 1 < txt.size() && txt[i + 1] == '*') { in_blk_cmt = true; i++; continue; }
+        if (c == '"') { in_q = true; cur_stmt.push_back(c); continue; }
+
+        if (c == '{') {
+            std::string k, r;
+            bool bang = false;
+            split_stmt(cur_stmt, k, r, bang);
+            cur_stmt.clear();
+
+            std::string kl = ci_lower(k);
+            if (!stack.empty() && stack.back().is_target && ci_starts_with(kl, "item[")) {
+                size_t rb = kl.find(']', 5);
+                if (rb != std::string::npos) {
+                    int idx = std::atoi(kl.substr(5, rb - 5).c_str());
+                    if (idx >= 0 && idx + 1 > out_max_item_plus_one) out_max_item_plus_one = idx + 1;
+                }
+            }
+
+            MiniFrame mf;
+            mf.key_low = kl;
+            if (stack.empty()) {
+                mf.in_edit = false;
+            } else if (kl == "edit") {
+                mf.in_edit = true;
+                mf.dot_path.clear();
+            } else {
+                mf.in_edit = stack.back().in_edit || (stack.size() == 1 && !kl.empty());
+                if (mf.in_edit && !kl.empty()) {
+                    mf.dot_path = stack.back().dot_path.empty() ? kl : (stack.back().dot_path + "." + kl);
+                } else {
+                    mf.dot_path = stack.back().dot_path;
+                }
+            }
+            if (mf.in_edit && mf.dot_path == want_dot_path_low) {
+                mf.is_target = true;
+                out_found_block = true;
+                out_had_reset_bang = bang;
+            }
+            stack.push_back(std::move(mf));
+        } else if (c == '}') {
+            std::string k, r;
+            bool bang = false;
+            split_stmt(cur_stmt, k, r, bang);
+            cur_stmt.clear();
+            if (!stack.empty() && stack.back().is_target && !k.empty()) {
+                std::string kl = ci_lower(k);
+                if (kl == "num" && !r.empty()) {
+                    out_num_declared = std::max(0, std::atoi(r.c_str()));
+                } else if (ci_starts_with(kl, "item[")) {
+                    size_t rb = kl.find(']', 5);
+                    if (rb != std::string::npos) {
+                        int idx = std::atoi(kl.substr(5, rb - 5).c_str());
+                        if (idx >= 0 && idx + 1 > out_max_item_plus_one) out_max_item_plus_one = idx + 1;
+                    }
+                }
+            }
+            if (!stack.empty()) stack.pop_back();
+        } else if (c == ';') {
+            std::string k, r;
+            bool bang = false;
+            split_stmt(cur_stmt, k, r, bang);
+            cur_stmt.clear();
+            if (!stack.empty() && stack.back().is_target && !k.empty()) {
+                std::string kl = ci_lower(k);
+                if (kl == "num" && !r.empty()) {
+                    out_num_declared = std::max(0, std::atoi(r.c_str()));
+                } else if (ci_starts_with(kl, "item[")) {
+                    size_t rb = kl.find(']', 5);
+                    if (rb != std::string::npos) {
+                        int idx = std::atoi(kl.substr(5, rb - 5).c_str());
+                        if (idx >= 0 && idx + 1 > out_max_item_plus_one) out_max_item_plus_one = idx + 1;
+                    }
+                }
+            }
+        } else {
+            cur_stmt.push_back(c);
+        }
+    }
+}
+
+int ci_resolve_inherited_list_base_num(const df_code_intel_ctx_t *ctx_opt,
+                                       const std::string &decl_type_key,
+                                       const std::string &inherit_path,
+                                       const std::string &edit_dot_path_low,
+                                       int depth)
+{
+    if (depth > 8 || inherit_path.empty() || edit_dot_path_low.empty()) return 0;
+    const GlobalSchema &gs = global_schema();
+
+    std::string dtype = decl_type_key.empty() ? "entitydef" : ci_lower(decl_type_key);
+    std::string key = ci_lower(ci_to_forward(ci_trim(inherit_path)));
+    if (const CiEnemyStandinInfo *st = find_enemy_standin(key)) {
+        key = ci_lower(st->inherit_def);
+    }
+    if (ci_starts_with(key, "generated/")) key.erase(0, 10);
+    std::string dpfx = "decls/" + dtype + "/";
+    if (ci_starts_with(key, dpfx)) key.erase(0, dpfx.size());
+    else if (dtype == "entitydef" && ci_starts_with(key, "entities/")) key.erase(0, 9);
+    if (ci_ends_with_ci(key, ".decl") || ci_ends_with_ci(key, ".def")) key = ci_strip_ext(key);
+
+    std::string cache_key = dtype + "|" + key + "|" + edit_dot_path_low;
+    if (ctx_opt) {
+        auto cit = ctx_opt->inherited_list_count_cache.find(cache_key);
+        if (cit != ctx_opt->inherited_list_count_cache.end()) return cit->second;
+    }
+
+    std::string parent_txt;
+    bool have_txt = false;
+
+    /* 1. Probe workspace mod files */
+    if (ctx_opt && !ctx_opt->mod_dir.empty()) {
+        std::vector<std::string> cands = {
+            key + ".decl",
+            key + ".def",
+            "decls/" + dtype + "/" + key + ".decl",
+            "generated/decls/" + dtype + "/" + key + ".decl"
+        };
+        if (dtype == "entitydef") {
+            cands.push_back("entities/" + key + ".decl");
+            cands.push_back("entities/" + key + ".def");
+        } else if (dtype == "weapon") {
+            cands.push_back("weapons/" + key + ".decl");
+        }
+        for (const std::string &c : cands) {
+            auto fit = ctx_opt->mod_file_by_low.find(c);
+            if (fit != ctx_opt->mod_file_by_low.end()) {
+                if (ci_read_file_text(ci_path_join(ctx_opt->mod_dir, fit->second), parent_txt)) {
+                    have_txt = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    /* 2. Probe mounted stock DOOM 2016 archives */
+    if (!have_txt && ctx_opt && ctx_opt->core && ctx_opt->core->initialized && ctx_opt->core->has_doom_install) {
+        std::string req = "generated/decls/" + dtype + "/" + key + ".decl";
+        uint8_t *raw = nullptr;
+        size_t rlen = 0;
+        if (df_core_stock_read(ctx_opt->core, req.c_str(), &raw, &rlen) && raw && rlen > 0) {
+            parent_txt.assign(reinterpret_cast<const char *>(raw), rlen);
+            have_txt = true;
+        }
+        if (raw) std::free(raw);
+    }
+
+    int result = 0;
+    if (have_txt) {
+        bool found_blk = false;
+        bool had_bang = false;
+        int num_decl = -1;
+        int max_item_p1 = 0;
+        std::string parent_inh;
+        extract_decl_edit_list_info_text(parent_txt, edit_dot_path_low,
+                                         found_blk, had_bang, num_decl, max_item_p1, parent_inh);
+        int anc_num = 0;
+        if (!(found_blk && had_bang) && !parent_inh.empty() && ci_lower(parent_inh) != key) {
+            anc_num = ci_resolve_inherited_list_base_num(ctx_opt, dtype, parent_inh, edit_dot_path_low, depth + 1);
+        }
+        if (found_blk && num_decl >= 0) {
+            result = num_decl;
+        } else if (found_blk && max_item_p1 > anc_num) {
+            result = max_item_p1;
+        } else {
+            result = anc_num;
+        }
+    } else {
+        auto bit = gs.stock_base_list_counts.find(cache_key);
+        if (bit != gs.stock_base_list_counts.end()) result = bit->second;
+    }
+
+    if (ctx_opt) {
+        ctx_opt->inherited_list_count_cache[cache_key] = result;
+    }
+    return result;
+}
+
+std::string ci_resolve_inherited_entity_model(const df_code_intel_ctx_t *ctx_opt,
+                                              const std::string &inherit_path,
+                                              int depth)
+{
+    if (depth > 8 || inherit_path.empty()) return std::string();
+    std::string key = ci_lower(ci_to_forward(ci_trim(inherit_path)));
+    if (const CiEnemyStandinInfo *st = find_enemy_standin(key)) {
+        key = ci_lower(st->inherit_def);
+    }
+    if (ci_starts_with(key, "generated/")) key.erase(0, 10);
+    if (ci_starts_with(key, "decls/entitydef/")) key.erase(0, 16);
+    if (ci_starts_with(key, "entities/")) key.erase(0, 9);
+    if (ci_ends_with_ci(key, ".decl") || ci_ends_with_ci(key, ".def")) key = ci_strip_ext(key);
+
+    if (ctx_opt) {
+        auto mit = ctx_opt->mod_entity_model_by_id.find(key);
+        if (mit != ctx_opt->mod_entity_model_by_id.end() && !mit->second.empty()) {
+            return mit->second;
+        }
+        auto iit = ctx_opt->mod_entity_inherit_by_id.find(key);
+        if (iit != ctx_opt->mod_entity_inherit_by_id.end() && ci_lower(iit->second) != key) {
+            std::string sub = ci_resolve_inherited_entity_model(ctx_opt, iit->second, depth + 1);
+            if (!sub.empty()) return sub;
+        }
+    }
+
+    if (ctx_opt && ctx_opt->core && ctx_opt->core->initialized && ctx_opt->core->has_doom_install) {
+        std::string req = "generated/decls/entitydef/" + key + ".decl";
+        uint8_t *raw = nullptr;
+        size_t rlen = 0;
+        if (df_core_stock_read(ctx_opt->core, req.c_str(), &raw, &rlen) && raw && rlen > 0) {
+            std::string stxt(reinterpret_cast<const char *>(raw), rlen);
+            std::free(raw);
+            std::string cls, inh, mdl;
+            extract_decl_class_and_inherit_text(stxt, cls, inh, &mdl);
+            if (!mdl.empty()) return mdl;
+            if (!inh.empty() && ci_lower(inh) != key) {
+                return ci_resolve_inherited_entity_model(ctx_opt, inh, depth + 1);
+            }
+        } else if (raw) {
+            std::free(raw);
+        }
+    }
+
+    if (key == "snapmaps/volume/blocking" || key == "snapmaps/volume/blocking_player" ||
+        key == "snapmaps/volume/blocking_ai" || key == "snapmaps/volume/blocking_all") {
+        return "models/mapobjects/snapmaps/box_trigger.lwo";
+    }
+    return std::string();
 }
 
 int ci_resolve_inherited_entity_struct(const df_code_intel_ctx_t *ctx_opt,
@@ -3383,6 +4144,9 @@ static void rebuild_mod_workspace_locked(df_code_intel_ctx_t *ctx)
     ctx->mod_string_by_low.clear();
     ctx->mod_entity_class_by_id.clear();
     ctx->mod_entity_inherit_by_id.clear();
+    ctx->mod_entity_model_by_id.clear();
+    ctx->mod_render_parms.clear();
+    ctx->inherited_list_count_cache.clear();
 
     if (ctx->mod_dir.empty() || !df_cli_dir_exists(ctx->mod_dir.c_str())) return;
     scan_mod_tree_rec(ctx->mod_dir, ctx->mod_dir, std::string(), 0, ctx);
@@ -3501,6 +4265,7 @@ extern "C" int df_code_intel_notify_file_changed(df_code_intel_ctx_t *ctx, const
             } else if (dfci::ci_ends_with_ci(rel, ".lang") || _stricmp(rel.c_str(), "mod.json") == 0) {
                 dfci::rebuild_mod_workspace_locked(ctx);
             } else if (dfci::ci_is_decl_like_ext(dfci::ci_file_ext_low(rel))) {
+                ctx->inherited_list_count_cache.clear();
                 dfci::index_decl_entity_inheritance(ctx->mod_dir, rel, ctx);
             } else if (dfci::ci_ends_with_ci(rel, ".sourcemap.json")) {
                 ctx->sourcemaps.clear();

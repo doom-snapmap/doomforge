@@ -130,7 +130,8 @@ static void push_candidate(std::vector<CompItem> &items,
                            const std::string &realm,
                            const std::string &badge,
                            const std::string &tone,
-                           int priority_boost = 0)
+                           int priority_boost = 0,
+                           bool deprecated = false)
 {
     if (label.empty()) return;
     int sc = ci_fuzzy_score(label, query);
@@ -146,6 +147,7 @@ static void push_candidate(std::vector<CompItem> &items,
     it.realm = realm;
     it.badge = badge;
     it.tone = tone;
+    it.deprecated = deprecated;
     it.score = sc + priority_boost;
     items.push_back(std::move(it));
 }
@@ -219,8 +221,8 @@ static std::string pull_decl_line_scalar(const std::string &ln, size_t kl)
 
 static void scan_decl_header_metadata(const char *buf, size_t len, DeclContext &dc)
 {
-    /* Fast scan of top 8 KB for `type <arch>`, `class`, `inherit`, `standin`, `base`, and `model/mesh/skeleton` */
-    size_t cap = std::min<size_t>(len, 8192);
+    /* Fast scan of top 32 KB for `type <arch>`, `class`, `inherit`, `standin`, `base`, and `model/mesh/skeleton` */
+    size_t cap = std::min<size_t>(len, 32768);
     size_t p = 0;
     while (p < cap) {
         const char *nl = static_cast<const char *>(std::memchr(buf + p, '\n', cap - p));
@@ -277,13 +279,14 @@ static DeclContext parse_decl_context(const char *buffer_text, const CursorPos &
     /* Walk brace stack over bounded slice up to cursor */
     std::string slice = make_bounded_prefix_slice(buffer_text, cp.offset);
     std::string last_word;
+    bool line_fresh = true;
     bool in_str = false;
     bool in_line_cmt = false;
     bool in_blk_cmt = false;
     for (size_t i = 0; i < slice.size(); i++) {
         char c = slice[i];
         if (in_line_cmt) {
-            if (c == '\n') in_line_cmt = false;
+            if (c == '\n') { in_line_cmt = false; line_fresh = true; }
             continue;
         }
         if (in_blk_cmt) {
@@ -292,12 +295,12 @@ static DeclContext parse_decl_context(const char *buffer_text, const CursorPos &
         }
         if (in_str) {
             if (c == '\\' && i + 1 < slice.size()) { i++; continue; }
-            if (c == '"' || c == '\n') in_str = false;
+            if (c == '"' || c == '\n') { in_str = false; if (c == '\n') line_fresh = true; }
             continue;
         }
         if (c == '/' && i + 1 < slice.size() && slice[i + 1] == '/') { in_line_cmt = true; i++; continue; }
         if (c == '/' && i + 1 < slice.size() && slice[i + 1] == '*') { in_blk_cmt = true; i++; continue; }
-        if (c == '"') { in_str = true; continue; }
+        if (c == '"') { in_str = true; line_fresh = false; continue; }
         if (std::isalnum((unsigned char)c) || c == '_' || c == '[' || c == ']') {
             size_t j = i;
             while (j < slice.size() && (std::isalnum((unsigned char)slice[j]) || slice[j] == '_' ||
@@ -305,19 +308,27 @@ static DeclContext parse_decl_context(const char *buffer_text, const CursorPos &
                 j++;
             }
             std::string tok = slice.substr(i, j - i);
-            /* For `light muzzle {` or `mod burst {`, keep first block keyword on line if `last_word` not yet `{` */
-            if (last_word.empty()) last_word = tok;
+            /* Preserve Allman `renderParms =\n{` across `\n`, while replacing on a new statement line */
+            if (last_word.empty() || line_fresh) last_word = tok;
+            line_fresh = false;
             i = j - 1;
             continue;
         }
-        if (c == '\n' || c == ';') {
+        if (c == '\n') {
+            line_fresh = true;
+        } else if (c == ';') {
             last_word.clear();
+            line_fresh = true;
         } else if (c == '{') {
             dc.block_stack.push_back(last_word);
             last_word.clear();
+            line_fresh = true;
         } else if (c == '}') {
             if (!dc.block_stack.empty()) dc.block_stack.pop_back();
             last_word.clear();
+            line_fresh = true;
+        } else if (!std::isspace((unsigned char)c)) {
+            line_fresh = false;
         }
     }
 
@@ -374,12 +385,22 @@ static DeclContext parse_decl_context(const char *buffer_text, const CursorPos &
     return dc;
 }
 
-/* Walk nested C++ struct blocks from `root_struct_id` down `path_keys` (skipping root brace, `edit`,
- * and `item[N]`/`[N]` subscripts). Returns resolved struct_id, or -1 if unknown. */
-static int resolve_nested_rtti_struct(int root_struct_id, const std::vector<std::string> &block_stack)
+struct RttiScopeInfo {
+    int struct_id = -1;
+    bool in_list_container = false;
+    std::string list_field_name;
+    CiListElemInfo list_elem;
+};
+
+/* Walk nested C++ struct & idList<T> blocks from `root_struct_id` down `block_stack`,
+ * distinguishing list container blocks (`renderParms { num; item[k] }`) from unwrapped
+ * element blocks (`item[k] { parm; value }`). */
+static RttiScopeInfo resolve_nested_rtti_scope(int root_struct_id, const std::vector<std::string> &block_stack)
 {
-    int cur = root_struct_id;
-    if (cur < 0) return -1;
+    RttiScopeInfo scope;
+    scope.struct_id = root_struct_id;
+    if (root_struct_id < 0) return scope;
+
     size_t start_idx = 0;
     for (size_t i = 0; i < block_stack.size(); i++) {
         if (_stricmp(block_stack[i].c_str(), "edit") == 0) {
@@ -388,25 +409,128 @@ static int resolve_nested_rtti_struct(int root_struct_id, const std::vector<std:
     }
     for (size_t i = start_idx; i < block_stack.size(); i++) {
         const std::string &raw_seg = block_stack[i];
-        if (cur < 0) break;
-        if (raw_seg.empty() || _stricmp(raw_seg.c_str(), "edit") == 0) continue;
+        if (i == 0 && raw_seg.empty()) continue; /* outermost file `{` */
+        if (_stricmp(raw_seg.c_str(), "edit") == 0) continue;
+
         std::string seg = raw_seg;
         size_t br = seg.find('[');
         if (br != std::string::npos) seg = seg.substr(0, br);
+
+        if (scope.in_list_container) {
+            scope.in_list_container = false;
+            if (seg.empty() || _stricmp(seg.c_str(), "item") == 0) {
+                if ((scope.list_elem.elem_kind == CI_FK_STRUCT ||
+                     scope.list_elem.elem_kind == CI_FK_VEC) &&
+                    scope.list_elem.target_id >= 0) {
+                    scope.struct_id = scope.list_elem.target_id;
+                } else {
+                    scope.struct_id = -1;
+                }
+            } else {
+                scope.struct_id = -1;
+            }
+            continue;
+        }
+
+        if (scope.struct_id < 0) break;
         if (seg.empty() || _stricmp(seg.c_str(), "item") == 0) continue;
 
         CiStructFieldView fv;
-        if (rtti_lookup_struct_field(cur, seg, fv)) {
-            if ((fv.kind == CI_FK_STRUCT || fv.kind == CI_FK_VEC) && fv.target_id >= 0) {
-                cur = fv.target_id;
+        if (rtti_lookup_struct_field(scope.struct_id, seg, fv)) {
+            CiListElemInfo le;
+            if (rtti_resolve_list_element(fv, le) && le.is_dynamic_idlist) {
+                scope.in_list_container = true;
+                scope.list_field_name = fv.name;
+                scope.list_elem = std::move(le);
+                scope.struct_id = -1;
+            } else if ((fv.kind == CI_FK_STRUCT || fv.kind == CI_FK_VEC) && fv.target_id >= 0) {
+                scope.struct_id = fv.target_id;
+            } else if (le.is_list && (le.elem_kind == CI_FK_STRUCT || le.elem_kind == CI_FK_VEC) &&
+                       le.target_id >= 0) {
+                scope.struct_id = le.target_id;
             } else {
-                return -1;
+                scope.struct_id = -1;
+                break;
             }
         } else {
-            return -1;
+            scope.struct_id = -1;
+            break;
         }
     }
-    return cur;
+    return scope;
+}
+
+static int resolve_nested_rtti_struct(int root_struct_id, const std::vector<std::string> &block_stack)
+{
+    return resolve_nested_rtti_scope(root_struct_id, block_stack).struct_id;
+}
+
+/* Scan the enclosing `item[k] = { ... }` block around `cp.offset` for `parm = "<name>"` */
+static std::string find_sibling_renderparm_name(const char *buffer_text, const CursorPos &cp)
+{
+    if (!buffer_text) return std::string();
+    size_t len = std::strlen(buffer_text);
+    size_t cur = std::min(cp.offset, len);
+
+    /* Walk backwards up to 1 KB to find opening `{` of current item[k] block */
+    size_t back_limit = (cur > 1024) ? (cur - 1024) : 0;
+    int depth = 0;
+    size_t open_p = std::string::npos;
+    bool in_q = false;
+    for (size_t k = cur; k > back_limit; k--) {
+        char c = buffer_text[k - 1];
+        if (c == '"') { in_q = !in_q; continue; }
+        if (in_q) continue;
+        if (c == '}') depth++;
+        else if (c == '{') {
+            if (depth == 0) { open_p = k - 1; break; }
+            depth--;
+        }
+    }
+    if (open_p == std::string::npos) return std::string();
+
+    /* Walk forwards from `open_p + 1` up to matching `}` (bounded to 1 KB) */
+    size_t fwd_limit = std::min(len, open_p + 1024);
+    depth = 0;
+    in_q = false;
+    size_t close_p = fwd_limit;
+    for (size_t k = open_p + 1; k < fwd_limit; k++) {
+        char c = buffer_text[k];
+        if (in_q) {
+            if (c == '\\' && k + 1 < fwd_limit) { k++; continue; }
+            if (c == '"') in_q = false;
+            continue;
+        }
+        if (c == '"') { in_q = true; continue; }
+        if (c == '{') depth++;
+        else if (c == '}') {
+            if (depth == 0) { close_p = k; break; }
+            depth--;
+        }
+    }
+
+    std::string blk(buffer_text + open_p + 1, close_p - (open_p + 1));
+    size_t p = 0;
+    while ((p = blk.find("parm", p)) != std::string::npos) {
+        bool left_ok = (p == 0 || (!std::isalnum((unsigned char)blk[p - 1]) && blk[p - 1] != '_'));
+        size_t after = p + 4;
+        bool right_ok = (after < blk.size() && (std::isspace((unsigned char)blk[after]) || blk[after] == '='));
+        if (left_ok && right_ok) {
+            while (after < blk.size() && (blk[after] == ' ' || blk[after] == '\t')) after++;
+            if (after < blk.size() && blk[after] == '=') {
+                after++;
+                while (after < blk.size() && (blk[after] == ' ' || blk[after] == '\t')) after++;
+                if (after < blk.size() && blk[after] == '"') {
+                    size_t q2 = blk.find('"', after + 1);
+                    if (q2 != std::string::npos) {
+                        return ci_trim(blk.substr(after + 1, q2 - (after + 1)));
+                    }
+                }
+            }
+        }
+        p += 4;
+    }
+    return std::string();
 }
 
 static int resolve_root_rtti_struct_for_decl(const df_code_intel_ctx_t *ctx_opt,
@@ -491,7 +615,8 @@ static std::string find_fallback_mod_rig_path(const df_code_intel_ctx_t *ctx)
     if (!ctx) return std::string();
     std::shared_lock<std::shared_mutex> lk(ctx->mu);
     for (const std::string &f : ctx->mod_files) {
-        if (ci_ends_with_ci(f, ".md6.decl") || ci_ends_with_ci(f, ".md6def") || ci_ends_with_ci(f, ".bmd6skl")) {
+        if (ci_ends_with_ci(f, ".md6.decl") || ci_ends_with_ci(f, ".md6def") ||
+            ci_ends_with_ci(f, ".bmd6skl") || ci_ends_with_ci(f, ".md6rig")) {
             return f;
         }
     }
@@ -501,6 +626,7 @@ static std::string find_fallback_mod_rig_path(const df_code_intel_ctx_t *ctx)
 static bool is_rig_symbol_key(const std::string &key_low, std::string &out_category)
 {
     if (key_low == "joint" || key_low == "parentjoint" || key_low == "attachjoint" ||
+        key_low == "bindtojoint" || key_low == "bindtotag" ||
         key_low == "synccamerajoint" || key_low == "muzzlejoint" || key_low == "muzzle_tag" ||
         key_low == "camera_tag" || key_low == "muzzle" || key_low == "parent" ||
         key_low == "head_joint" || key_low == "attach" || key_low == "anchor1" ||
@@ -649,8 +775,21 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
 
     const CiDeclType *file_dt = nullptr;
     int root_struct_id = resolve_root_rtti_struct_for_decl(ctx, gs, rel_path, dc, &file_dt);
-    int active_struct_id = resolve_nested_rtti_struct(root_struct_id, dc.block_stack);
+    RttiScopeInfo rtti_scope = resolve_nested_rtti_scope(root_struct_id, dc.block_stack);
+    int active_struct_id = rtti_scope.struct_id;
     bool in_ss_block = is_in_superscript_block(dc.block_stack, key_low);
+
+    int id_render_parm_sid = -1;
+    int id_entity_flags_sid = -1;
+    int id_aim_point_joint_sid = -1;
+    {
+        auto it1 = gs.struct_by_lower.find("idrenderparm");
+        if (it1 != gs.struct_by_lower.end()) id_render_parm_sid = it1->second;
+        auto it2 = gs.struct_by_lower.find("identity_entityflags_t");
+        if (it2 != gs.struct_by_lower.end()) id_entity_flags_sid = it2->second;
+        auto it3 = gs.struct_by_lower.find("idactor_idactorconstant_aimpointjoint_t");
+        if (it3 != gs.struct_by_lower.end()) id_aim_point_joint_sid = it3->second;
+    }
 
     /* Case 1: `type <cursor>` at top level */
     if (key_low == "type" && dc.block_stack.size() <= 1) {
@@ -716,12 +855,114 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
             }
         }
 
+        /* `idRenderParm` (`renderParms { item[k] { parm = "|"; value = "|"; } }`) intelligence */
+        if (active_struct_id >= 0 && active_struct_id == id_render_parm_sid) {
+            if (key_low == "parm") {
+                if (ctx) {
+                    std::shared_lock<std::shared_mutex> lk(ctx->mu);
+                    for (const auto &kv : ctx->mod_render_parms) {
+                        const CiRenderParm &rp = kv.second;
+                        push_candidate(items, seen, dc.token_prefix, rp.name, rp.name, "property",
+                                       rp.kind + " (default: " + rp.def_val + ")",
+                                       "Mod idDeclRenderParm (" + rp.kind + "), default: " + rp.def_val,
+                                       "", "MOD " + rp.kind, "green", 230);
+                    }
+                }
+                for (const auto &rp : gs.render_parms) {
+                    push_candidate(items, seen, dc.token_prefix, rp.name, rp.name, "property",
+                                   rp.kind + " (default: " + rp.def_val + ")",
+                                   "DOOM 2016 idDeclRenderParm (" + rp.kind + "), default: " + rp.def_val,
+                                   "", rp.kind, "teal", 190);
+                }
+                return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+            }
+            if (key_low == "value") {
+                std::string sib_parm = find_sibling_renderparm_name(buffer_text, cp);
+                CiRenderParm rp;
+                bool have_rp = false;
+                if (!sib_parm.empty()) {
+                    std::shared_lock<std::shared_mutex> lk;
+                    if (ctx) lk = std::shared_lock<std::shared_mutex>(ctx->mu);
+                    have_rp = ci_lookup_render_parm(ctx, sib_parm, rp);
+                }
+                if (have_rp) {
+                    if (rp.kind == "Vec4") {
+                        std::string dv = (!rp.def_val.empty() && rp.def_val.front() == '{') ? rp.def_val : "{ 0, 0, 0, 0 }";
+                        push_candidate(items, seen, dc.token_prefix, dv, dv, "value",
+                                       rp.name + " default (Vec4)",
+                                       "Default Vec4 tuple for renderParm '" + rp.name + "' (DOOM 2016 idDeclRenderParm::ParseVectorValue).",
+                                       "", "DEFAULT", "teal", 250);
+                        push_candidate(items, seen, dc.token_prefix, "{ 0, 0, 0, 0 }", "{ 0, 0, 0, 0 }", "value",
+                                       "Vec4 zero tuple", "Zeroed 4-component `{ x, y, z, w }` tuple.",
+                                       "", "Vec4", "blue", 225);
+                        push_candidate(items, seen, dc.token_prefix, "{ 1, 1, 1, 1 }", "{ 1, 1, 1, 1 }", "value",
+                                       "Vec4 unit tuple", "Unit 4-component `{ x, y, z, w }` tuple.",
+                                       "", "Vec4", "blue", 215);
+                        push_candidate(items, seen, dc.token_prefix, "1", "1", "value",
+                                       "Vec4 broadcast scalar", "Broadcast scalar `1` across all 4 Vec4 lanes.",
+                                       "", "SCALAR", "gold", 190);
+                        push_candidate(items, seen, dc.token_prefix, "0", "0", "value",
+                                       "Vec4 broadcast scalar", "Broadcast scalar `0` across all 4 Vec4 lanes.",
+                                       "", "SCALAR", "gold", 185);
+                        return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+                    }
+                    if (rp.kind == "Tex2D" || rp.kind == "TexCube" || rp.kind == "Tex3D") {
+                        if (!rp.def_val.empty()) {
+                            push_candidate(items, seen, dc.token_prefix, rp.def_val, rp.def_val, "asset",
+                                           rp.name + " default (" + rp.kind + ")",
+                                           "Default texture path for renderParm '" + rp.name + "'.",
+                                           "", "DEFAULT", "teal", 240);
+                        }
+                        add_asset_path_completions(ctx, "textures/", dc.token_prefix, items, seen);
+                        return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+                    }
+                    if (rp.kind == "Prog") {
+                        std::string dv = rp.def_val.empty() ? "skinvmtr" : rp.def_val;
+                        push_candidate(items, seen, dc.token_prefix, dv, dv, "value",
+                                       rp.name + " default (Prog)", "Default DOOM 2016 renderProg.", "", "Prog", "violet", 240);
+                        for (const char *pg : { "skinvmtr", "transsortblend", "prezdrawstatic", "particlelightatlas" }) {
+                            push_candidate(items, seen, dc.token_prefix, pg, pg, "value",
+                                           "DOOM 2016 renderProg", "Built-in render program.", "", "Prog", "violet", 190);
+                        }
+                        return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+                    }
+                } else {
+                    push_candidate(items, seen, dc.token_prefix, "{ 0, 0, 0, 0 }", "{ 0, 0, 0, 0 }", "value",
+                                   "Vec4 zero tuple", "DOOM 2016 Vec4 renderParm tuple `{ x, y, z, w }`.",
+                                   "", "Vec4", "teal", 230);
+                    push_candidate(items, seen, dc.token_prefix, "{ 1, 1, 1, 1 }", "{ 1, 1, 1, 1 }", "value",
+                                   "Vec4 unit tuple", "DOOM 2016 Vec4 renderParm tuple `{ x, y, z, w }`.",
+                                   "", "Vec4", "blue", 220);
+                    add_asset_path_completions(ctx, "textures/", dc.token_prefix, items, seen);
+                    return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+                }
+            }
+        }
+
         /* Check live `.md6` rig joints, authored tags, submeshes, and clips! */
         std::string rig_cat;
-        if (is_rig_symbol_key(key_low, rig_cat)) {
+        bool want_rig = is_rig_symbol_key(key_low, rig_cat);
+        if (!want_rig && active_struct_id >= 0 && active_struct_id == id_aim_point_joint_sid && key_low == "name") {
+            rig_cat = "joint_or_tag";
+            want_rig = true;
+        }
+        if (!want_rig && rtti_scope.in_list_container &&
+            _stricmp(rtti_scope.list_field_name.c_str(), "radiusDamageJoints") == 0 &&
+            ci_starts_with(key_low, "item[")) {
+            rig_cat = "joint_or_tag";
+            want_rig = true;
+        }
+        if (want_rig) {
+            std::string inh_model;
+            if (dc.referenced_rig.empty() && !dc.inherit_decl.empty()) {
+                std::shared_lock<std::shared_mutex> lk;
+                if (ctx) lk = std::shared_lock<std::shared_mutex>(ctx->mu);
+                inh_model = ci_resolve_inherited_entity_model(ctx, dc.inherit_decl);
+            }
             std::string rig_target = (active_rig_rel_opt && active_rig_rel_opt[0])
                                    ? std::string(active_rig_rel_opt)
-                                   : (!dc.referenced_rig.empty() ? dc.referenced_rig : rel_path);
+                                   : (!dc.referenced_rig.empty() ? dc.referenced_rig
+                                      : (!inh_model.empty() ? inh_model : rel_path));
             RigSymbolSet rig;
             if ((!ci_extract_rig_symbols(ctx, rig_target, rig) || !rig.ok) && dc.referenced_rig.empty()) {
                 std::string fb = find_fallback_mod_rig_path(ctx);
@@ -762,6 +1003,28 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
                 if (!items.empty()) {
                     return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
                 }
+            }
+        }
+
+        /* Check unwrapped idList<Enum> / idList<Decl*> scalar `item[k] = "|"` */
+        if (rtti_scope.in_list_container && ci_starts_with(key_low, "item[")) {
+            if (rtti_scope.list_elem.elem_kind == CI_FK_ENUM && rtti_scope.list_elem.target_id >= 0) {
+                std::vector<const char *> evals;
+                rtti_collect_enum_values(rtti_scope.list_elem.target_id, evals);
+                const char *ename = rtti_enum_name(rtti_scope.list_elem.target_id);
+                for (const char *ev : evals) {
+                    push_candidate(items, seen, dc.token_prefix, ev, ev, "enum", ename,
+                                   std::string("DOOM 2016 enum constant of ") + ename, "", "ENUM", "blue", 150);
+                }
+                return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
+            }
+            if (rtti_scope.list_elem.elem_kind == CI_FK_REF && rtti_scope.list_elem.target_id >= 0) {
+                CiStructFieldView elem_fv;
+                elem_fv.kind = CI_FK_REF;
+                elem_fv.target_id = rtti_scope.list_elem.target_id;
+                std::string ns = asset_namespace_for_key(ci_lower(rtti_scope.list_field_name), dc.top_archetype, file_dt, &elem_fv);
+                add_asset_path_completions(ctx, ns, dc.token_prefix, items, seen);
+                return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
             }
         }
 
@@ -834,6 +1097,22 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
                        "int (idList count)", "Number of superScriptObjects entries.", "", "LIST", "gold", 180);
         push_candidate(items, seen, dc.token_prefix, "item[0]", "item[0] = {\n    object = \"\";\n}", "block",
                        "SuperScript slot 0", "Attach an idSSObject entry.", "", "LIST", "gold", 175);
+    }
+
+    if (rtti_scope.in_list_container && ci_starts_with(key_low, "item[")) {
+        if (rtti_scope.list_elem.elem_kind == CI_FK_BOOL) {
+            push_candidate(items, seen, dc.token_prefix, "true", "true;", "enum", "bool", rtti_scope.list_field_name, "", "BOOL", "gold", 140);
+            push_candidate(items, seen, dc.token_prefix, "false", "false;", "enum", "bool", rtti_scope.list_field_name, "", "BOOL", "gold", 130);
+        } else if (rtti_scope.list_elem.elem_kind == CI_FK_ENUM && rtti_scope.list_elem.target_id >= 0) {
+            std::vector<const char *> evals;
+            rtti_collect_enum_values(rtti_scope.list_elem.target_id, evals);
+            const char *ename = rtti_enum_name(rtti_scope.list_elem.target_id);
+            for (const char *ev : evals) {
+                push_candidate(items, seen, dc.token_prefix, ev, std::string(ev) + ";", "enum",
+                               ename, std::string("DOOM 2016 enum ") + ename + " (" + rtti_scope.list_field_name + ")",
+                               "", "ENUM", "blue", 150);
+            }
+        }
     }
 
     if (active_struct_id >= 0) {
@@ -954,15 +1233,51 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
                        "SuperScript slot 0", "Attach an idSSObject entry.", "", "LIST", "gold", 175);
     }
 
+    if (rtti_scope.in_list_container) {
+        std::string elem_desc = rtti_scope.list_elem.elem_type_name.empty() ? "element" : rtti_scope.list_elem.elem_type_name;
+        std::string item_ins = "item[0] = {\n    \n}";
+        std::string item_kind = "block";
+        if (rtti_scope.list_elem.target_id >= 0 && rtti_scope.list_elem.target_id == id_render_parm_sid) {
+            item_ins = "item[0] = {\n    parm = \"\";\n    value = \"{ 0, 0, 0, 0 }\";\n}";
+        } else if (rtti_scope.list_elem.elem_kind == CI_FK_STRING || rtti_scope.list_elem.elem_kind == CI_FK_REF) {
+            item_ins = "item[0] = \"\";";
+            item_kind = "field";
+        } else if (rtti_scope.list_elem.elem_kind == CI_FK_NUMBER) {
+            item_ins = "item[0] = 0;";
+            item_kind = "field";
+        } else if (rtti_scope.list_elem.elem_kind == CI_FK_BOOL) {
+            item_ins = "item[0] = true;";
+            item_kind = "field";
+        } else if (rtti_scope.list_elem.elem_kind == CI_FK_ENUM) {
+            item_ins = "item[0] = ";
+            item_kind = "field";
+        }
+        push_candidate(items, seen, dc.token_prefix, "num", "num = 1;", "field", "int (idList count)",
+                       "Number of `item[0..num-1]` elements in `" + rtti_scope.list_field_name + "` (`idList<" + elem_desc + ">`).",
+                       "", "LIST", "gold", 210);
+        push_candidate(items, seen, dc.token_prefix, "item[0]", item_ins, item_kind,
+                       elem_desc + " (slot 0)",
+                       "Indexed `" + elem_desc + "` element inside `" + rtti_scope.list_field_name + "`.",
+                       "", "LIST", "gold", 200);
+    }
+
     if (active_struct_id >= 0) {
         std::vector<CiStructFieldView> fields;
         rtti_collect_struct_fields(active_struct_id, fields);
         for (const auto &fv : fields) {
             std::string ins = fv.name;
             std::string kstr = "field";
-            if (fv.is_array) {
+            CiListElemInfo le;
+            bool is_dyn_list = rtti_resolve_list_element(fv, le) && le.is_dynamic_idlist;
+            if (fv.is_array || is_dyn_list) {
                 kstr = "block";
-                ins = std::string(fv.name) + " = {\n    num = 1;\n    item[0] = {\n        \n    }\n}";
+                if (le.target_id >= 0 && le.target_id == id_render_parm_sid) {
+                    ins = std::string(fv.name) + " = {\n    num = 1;\n    item[0] = {\n        parm = \"\";\n        value = \"{ 0, 0, 0, 0 }\";\n    }\n}";
+                } else if (le.elem_kind == CI_FK_STRING || le.elem_kind == CI_FK_REF) {
+                    ins = std::string(fv.name) + " = {\n    num = 1;\n    item[0] = \"\";\n}";
+                } else {
+                    ins = std::string(fv.name) + " = {\n    num = 1;\n    item[0] = {\n        \n    }\n}";
+                }
             } else if (fv.kind == CI_FK_STRUCT || fv.kind == CI_FK_VEC) {
                 kstr = "block";
                 ins = std::string(fv.name) + " = {\n    \n}";
@@ -979,13 +1294,16 @@ static char *complete_decl(df_code_intel_ctx_t *ctx, const std::string &rel_path
             if (file_dt) {
                 doc += " | Policy: " + std::string(file_dt->policy_str());
             }
+            bool non_editable_flag = (active_struct_id == id_entity_flags_sid && ci_is_non_editable_entity_flag(fv.name));
+            std::string badge = non_editable_flag ? "RUNTIME" : fv.owner_struct;
+            std::string tone = non_editable_flag ? "muted" : (kstr == "block" ? "violet" : "blue");
+            int boost = non_editable_flag ? 15 : 100;
+            if (non_editable_flag) {
+                doc = "[Non-Editable Runtime Flag -- ignored with console warning on spawn] " + doc;
+            }
             push_candidate(items, seen, dc.token_prefix, fv.name, ins, kstr, det, doc,
-                           "", fv.owner_struct, (kstr == "block" ? "violet" : "blue"), 100);
+                           "", badge, tone, boost, non_editable_flag);
         }
-        push_candidate(items, seen, dc.token_prefix, "num", "num = 0;", "field", "int (idList count)",
-                       "Number of `item[0..num-1]` elements in a DOOM 2016 idList block.", "", "LIST", "gold", 50);
-        push_candidate(items, seen, dc.token_prefix, "item[0]", "item[0] = {\n    \n}", "block", "idList element 0",
-                       "Indexed element inside a DOOM 2016 idList block.", "", "LIST", "gold", 45);
     }
 
     return serialize_completions(dc.token_prefix, dc.replace_start_col1, cp.col_1based, items, max_items);
@@ -1716,6 +2034,18 @@ extern "C" char *df_code_intel_bootstrap_json(df_code_intel_ctx_t *ctx)
     }
     df_jbuf_raw(&b, "]");
 
+    /* Shipped + Supplemental DOOM 2016 idDeclRenderParm Catalog */
+    df_jbuf_raw(&b, ",\"renderParms\":[");
+    for (size_t i = 0; i < gs.render_parms.size(); i++) {
+        const auto &rp = gs.render_parms[i];
+        if (i) df_jbuf_raw(&b, ",");
+        df_jbuf_raw(&b, "{\"name\":"); df_jbuf_str(&b, rp.name.c_str());
+        df_jbuf_raw(&b, ",\"kind\":"); df_jbuf_str(&b, rp.kind.c_str());
+        df_jbuf_raw(&b, ",\"defVal\":"); df_jbuf_str(&b, rp.def_val.c_str());
+        df_jbuf_raw(&b, "}");
+    }
+    df_jbuf_raw(&b, "]");
+
     /* 28 Lua Namespaces */
     df_jbuf_raw(&b, ",\"luaNamespaces\":[");
     for (size_t i = 0; i < gs.lua_namespaces.size(); i++) {
@@ -2159,6 +2489,41 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
             }
         }
 
+        /* Check DOOM 2016 idDeclRenderParm inside `parm = "<name>"` */
+        if (ext != ".lua" && quoted.find('/') == std::string::npos) {
+            std::string before_q = dfci::ci_trim(ln.substr(0, q_start > 0 ? q_start - 1 : 0));
+            if (!before_q.empty() && before_q.back() == '=') {
+                before_q.pop_back();
+                before_q = dfci::ci_trim(before_q);
+            }
+            size_t sp = before_q.find_last_of(" \t{;");
+            std::string lhs_k = (sp == std::string::npos) ? before_q : before_q.substr(sp + 1);
+            if (_stricmp(lhs_k.c_str(), "parm") == 0) {
+                dfci::CiRenderParm rp;
+                bool ok_rp = false;
+                {
+                    std::shared_lock<std::shared_mutex> lk;
+                    if (ctx) lk = std::shared_lock<std::shared_mutex>(ctx->mu);
+                    ok_rp = dfci::ci_lookup_render_parm(ctx, quoted, rp);
+                }
+                if (ok_rp) {
+                    df_jbuf_t b;
+                    df_jbuf_init(&b);
+                    df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":");
+                    df_jbuf_str(&b, ("renderParm " + rp.name).c_str());
+                    df_jbuf_raw(&b, ",\"subtitle\":");
+                    df_jbuf_str(&b, (rp.kind + " | Default: " + rp.def_val).c_str());
+                    std::string body = "DOOM 2016 idDeclRenderParm shader parameter (" + rp.kind + ").";
+                    if (rp.kind == "Vec4") {
+                        body += " Value grammar: `{ x, y, z, w }` (1..4 comma-separated numbers) or a single broadcast scalar.";
+                    }
+                    df_jbuf_raw(&b, ",\"realm\":\"\",\"body\":"); df_jbuf_str(&b, body.c_str());
+                    df_jbuf_raw(&b, "}");
+                    return b.p;
+                }
+            }
+        }
+
         /* Check DOOM 2016 SuperScript idSSObject class */
         if (const dfci::CiSuperScriptClass *ss = dfci::find_superscript_class(quoted)) {
             df_jbuf_t b;
@@ -2413,7 +2778,8 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
     /* Check C++ RTTI struct field */
     const dfci::CiDeclType *file_dt = nullptr;
     int root_sid = dfci::resolve_root_rtti_struct_for_decl(ctx, gs, rel, dc, &file_dt);
-    int active_sid = dfci::resolve_nested_rtti_struct(root_sid, dc.block_stack);
+    dfci::RttiScopeInfo hover_scope = dfci::resolve_nested_rtti_scope(root_sid, dc.block_stack);
+    int active_sid = hover_scope.struct_id;
     if (active_sid >= 0) {
         dfci::CiStructFieldView fv;
         if (dfci::rtti_lookup_struct_field(active_sid, word, fv)) {
@@ -2423,8 +2789,16 @@ extern "C" char *df_code_intel_hover_json(df_code_intel_ctx_t *ctx,
             std::string sub = std::string(fv.raw_type) + (fv.is_array ? " (idList / array)" : "");
             if (file_dt) sub += " | Policy: " + std::string(file_dt->policy_str());
             std::string body = std::string("Reflected DOOM 2016 C++ field on `") + fv.owner_struct + "`.";
+            dfci::CiListElemInfo le;
+            if (dfci::rtti_resolve_list_element(fv, le) && le.is_list && !le.elem_type_name.empty()) {
+                body += " Element type: `" + le.elem_type_name + "`.";
+            }
             if (fv.kind == dfci::CI_FK_ENUM && fv.target_id >= 0) {
                 body += std::string(" Enum type: `") + dfci::rtti_enum_name(fv.target_id) + "`.";
+            }
+            if (_stricmp(fv.owner_struct, "idEntity_entityFlags_t") == 0 &&
+                dfci::ci_is_non_editable_entity_flag(fv.name)) {
+                body += " Warning: runtime-only flag (not marked __edit/__def); ignored with a console warning on spawn.";
             }
             df_jbuf_raw(&b, "{\"ok\":true,\"found\":true,\"title\":"); df_jbuf_str(&b, title.c_str());
             df_jbuf_raw(&b, ",\"subtitle\":"); df_jbuf_str(&b, sub.c_str());
